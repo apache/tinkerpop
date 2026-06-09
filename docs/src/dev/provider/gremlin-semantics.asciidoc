@@ -2423,6 +2423,11 @@ present, while chained `hasLabel("a").hasLabel("b")` is a conjunction.
 See: link:https://github.com/apache/tinkerpop/tree/x.y.z/gremlin-core/src/main/java/org/apache/tinkerpop/gremlin/process/traversal/step/filter/HasStep.java[source],
 link:https://tinkerpop.apache.org/docs/x.y.z/reference/#has-step[reference]
 
+[[hasnot-step]]
+=== hasNot()
+
+To be written...
+
 [llms-summary="The formal semantics of the hasValue() step: filters properties by their value."]
 [[hasvalue-step]]
 === hasValue()
@@ -2467,6 +2472,31 @@ None
 
 See: link:https://github.com/apache/tinkerpop/tree/x.y.z/gremlin-core/src/main/java/org/apache/tinkerpop/gremlin/process/traversal/step/filter/HasStep.java[source],
 link:https://tinkerpop.apache.org/docs/x.y.z/reference/#has-step[reference]
+
+[[id-step]]
+=== id()
+
+To be written...
+
+[[in-step]]
+=== in()
+
+To be written...
+
+[[ine-step]]
+=== inE()
+
+To be written...
+
+[[inv-step]]
+=== inV()
+
+To be written...
+
+[[key-step]]
+=== key()
+
+To be written...
 
 [llms-summary="The formal semantics of the label() step: maps an element to its label as a single string value."]
 [[label-step]]
@@ -2549,6 +2579,11 @@ Null values from the incoming traverser are not processed and remain as null whe
 See: link:https://github.com/apache/tinkerpop/tree/x.y.z/gremlin-core/src/main/java/org/apache/tinkerpop/gremlin/process/traversal/step/map/LengthGlobalStep.java[source],
 link:https://github.com/apache/tinkerpop/tree/x.y.z/gremlin-core/src/main/java/org/apache/tinkerpop/gremlin/process/traversal/step/map/LengthLocalStep.java[source (local)],
 link:https://tinkerpop.apache.org/docs/x.y.z/reference/#length-step[reference]
+
+[[limit-step]]
+=== limit()
+
+To be written...
 
 [llms-summary="The formal semantics of the local() step: executes the provided traversal in an object-local manner."]
 [[local-step]]
@@ -3034,6 +3069,36 @@ will be filtered out of the traversal stream.
 See: link:https://github.com/apache/tinkerpop/tree/x.y.z/gremlin-core/src/main/java/org/apache/tinkerpop/gremlin/process/traversal/step/filter/NoneStep.java[source],
 link:https://tinkerpop.apache.org/docs/x.y.z/reference/#none-step[reference]
 
+[[order-step]]
+=== order()
+
+To be written...
+
+[[otherv-step]]
+=== otherV()
+
+To be written...
+
+[[out-step]]
+=== out()
+
+To be written...
+
+[[oute-step]]
+=== outE()
+
+To be written...
+
+[[outv-step]]
+=== outV()
+
+To be written...
+
+[[path-step]]
+=== path()
+
+To be written...
+
 [llms-summary="The formal semantics of the product() step: adds the cartesian product to the Traversal Stream."]
 [[product-step]]
 === product()
@@ -3169,6 +3234,11 @@ None
 
 See: link:https://github.com/apache/tinkerpop/tree/x.y.z/gremlin-core/src/main/java/org/apache/tinkerpop/gremlin/process/traversal/step/sideEffect/AddPropertyStep.java[source],
 link:https://tinkerpop.apache.org/docs/x.y.z/reference/#property-step[reference]
+
+[[range-step]]
+=== range()
+
+To be written...
 
 [llms-summary="The formal semantics of the repeat() step: iteratively applies a traversal (the \"loop body\") to each incoming traverser until a stopping condition is met."]
 [[repeat-step]]
@@ -3361,6 +3431,11 @@ See: link:https://github.com/apache/tinkerpop/tree/x.y.z/gremlin-core/src/main/j
 link:https://github.com/apache/tinkerpop/tree/x.y.z/gremlin-core/src/main/java/org/apache/tinkerpop/gremlin/process/traversal/step/map/RTrimLocalStep.java[source (local)],
 link:https://tinkerpop.apache.org/docs/x.y.z/reference/#rTrim-step[reference]
 
+[[skip-step]]
+=== skip()
+
+To be written...
+
 [llms-summary="The formal semantics of the split() step: returns a list of strings created by splitting the incoming string traverser around the matches of the given separator."]
 [[split-step]]
 === split()
@@ -3475,6 +3550,11 @@ Null values from the incoming traverser are not processed and remain as null whe
 See: link:https://github.com/apache/tinkerpop/tree/x.y.z/gremlin-core/src/main/java/org/apache/tinkerpop/gremlin/process/traversal/step/map/SubstringGlobalStep.java[source],
 link:https://github.com/apache/tinkerpop/tree/x.y.z/gremlin-core/src/main/java/org/apache/tinkerpop/gremlin/process/traversal/step/map/SubstringLocalStep.java[source (local)],
 link:https://tinkerpop.apache.org/docs/x.y.z/reference/#substring-step[reference]
+
+[[tail-step]]
+=== tail()
+
+To be written...
 
 [llms-summary="The formal semantics of the toLower() step: returns the lowercase representation of incoming string traverser, or if Scope.local is specified, returns the lowercase representation of each string element inside the incoming list traverser."]
 [[toLower-step]]
@@ -3669,6 +3749,11 @@ None
 See: link:https://github.com/apache/tinkerpop/tree/x.y.z/gremlin-core/src/main/java/org/apache/tinkerpop/gremlin/process/traversal/step/map/GraphStep.java[source],
 link:https://tinkerpop.apache.org/docs/x.y.z/reference/#graph-step[reference]
 
+[[value-step]]
+=== value()
+
+To be written...
+
 [llms-summary="The formal semantics of the valueMap() step: converts elements to a map representation of their properties."]
 [[valueMap-step]]
 === valueMap()
@@ -3730,6 +3815,11 @@ raised.
 See: link:https://github.com/apache/tinkerpop/tree/x.y.z/gremlin-core/src/main/java/org/apache/tinkerpop/gremlin/process/traversal/step/map/PropertyMapStep.java[source],
 link:https://tinkerpop.apache.org/docs/x.y.z/reference/#valuemap-step[reference],
 link:https://tinkerpop.apache.org/docs/x.y.z/reference/#propertymap-step[reference]
+
+[[values-step]]
+=== values()
+
+To be written...
 
 [llms-summary="The formal semantics of the where() step: filters traversers based on a predicate, a traversal, or a comparison between labeled steps."]
 [[where-step]]

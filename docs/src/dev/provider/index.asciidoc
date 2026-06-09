@@ -2142,4 +2142,6 @@ find it.
 
 include::gremlin-semantics.asciidoc[]
 
+include::tiny-gremlin.asciidoc[]
+
 include::policies.asciidoc[]

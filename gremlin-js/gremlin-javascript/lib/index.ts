@@ -83,6 +83,8 @@ import ResultSet from './driver/result-set.js';
 import { HttpRequest } from './driver/http-request.js';
 import { basic, sigv4 } from './driver/auth.js';
 import AnonymousTraversalSource from './process/anonymous-traversal.js';
+import { LocalGraphConnection } from './driver/local-graph-connection.js';
+import { LocalExecutionError } from './process/local/LocalExecutionError.js';
 
 const traversal = AnonymousTraversalSource.traversal;
 const auth = { basic, sigv4 };
@@ -98,10 +100,12 @@ export {
   RemoteTraversal,
   ResponseError,
   DriverRemoteConnection,
+  LocalGraphConnection,
   Client,
   ResultSet,
   HttpRequest,
   auth,
+  LocalExecutionError,
   // process
   __,
   AnonymousTraversalSource,
