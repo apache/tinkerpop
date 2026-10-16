@@ -87,14 +87,6 @@ public interface GraphSchema extends Graph {
     public EdgeType addEdgeType(final String label);
 
     /**
-     * Add a {@link PropertyDefinition} to this schema graph with the given name.
-     *
-     * @param name the property name
-     * @return the newly created property definition
-     */
-    public PropertyDefinition addPropertyDefinition(final String name);
-
-    /**
      * Well-known edge labels and property keys used to connect and describe schema elements.
      */
     public static final class Tokens {

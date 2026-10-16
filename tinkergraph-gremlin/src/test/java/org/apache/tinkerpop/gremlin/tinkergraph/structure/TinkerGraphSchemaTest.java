@@ -32,7 +32,10 @@ import org.apache.tinkerpop.gremlin.util.iterator.IteratorUtils;
 import org.junit.Test;
 
 import java.lang.reflect.Method;
+import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collections;
+import java.util.HashSet;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
@@ -83,7 +86,7 @@ public class TinkerGraphSchemaTest {
     public void shouldCreatePropertyDefinition() {
         final TinkerGraph graph = TinkerGraph.open();
         final GraphSchema schema = graph.schema();
-        final Vertex v = schema.addPropertyDefinition("name");
+        final Vertex v = schema.addVertexType("person").addPropertyDefinition("name");
         assertThat(v, instanceOf(TinkerPropertyDefinition.class));
         assertThat(v, instanceOf(PropertyDefinition.class));
         assertEquals("name", v.label());
@@ -94,8 +97,7 @@ public class TinkerGraphSchemaTest {
         final TinkerGraph graph = TinkerGraph.open();
         final GraphSchema schema = graph.schema();
         schema.addVertexType("person");
-        schema.addVertexType("software");
-        schema.addPropertyDefinition("person");
+        schema.addVertexType("software").addPropertyDefinition("person");
 
         final List<VertexType> types = IteratorUtils.list(schema.vertexTypes("person"));
         assertEquals(1, types.size());
@@ -106,9 +108,8 @@ public class TinkerGraphSchemaTest {
     public void shouldRetrieveAllVertexTypes() {
         final TinkerGraph graph = TinkerGraph.open();
         final GraphSchema schema = graph.schema();
-        schema.addVertexType("person");
+        schema.addVertexType("person").addPropertyDefinition("name");
         schema.addVertexType("software");
-        schema.addPropertyDefinition("name");
         schema.addEdgeType("knows");
 
         final List<VertexType> types = IteratorUtils.list(schema.vertexTypes());
@@ -121,10 +122,8 @@ public class TinkerGraphSchemaTest {
         final GraphSchema schema = graph.schema();
 
         final VertexType personType = schema.addVertexType("person");
-        final Vertex nameProp = schema.addPropertyDefinition("name");
-        final Vertex ageProp = schema.addPropertyDefinition("age");
-        personType.addEdge(GraphSchema.Tokens.HAS_PROPERTY, nameProp);
-        personType.addEdge(GraphSchema.Tokens.HAS_PROPERTY, ageProp);
+        personType.addPropertyDefinition("name");
+        personType.addPropertyDefinition("age");
 
         final List<PropertyDefinition> props = IteratorUtils.list(personType.propertyDefinitions());
         assertEquals(2, props.size());
@@ -135,7 +134,7 @@ public class TinkerGraphSchemaTest {
         final TinkerGraph graph = TinkerGraph.open();
         final GraphSchema schema = graph.schema();
 
-        final Vertex nameProp = schema.addPropertyDefinition("name");
+        final PropertyDefinition nameProp = schema.addVertexType("person").addPropertyDefinition("name");
         nameProp.property("type", String.class.getName());
         nameProp.property("required", true);
 
@@ -148,10 +147,8 @@ public class TinkerGraphSchemaTest {
         final TinkerGraph graph = TinkerGraph.open();
         final GraphSchema schema = graph.schema();
 
-        final Vertex personType = schema.addVertexType("person");
-        final Vertex nameProp = schema.addPropertyDefinition("name");
-        nameProp.property("type", String.class.getName());
-        personType.addEdge(GraphSchema.Tokens.HAS_PROPERTY, nameProp);
+        final VertexType personType = schema.addVertexType("person");
+        personType.addPropertyDefinition("name").property("type", String.class.getName());
 
         final GraphTraversalSource g = schema.traversal();
         final List<Vertex> props = g.V().hasLabel("person")
@@ -205,8 +202,8 @@ public class TinkerGraphSchemaTest {
         final VertexType softwareType = schema.addVertexType("software");
         final EdgeType createdType = schema.addEdgeType("created");
 
-        createdType.addEdge(GraphSchema.Tokens.FROM, personType, "multiplicity", "0..*");
-        createdType.addEdge(GraphSchema.Tokens.TO, softwareType, "multiplicity", "0..*");
+        createdType.addFrom(personType, "multiplicity", "0..*");
+        createdType.addTo(softwareType, "multiplicity", "0..*");
 
         final List<EdgeRole> fromRoles = IteratorUtils.list(createdType.from());
         assertEquals(1, fromRoles.size());
@@ -224,9 +221,7 @@ public class TinkerGraphSchemaTest {
         final GraphSchema schema = graph.schema();
 
         final EdgeType knowsType = schema.addEdgeType("knows");
-        final Vertex weightProp = schema.addPropertyDefinition("weight");
-        weightProp.property("type", Double.class.getName());
-        knowsType.addEdge(GraphSchema.Tokens.HAS_PROPERTY, weightProp);
+        knowsType.addPropertyDefinition("weight").property("type", Double.class.getName());
 
         final List<PropertyDefinition> props = IteratorUtils.list(knowsType.propertyDefinitions());
         assertEquals(1, props.size());
@@ -238,10 +233,10 @@ public class TinkerGraphSchemaTest {
         final TinkerGraph graph = TinkerGraph.open();
         final GraphSchema schema = graph.schema();
 
-        final Vertex personType = schema.addVertexType("person");
-        final Vertex knowsType = schema.addEdgeType("knows");
-        knowsType.addEdge(GraphSchema.Tokens.FROM, personType);
-        knowsType.addEdge(GraphSchema.Tokens.TO, personType);
+        final VertexType personType = schema.addVertexType("person");
+        final EdgeType knowsType = schema.addEdgeType("knows");
+        knowsType.addFrom(personType);
+        knowsType.addTo(personType);
 
         final GraphTraversalSource g = schema.traversal();
         final List<Vertex> targets = g.V().hasLabel("knows")
@@ -340,9 +335,8 @@ public class TinkerGraphSchemaTest {
     public void shouldIndexSchemaVertexLabels() {
         final TinkerGraph graph = TinkerGraph.open();
         final TinkerGraphSchema schema = (TinkerGraphSchema) graph.schema();
-        schema.addVertexType("person");
+        schema.addVertexType("person").addPropertyDefinition("name");
         schema.addEdgeType("knows");
-        schema.addPropertyDefinition("name");
 
         assertEquals(1L, schema.countVerticesByLabel("person"));
         assertEquals(1L, schema.countVerticesByLabel("knows"));
@@ -399,8 +393,8 @@ public class TinkerGraphSchemaTest {
         final VertexType person = schema.addVertexType("person");
         final VertexType software = schema.addVertexType("software");
         final EdgeType created = schema.addEdgeType("created");
-        ((Vertex) created).addEdge(GraphSchema.Tokens.FROM, (Vertex) person);
-        ((Vertex) created).addEdge(GraphSchema.Tokens.TO, (Vertex) software);
+        created.addFrom(person);
+        created.addTo(software);
 
         final Collection<VertexType> fromTypes = created.fromVertexTypes();
         assertEquals(1, fromTypes.size());
@@ -411,6 +405,11 @@ public class TinkerGraphSchemaTest {
         assertEquals("software", ((Vertex) toTypes.iterator().next()).label());
     }
 
+    /**
+     * Deliberately wires the roles with raw {@code addEdge} rather than {@link EdgeType#addFrom} and
+     * {@link EdgeType#addTo}: raw edges between schema vertices are still allowed and are read back as roles. Keep
+     * this until it is decided whether raw {@code addEdge} should be restricted on a schema graph.
+     */
     @Test
     public void shouldReturnAllEdgeRoles() {
         final TinkerGraph graph = TinkerGraph.open();
@@ -433,8 +432,8 @@ public class TinkerGraphSchemaTest {
         final VertexType person = schema.addVertexType("person");
         final VertexType software = schema.addVertexType("software");
         final EdgeType created = schema.addEdgeType("created");
-        ((Vertex) created).addEdge(GraphSchema.Tokens.FROM, (Vertex) person);
-        ((Vertex) created).addEdge(GraphSchema.Tokens.TO, (Vertex) software);
+        created.addFrom(person);
+        created.addTo(software);
 
         final Optional<EdgeRole> fromRole = created.edgeRole(person, Direction.OUT);
         assertTrue(fromRole.isPresent());
@@ -455,7 +454,7 @@ public class TinkerGraphSchemaTest {
 
         final VertexType person = schema.addVertexType("person");
         final EdgeType knows = schema.addEdgeType("knows");
-        ((Vertex) knows).addEdge(GraphSchema.Tokens.FROM, (Vertex) person);
+        knows.addFrom(person);
 
         knows.edgeRole(person, Direction.BOTH);
     }
@@ -495,9 +494,9 @@ public class TinkerGraphSchemaTest {
         final GraphSchema schema = graph.schema();
 
         final VertexType person = schema.addVertexType("person");
-        person.addEdge(GraphSchema.Tokens.HAS_PROPERTY, (Vertex) schema.addPropertyDefinition("name"));
-        person.addEdge(GraphSchema.Tokens.HAS_PROPERTY, (Vertex) schema.addPropertyDefinition("age"));
-        person.addEdge(GraphSchema.Tokens.HAS_PROPERTY, (Vertex) schema.addPropertyDefinition("title"));
+        person.addPropertyDefinition("name");
+        person.addPropertyDefinition("age");
+        person.addPropertyDefinition("title");
 
         final List<PropertyDefinition> name = IteratorUtils.list(person.propertyDefinitions("name"));
         assertEquals(1, name.size());
@@ -510,8 +509,8 @@ public class TinkerGraphSchemaTest {
         final GraphSchema schema = graph.schema();
 
         final VertexType person = schema.addVertexType("person");
-        person.addEdge(GraphSchema.Tokens.HAS_PROPERTY, (Vertex) schema.addPropertyDefinition("name"));
-        person.addEdge(GraphSchema.Tokens.HAS_PROPERTY, (Vertex) schema.addPropertyDefinition("age"));
+        person.addPropertyDefinition("name");
+        person.addPropertyDefinition("age");
 
         assertEquals(2, IteratorUtils.count(person.propertyDefinitions()));
     }
@@ -522,9 +521,9 @@ public class TinkerGraphSchemaTest {
         final GraphSchema schema = graph.schema();
 
         final VertexType person = schema.addVertexType("person");
-        person.addEdge(GraphSchema.Tokens.HAS_PROPERTY, (Vertex) schema.addPropertyDefinition("name"));
-        person.addEdge(GraphSchema.Tokens.HAS_PROPERTY, (Vertex) schema.addPropertyDefinition("age"));
-        person.addEdge(GraphSchema.Tokens.HAS_PROPERTY, (Vertex) schema.addPropertyDefinition("title"));
+        person.addPropertyDefinition("name");
+        person.addPropertyDefinition("age");
+        person.addPropertyDefinition("title");
 
         assertEquals(2, IteratorUtils.count(person.propertyDefinitions("name", "age")));
     }
@@ -535,7 +534,7 @@ public class TinkerGraphSchemaTest {
         final GraphSchema schema = graph.schema();
 
         final VertexType person = schema.addVertexType("person");
-        person.addEdge(GraphSchema.Tokens.HAS_PROPERTY, (Vertex) schema.addPropertyDefinition("name"));
+        person.addPropertyDefinition("name");
 
         assertFalse(person.propertyDefinitions("nonexistent").hasNext());
     }
@@ -546,10 +545,8 @@ public class TinkerGraphSchemaTest {
         final GraphSchema schema = graph.schema();
 
         final EdgeType knows = schema.addEdgeType("knows");
-        ((Vertex) knows).addEdge(GraphSchema.Tokens.HAS_PROPERTY,
-                (Vertex) schema.addPropertyDefinition("weight"));
-        ((Vertex) knows).addEdge(GraphSchema.Tokens.HAS_PROPERTY,
-                (Vertex) schema.addPropertyDefinition("since"));
+        knows.addPropertyDefinition("weight");
+        knows.addPropertyDefinition("since");
 
         final List<PropertyDefinition> weight = IteratorUtils.list(knows.propertyDefinitions("weight"));
         assertEquals(1, weight.size());
@@ -557,5 +554,185 @@ public class TinkerGraphSchemaTest {
 
         assertEquals(2, IteratorUtils.count(knows.propertyDefinitions()));
         assertFalse(knows.propertyDefinitions("nonexistent").hasNext());
+    }
+
+    // ---- Typed connection methods ----
+
+    @Test
+    public void shouldAddPropertyDefinitionToVertexType() {
+        final TinkerGraph graph = TinkerGraph.open();
+        final GraphSchema schema = graph.schema();
+        final VertexType person = schema.addVertexType("person");
+
+        final PropertyDefinition name = person.addPropertyDefinition("name");
+        assertThat(name, instanceOf(TinkerPropertyDefinition.class));
+        assertEquals("name", name.label());
+        assertSame(schema, name.graph());
+
+        final GraphTraversalSource g = schema.traversal();
+        assertEquals(2L, g.V().count().next().longValue());
+        assertEquals(1L, g.E().count().next().longValue());
+        assertEquals(name, g.V(person.id()).outE(GraphSchema.Tokens.HAS_PROPERTY).inV().next());
+        assertEquals(person, g.V(name.id()).in(GraphSchema.Tokens.HAS_PROPERTY).next());
+
+        final List<PropertyDefinition> found = IteratorUtils.list(person.propertyDefinitions("name"));
+        assertEquals(1, found.size());
+        assertEquals(name, found.get(0));
+    }
+
+    @Test
+    public void shouldAddPropertyDefinitionToEdgeType() {
+        final TinkerGraph graph = TinkerGraph.open();
+        final GraphSchema schema = graph.schema();
+        final EdgeType knows = schema.addEdgeType("knows");
+
+        final PropertyDefinition weight = knows.addPropertyDefinition("weight");
+        assertThat(weight, instanceOf(TinkerPropertyDefinition.class));
+        assertEquals("weight", weight.label());
+
+        final GraphTraversalSource g = schema.traversal();
+        assertEquals(weight, g.V(knows.id()).outE(GraphSchema.Tokens.HAS_PROPERTY).inV().next());
+
+        final List<PropertyDefinition> found = IteratorUtils.list(knows.propertyDefinitions("weight"));
+        assertEquals(1, found.size());
+        assertEquals(weight, found.get(0));
+    }
+
+    @Test
+    public void shouldNotShareSameNamedPropertyDefinitionsBetweenTypes() {
+        final TinkerGraph graph = TinkerGraph.open();
+        final GraphSchema schema = graph.schema();
+        final VertexType person = schema.addVertexType("person");
+        final VertexType software = schema.addVertexType("software");
+
+        final PropertyDefinition personName = person.addPropertyDefinition("name");
+        final PropertyDefinition softwareName = software.addPropertyDefinition("name");
+        personName.property("required", true);
+
+        assertFalse(personName.equals(softwareName));
+        assertEquals(personName, person.propertyDefinitions("name").next());
+        assertEquals(softwareName, software.propertyDefinitions("name").next());
+        assertFalse(softwareName.property("required").isPresent());
+    }
+
+    @Test(expected = IllegalStateException.class)
+    public void shouldNotAddPropertyDefinitionToRemovedType() {
+        final TinkerGraph graph = TinkerGraph.open();
+        final GraphSchema schema = graph.schema();
+        final VertexType person = schema.addVertexType("person");
+        person.remove();
+        try {
+            person.addPropertyDefinition("name");
+        } finally {
+            // no orphaned definition is left behind
+            assertEquals(0, IteratorUtils.count(schema.vertices()));
+        }
+    }
+
+    @Test
+    public void shouldAddFromAndToRoles() {
+        final TinkerGraph graph = TinkerGraph.open();
+        final GraphSchema schema = graph.schema();
+        final VertexType person = schema.addVertexType("person");
+        final VertexType software = schema.addVertexType("software");
+        final EdgeType created = schema.addEdgeType("created");
+
+        final EdgeRole from = created.addFrom(person);
+        final EdgeRole to = created.addTo(software);
+
+        assertEquals(GraphSchema.Tokens.FROM, from.edge().label());
+        assertEquals(created, from.edge().outVertex());
+        assertEquals(person, from.vertexType());
+        assertEquals(GraphSchema.Tokens.TO, to.edge().label());
+        assertEquals(created, to.edge().outVertex());
+        assertEquals(software, to.vertexType());
+
+        final GraphTraversalSource g = schema.traversal();
+        assertEquals(person, g.V(created.id()).out(GraphSchema.Tokens.FROM).next());
+        assertEquals(software, g.V(created.id()).out(GraphSchema.Tokens.TO).next());
+        assertEquals(created, g.V(software.id()).in(GraphSchema.Tokens.TO).next());
+    }
+
+    @Test
+    public void shouldKeepConstraintsPerRole() {
+        final TinkerGraph graph = TinkerGraph.open();
+        final GraphSchema schema = graph.schema();
+        final VertexType person = schema.addVertexType("person");
+        final VertexType robot = schema.addVertexType("robot");
+        final EdgeType loves = schema.addEdgeType("loves");
+
+        final EdgeRole fromPerson = loves.addFrom(person, "multiplicity", "0..1");
+        final EdgeRole fromRobot = loves.addFrom(robot, "multiplicity", "0..*", "note", "robots love freely");
+        final EdgeRole toPerson = loves.addTo(person);
+
+        assertEquals("0..1", fromPerson.edge().value("multiplicity"));
+        assertEquals(Collections.singleton("multiplicity"), fromPerson.edge().keys());
+        assertEquals("0..*", fromRobot.edge().value("multiplicity"));
+        assertEquals("robots love freely", fromRobot.edge().value("note"));
+        assertTrue(toPerson.edge().keys().isEmpty());
+
+        // looking the roles up again finds the same constraints
+        assertEquals("0..1", loves.edgeRole(person, Direction.OUT).get().edge().value("multiplicity"));
+        assertEquals("0..*", loves.edgeRole(robot, Direction.OUT).get().edge().value("multiplicity"));
+        assertFalse(loves.edgeRole(person, Direction.IN).get().edge().property("multiplicity").isPresent());
+    }
+
+    @Test
+    public void shouldExposeAddedRolesThroughAccessors() {
+        final TinkerGraph graph = TinkerGraph.open();
+        final GraphSchema schema = graph.schema();
+        final VertexType person = schema.addVertexType("person");
+        final VertexType robot = schema.addVertexType("robot");
+        final VertexType software = schema.addVertexType("software");
+        final EdgeType created = schema.addEdgeType("created");
+
+        final EdgeRole fromPerson = created.addFrom(person);
+        final EdgeRole fromRobot = created.addFrom(robot);
+        final EdgeRole toSoftware = created.addTo(software);
+
+        assertEquals(new HashSet<>(Arrays.asList(person, robot)), new HashSet<>(created.fromVertexTypes()));
+        assertEquals(Collections.singletonList(software), new ArrayList<>(created.toVertexTypes()));
+        assertEquals(new HashSet<>(Arrays.asList(fromPerson, fromRobot, toSoftware)), new HashSet<>(created.edgeRoles()));
+        assertEquals(3, created.edgeRoles().size());
+        assertEquals(fromPerson, created.edgeRole(person, Direction.OUT).get());
+        assertEquals(fromRobot, created.edgeRole(robot, Direction.OUT).get());
+        assertEquals(toSoftware, created.edgeRole(software, Direction.IN).get());
+        assertFalse(created.edgeRole(software, Direction.OUT).isPresent());
+        assertFalse(created.edgeRole(person, Direction.IN).isPresent());
+    }
+
+    @Test
+    public void shouldRejectFromVertexTypeOfAnotherSchema() {
+        final GraphSchema schema = TinkerGraph.open().schema();
+        final VertexType foreignPerson = TinkerGraph.open().schema().addVertexType("person");
+        final EdgeType knows = schema.addEdgeType("knows");
+        try {
+            knows.addFrom(foreignPerson);
+            fail("addFrom should reject a vertex type from another schema graph");
+        } catch (final IllegalArgumentException e) {
+            assertFalse(knows.from().hasNext());
+            assertEquals(0, IteratorUtils.count(schema.edges()));
+        }
+    }
+
+    @Test
+    public void shouldRejectToVertexTypeOfAnotherSchema() {
+        final GraphSchema schema = TinkerGraph.open().schema();
+        final VertexType foreignPerson = TinkerGraph.open().schema().addVertexType("person");
+        final EdgeType knows = schema.addEdgeType("knows");
+        try {
+            knows.addTo(foreignPerson);
+            fail("addTo should reject a vertex type from another schema graph");
+        } catch (final IllegalArgumentException e) {
+            assertFalse(knows.to().hasNext());
+            assertEquals(0, IteratorUtils.count(schema.edges()));
+        }
+    }
+
+    @Test(expected = IllegalArgumentException.class)
+    public void shouldRejectIllegalRoleConstraints() {
+        final GraphSchema schema = TinkerGraph.open().schema();
+        final VertexType person = schema.addVertexType("person");
+        schema.addEdgeType("knows").addFrom(person, "multiplicity");
     }
 }

@@ -19,6 +19,7 @@
 package org.apache.tinkerpop.gremlin.tinkergraph.structure;
 
 import org.apache.commons.configuration2.Configuration;
+import org.apache.tinkerpop.gremlin.structure.Direction;
 import org.apache.tinkerpop.gremlin.structure.EdgeType;
 import org.apache.tinkerpop.gremlin.structure.Graph;
 import org.apache.tinkerpop.gremlin.structure.GraphSchema;
@@ -91,17 +92,24 @@ public class TinkerGraphSchema extends TinkerMemoryGraph implements GraphSchema 
         return addSchemaVertex(label, TinkerEdgeType::new);
     }
 
-    @Override
-    public PropertyDefinition addPropertyDefinition(final String name) {
-        return createPropertyDefinition(name);
+    /**
+     * Creates a {@link TinkerPropertyDefinition} labelled {@code name} and connects {@code owner} to it with a
+     * {@link GraphSchema.Tokens#HAS_PROPERTY} edge. Shared by {@link TinkerVertexType} and {@link TinkerEdgeType}.
+     */
+    PropertyDefinition addPropertyDefinition(final TinkerVertex owner, final String name) {
+        if (owner.removed) throw TinkerElement.elementAlreadyRemoved(Vertex.class, owner.id());
+        final TinkerPropertyDefinition definition = addSchemaVertex(name, TinkerPropertyDefinition::new);
+        owner.addEdge(GraphSchema.Tokens.HAS_PROPERTY, definition);
+        return definition;
     }
 
     /**
-     * Creates an unattached {@link TinkerPropertyDefinition}. Callers are responsible for connecting it to its owning
-     * type, which is why this is not part of the public {@link GraphSchema} API.
+     * Gets the {@link PropertyDefinition} vertices adjacent to {@code owner} by {@link GraphSchema.Tokens#HAS_PROPERTY}
+     * edges, optionally filtered by property key. Shared by {@link TinkerVertexType} and {@link TinkerEdgeType}.
      */
-    TinkerPropertyDefinition createPropertyDefinition(final String name) {
-        return addSchemaVertex(name, TinkerPropertyDefinition::new);
+    static Iterator<PropertyDefinition> propertyDefinitions(final Vertex owner, final String... propertyKeys) {
+        return IteratorUtils.map(IteratorUtils.filter(owner.vertices(Direction.OUT, GraphSchema.Tokens.HAS_PROPERTY),
+                v -> v instanceof PropertyDefinition && hasAnyLabel(v, propertyKeys)), v -> (PropertyDefinition) v);
     }
 
     /**

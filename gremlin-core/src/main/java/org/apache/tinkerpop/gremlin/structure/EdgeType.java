@@ -53,6 +53,43 @@ public interface EdgeType extends Vertex {
     public Iterator<PropertyDefinition> propertyDefinitions(final String... propertyKeys);
 
     /**
+     * Add a {@link PropertyDefinition} to this edge type. A new {@link PropertyDefinition} vertex labelled with
+     * {@code name} is created in the schema graph and connected to this edge type by a
+     * {@link GraphSchema.Tokens#HAS_PROPERTY} edge. Constraints can then be set as properties of the returned
+     * definition.
+     *
+     * @param name the property key that the definition describes
+     * @return the newly created property definition
+     */
+    public PropertyDefinition addPropertyDefinition(final String name);
+
+    /**
+     * Add a source {@link VertexType} for this edge type. A {@link GraphSchema.Tokens#FROM} edge is created from this
+     * edge type to {@code vertexType} and the {@code keyValues} are stored as properties of that edge, so that each
+     * role carries its own constraints (e.g. multiplicity).
+     *
+     * @param vertexType the source vertex type, which must belong to the same schema graph as this edge type
+     * @param keyValues  the constraints of the role as key/value pairs
+     * @return the {@link EdgeRole} wrapping the new edge
+     * @throws IllegalArgumentException if {@code vertexType} belongs to a different schema graph or the
+     *                                  {@code keyValues} are not legal key/value pairs
+     */
+    public EdgeRole addFrom(final VertexType vertexType, final Object... keyValues);
+
+    /**
+     * Add a target {@link VertexType} for this edge type. A {@link GraphSchema.Tokens#TO} edge is created from this
+     * edge type to {@code vertexType} and the {@code keyValues} are stored as properties of that edge, so that each
+     * role carries its own constraints (e.g. multiplicity).
+     *
+     * @param vertexType the target vertex type, which must belong to the same schema graph as this edge type
+     * @param keyValues  the constraints of the role as key/value pairs
+     * @return the {@link EdgeRole} wrapping the new edge
+     * @throws IllegalArgumentException if {@code vertexType} belongs to a different schema graph or the
+     *                                  {@code keyValues} are not legal key/value pairs
+     */
+    public EdgeRole addTo(final VertexType vertexType, final Object... keyValues);
+
+    /**
      * Get the {@link EdgeRole} objects representing the source vertex type connections for this edge type.
      * These correspond to outgoing {@link GraphSchema.Tokens#FROM} edges from this vertex.
      *

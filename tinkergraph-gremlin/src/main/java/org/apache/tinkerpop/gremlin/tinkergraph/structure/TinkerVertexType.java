@@ -18,14 +18,11 @@
  */
 package org.apache.tinkerpop.gremlin.tinkergraph.structure;
 
-import org.apache.tinkerpop.gremlin.structure.Direction;
-import org.apache.tinkerpop.gremlin.structure.GraphSchema;
 import org.apache.tinkerpop.gremlin.structure.PropertyDefinition;
-import org.apache.tinkerpop.gremlin.structure.Vertex;
 import org.apache.tinkerpop.gremlin.structure.VertexType;
-import org.apache.tinkerpop.gremlin.util.iterator.IteratorUtils;
 
 import java.util.Iterator;
+
 /**
  * Reference implementation of {@link VertexType} backed by a {@link TinkerVertex}. The label of this vertex
  * corresponds to the type name it defines in the data graph.
@@ -38,17 +35,11 @@ public class TinkerVertexType extends TinkerVertex implements VertexType {
 
     @Override
     public Iterator<PropertyDefinition> propertyDefinitions(final String... propertyKeys) {
-        final Iterator<Vertex> adjacent = this.vertices(Direction.OUT, GraphSchema.Tokens.HAS_PROPERTY);
-        if (propertyKeys.length == 0) {
-            return IteratorUtils.map(adjacent, v -> (PropertyDefinition) v);
-        }
-        return IteratorUtils.map(
-                IteratorUtils.filter(adjacent, v -> {
-                    for (final String key : propertyKeys) {
-                        if (v.label().equals(key)) return true;
-                    }
-                    return false;
-                }),
-                v -> (PropertyDefinition) v);
+        return TinkerGraphSchema.propertyDefinitions(this, propertyKeys);
+    }
+
+    @Override
+    public PropertyDefinition addPropertyDefinition(final String name) {
+        return ((TinkerGraphSchema) this.graph).addPropertyDefinition(this, name);
     }
 }

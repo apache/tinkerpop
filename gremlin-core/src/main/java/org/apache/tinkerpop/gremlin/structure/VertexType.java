@@ -44,4 +44,15 @@ public interface VertexType extends Vertex {
      * @return an {@link Iterator} of property definitions for this vertex type
      */
     public Iterator<PropertyDefinition> propertyDefinitions(final String... propertyKeys);
+
+    /**
+     * Add a {@link PropertyDefinition} to this vertex type. A new {@link PropertyDefinition} vertex labelled with
+     * {@code name} is created in the schema graph and connected to this vertex type by a
+     * {@link GraphSchema.Tokens#HAS_PROPERTY} edge. Constraints can then be set as properties of the returned
+     * definition.
+     *
+     * @param name the property key that the definition describes
+     * @return the newly created property definition
+     */
+    public PropertyDefinition addPropertyDefinition(final String name);
 }

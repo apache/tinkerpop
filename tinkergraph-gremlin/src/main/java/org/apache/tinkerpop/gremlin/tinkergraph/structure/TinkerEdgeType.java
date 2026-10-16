@@ -23,10 +23,12 @@ import org.apache.tinkerpop.gremlin.structure.EdgeRole;
 import org.apache.tinkerpop.gremlin.structure.EdgeType;
 import org.apache.tinkerpop.gremlin.structure.GraphSchema;
 import org.apache.tinkerpop.gremlin.structure.PropertyDefinition;
-import org.apache.tinkerpop.gremlin.structure.Vertex;
+import org.apache.tinkerpop.gremlin.structure.VertexType;
+import org.apache.tinkerpop.gremlin.structure.util.ElementHelper;
 import org.apache.tinkerpop.gremlin.util.iterator.IteratorUtils;
 
 import java.util.Iterator;
+
 /**
  * Reference implementation of {@link EdgeType} backed by a {@link TinkerVertex}. The label of this vertex
  * corresponds to the edge type name it defines in the data graph.
@@ -39,18 +41,22 @@ public class TinkerEdgeType extends TinkerVertex implements EdgeType {
 
     @Override
     public Iterator<PropertyDefinition> propertyDefinitions(final String... propertyKeys) {
-        final Iterator<Vertex> adjacent = this.vertices(Direction.OUT, GraphSchema.Tokens.HAS_PROPERTY);
-        if (propertyKeys.length == 0) {
-            return IteratorUtils.map(adjacent, v -> (PropertyDefinition) v);
-        }
-        return IteratorUtils.map(
-                IteratorUtils.filter(adjacent, v -> {
-                    for (final String key : propertyKeys) {
-                        if (v.label().equals(key)) return true;
-                    }
-                    return false;
-                }),
-                v -> (PropertyDefinition) v);
+        return TinkerGraphSchema.propertyDefinitions(this, propertyKeys);
+    }
+
+    @Override
+    public PropertyDefinition addPropertyDefinition(final String name) {
+        return ((TinkerGraphSchema) this.graph).addPropertyDefinition(this, name);
+    }
+
+    @Override
+    public EdgeRole addFrom(final VertexType vertexType, final Object... keyValues) {
+        return addRole(GraphSchema.Tokens.FROM, vertexType, keyValues);
+    }
+
+    @Override
+    public EdgeRole addTo(final VertexType vertexType, final Object... keyValues) {
+        return addRole(GraphSchema.Tokens.TO, vertexType, keyValues);
     }
 
     @Override
@@ -61,5 +67,15 @@ public class TinkerEdgeType extends TinkerVertex implements EdgeType {
     @Override
     public Iterator<EdgeRole> to() {
         return IteratorUtils.map(this.edges(Direction.OUT, GraphSchema.Tokens.TO), EdgeRole::new);
+    }
+
+    private EdgeRole addRole(final String roleLabel, final VertexType vertexType, final Object... keyValues) {
+        if (null == vertexType)
+            throw new IllegalArgumentException("The vertex type of an edge role cannot be null");
+        if (vertexType.graph() != this.graph())
+            throw new IllegalArgumentException(String.format(
+                    "The vertex type %s belongs to a different schema graph than the edge type %s", vertexType, this));
+        ElementHelper.legalPropertyKeyValueArray(keyValues);
+        return new EdgeRole(this.addEdge(roleLabel, vertexType, keyValues));
     }
 }
