@@ -27,8 +27,6 @@ import org.apache.tinkerpop.gremlin.structure.Vertex;
 import org.apache.tinkerpop.gremlin.util.iterator.IteratorUtils;
 
 import java.util.Iterator;
-import java.util.Set;
-
 /**
  * Reference implementation of {@link EdgeType} backed by a {@link TinkerVertex}. The label of this vertex
  * corresponds to the edge type name it defines in the data graph.
@@ -37,10 +35,6 @@ public class TinkerEdgeType extends TinkerVertex implements EdgeType {
 
     protected TinkerEdgeType(final Object id, final String label, final AbstractTinkerGraph graph) {
         super(id, label, graph);
-    }
-
-    protected TinkerEdgeType(final Object id, final Set<String> labels, final AbstractTinkerGraph graph) {
-        super(id, labels, graph);
     }
 
     @Override

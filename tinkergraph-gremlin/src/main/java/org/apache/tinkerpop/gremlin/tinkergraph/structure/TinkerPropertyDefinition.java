@@ -20,8 +20,6 @@ package org.apache.tinkerpop.gremlin.tinkergraph.structure;
 
 import org.apache.tinkerpop.gremlin.structure.PropertyDefinition;
 
-import java.util.Set;
-
 /**
  * Reference implementation of {@link PropertyDefinition} backed by a {@link TinkerVertex}. Constraints such as
  * data type and cardinality are stored as regular vertex properties.
@@ -30,9 +28,5 @@ public class TinkerPropertyDefinition extends TinkerVertex implements PropertyDe
 
     protected TinkerPropertyDefinition(final Object id, final String label, final AbstractTinkerGraph graph) {
         super(id, label, graph);
-    }
-
-    protected TinkerPropertyDefinition(final Object id, final Set<String> labels, final AbstractTinkerGraph graph) {
-        super(id, labels, graph);
     }
 }

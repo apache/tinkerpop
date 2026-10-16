@@ -26,8 +26,6 @@ import org.apache.tinkerpop.gremlin.structure.VertexType;
 import org.apache.tinkerpop.gremlin.util.iterator.IteratorUtils;
 
 import java.util.Iterator;
-import java.util.Set;
-
 /**
  * Reference implementation of {@link VertexType} backed by a {@link TinkerVertex}. The label of this vertex
  * corresponds to the type name it defines in the data graph.
@@ -36,10 +34,6 @@ public class TinkerVertexType extends TinkerVertex implements VertexType {
 
     protected TinkerVertexType(final Object id, final String label, final AbstractTinkerGraph graph) {
         super(id, label, graph);
-    }
-
-    protected TinkerVertexType(final Object id, final Set<String> labels, final AbstractTinkerGraph graph) {
-        super(id, labels, graph);
     }
 
     @Override
