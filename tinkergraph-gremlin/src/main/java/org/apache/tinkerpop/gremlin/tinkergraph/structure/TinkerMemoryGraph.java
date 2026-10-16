@@ -24,6 +24,7 @@ import org.apache.tinkerpop.gremlin.process.traversal.TraversalStrategies;
 import org.apache.tinkerpop.gremlin.structure.Edge;
 import org.apache.tinkerpop.gremlin.structure.Element;
 import org.apache.tinkerpop.gremlin.structure.Graph;
+import org.apache.tinkerpop.gremlin.structure.GraphSchema;
 import org.apache.tinkerpop.gremlin.structure.LabelCardinality;
 import org.apache.tinkerpop.gremlin.structure.Transaction;
 import org.apache.tinkerpop.gremlin.structure.Vertex;
@@ -81,6 +82,7 @@ public class TinkerMemoryGraph extends AbstractTinkerGraph {
     }};
 
     private final TinkerGraphFeatures features = new TinkerGraphFeatures();
+    private TinkerGraphSchema schema;
 
     protected Map<Object, Vertex> vertices = new ConcurrentHashMap<>();
     protected Map<Object, Edge> edges = new ConcurrentHashMap<>();
@@ -396,6 +398,22 @@ public class TinkerMemoryGraph extends AbstractTinkerGraph {
         }
     }
 
+    @Override
+    public GraphSchema schema() {
+        if (null == this.schema) {
+            this.schema = new TinkerGraphSchema(EMPTY_CONFIGURATION);
+        }
+        return this.schema;
+    }
+
+    @Override
+    public void close() {
+        if (null != this.schema) {
+            this.schema.close();
+        }
+        super.close();
+    }
+
     /**
      * Return TinkerGraph feature set.
      * <p/>
@@ -465,6 +483,11 @@ public class TinkerMemoryGraph extends AbstractTinkerGraph {
 
         @Override
         public boolean supportsServiceCall() {
+            return true;
+        }
+
+        @Override
+        public boolean supportsSchema() {
             return true;
         }
 

@@ -44,6 +44,7 @@ import static org.apache.tinkerpop.gremlin.structure.Graph.Features.ElementFeatu
 import static org.apache.tinkerpop.gremlin.structure.Graph.Features.ElementFeatures.FEATURE_STRING_IDS;
 import static org.apache.tinkerpop.gremlin.structure.Graph.Features.ElementFeatures.FEATURE_UUID_IDS;
 import static org.apache.tinkerpop.gremlin.structure.Graph.Features.GraphFeatures.FEATURE_COMPUTER;
+import static org.apache.tinkerpop.gremlin.structure.Graph.Features.GraphFeatures.FEATURE_SCHEMA;
 import static org.apache.tinkerpop.gremlin.structure.Graph.Features.GraphFeatures.FEATURE_THREADED_TRANSACTIONS;
 import static org.apache.tinkerpop.gremlin.structure.Graph.Features.GraphFeatures.FEATURE_TRANSACTIONS;
 import static org.apache.tinkerpop.gremlin.structure.Graph.Features.VariableFeatures.FEATURE_VARIABLES;
@@ -85,7 +86,8 @@ public class FeatureSupportTest {
     @ExceptionCoverage(exceptionClass = Graph.Exceptions.class, methods = {
             "variablesNotSupported",
             "graphComputerNotSupported",
-            "transactionsNotSupported"
+            "transactionsNotSupported",
+            "schemaNotSupported"
     })
     public static class GraphFunctionalityTest extends AbstractGremlinTest {
 
@@ -128,6 +130,21 @@ public class FeatureSupportTest {
                 fail(String.format(INVALID_FEATURE_SPECIFICATION, GraphFeatures.class.getSimpleName(), FEATURE_TRANSACTIONS));
             } catch (Exception e) {
                 validateException(Graph.Exceptions.transactionsNotSupported(), e);
+            }
+        }
+
+        /**
+         * A {@link Graph} that does not support {@link Graph.Features.GraphFeatures#FEATURE_SCHEMA} must call
+         * {@link Graph.Exceptions#schemaNotSupported()}.
+         */
+        @Test
+        @FeatureRequirement(featureClass = GraphFeatures.class, feature = FEATURE_SCHEMA, supported = false)
+        public void shouldSupportSchemaIfAGraphConstructsASchema() {
+            try {
+                graph.schema();
+                fail(String.format(INVALID_FEATURE_SPECIFICATION, GraphFeatures.class.getSimpleName(), FEATURE_SCHEMA));
+            } catch (Exception e) {
+                validateException(Graph.Exceptions.schemaNotSupported(), e);
             }
         }
 

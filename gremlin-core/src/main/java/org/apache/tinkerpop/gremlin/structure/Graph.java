@@ -385,6 +385,17 @@ public interface Graph extends AutoCloseable, Host {
     default ServiceRegistry getServiceRegistry() { return ServiceRegistry.EMPTY; }
 
     /**
+     * Get the {@link GraphSchema} associated with this graph. The schema graph describes the types,
+     * property definitions, and constraints that govern the structure of this graph.
+     *
+     * @return the schema graph
+     * @throws UnsupportedOperationException if the graph does not support schema
+     */
+    default GraphSchema schema() {
+        throw Graph.Exceptions.schemaNotSupported();
+    }
+
+    /**
      * Graph variables are a set of key/value pairs associated with the graph. The keys are String and the values
      * are Objects.
      */
@@ -551,6 +562,7 @@ public interface Graph extends AutoCloseable, Host {
             String FEATURE_IO_WRITE = "IoWrite";
             String FEATURE_ORDERABILITY_SEMANTICS = "OrderabilitySemantics";
             String FEATURE_SERVICE_CALL = "ServiceCall";
+            String FEATURE_SCHEMA = "Schema";
 
             /**
              * Determines if the {@code Graph} implementation supports {@link GraphComputer} based processing.
@@ -634,6 +646,14 @@ public interface Graph extends AutoCloseable, Host {
              */
             @FeatureDescriptor(name = FEATURE_SERVICE_CALL)
             default boolean supportsServiceCall() {
+                return false;
+            }
+
+            /**
+             * Determines if the {@code Graph} implementation supports schema definitions.
+             */
+            @FeatureDescriptor(name = FEATURE_SCHEMA)
+            default boolean supportsSchema() {
                 return false;
             }
 
@@ -1350,6 +1370,10 @@ public interface Graph extends AutoCloseable, Host {
 
         public static UnsupportedOperationException graphComputerNotSupported() {
             return new UnsupportedOperationException("Graph does not support graph computer");
+        }
+
+        public static UnsupportedOperationException schemaNotSupported() {
+            return new UnsupportedOperationException("Graph does not support schema");
         }
 
         public static IllegalArgumentException graphDoesNotSupportProvidedGraphComputer(final Class graphComputerClass) {
