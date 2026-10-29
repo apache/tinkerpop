@@ -82,10 +82,18 @@ public class TinkerMemoryGraph extends AbstractTinkerGraph {
     }};
 
     private final TinkerGraphFeatures features = new TinkerGraphFeatures();
-    private TinkerGraphSchema schema;
 
     protected Map<Object, Vertex> vertices = new ConcurrentHashMap<>();
     protected Map<Object, Edge> edges = new ConcurrentHashMap<>();
+
+    /**
+     * Schema storage. Mirrors {@link #vertices} and {@link #edges} for the schema elements, which are kept apart from
+     * the data so that {@link #vertices(Object...)}, {@link #edges(Object...)}, the label counters, the indexes and IO
+     * never see them.
+     */
+    final Map<Object, Vertex> schemaVertices = new ConcurrentHashMap<>();
+    final Map<Object, Edge> schemaEdges = new ConcurrentHashMap<>();
+    final TinkerGraphSchema schema = new TinkerGraphSchema(this);
 
     private final Map<String, AtomicInteger> vertexLabelCounts = new ConcurrentHashMap<>();
     private final Map<String, AtomicInteger> edgeLabelCounts = new ConcurrentHashMap<>();
@@ -274,6 +282,8 @@ public class TinkerMemoryGraph extends AbstractTinkerGraph {
         this.edges.clear();
         this.vertexLabelCounts.clear();
         this.edgeLabelCounts.clear();
+        this.schemaVertices.clear();
+        this.schemaEdges.clear();
     }
 
     @Override
@@ -398,20 +408,13 @@ public class TinkerMemoryGraph extends AbstractTinkerGraph {
         }
     }
 
+    /**
+     * Gets the schema of this graph, a {@link TinkerGraphSchema} view over its schema storage. The same view is
+     * returned on every call.
+     */
     @Override
     public GraphSchema schema() {
-        if (null == this.schema) {
-            this.schema = new TinkerGraphSchema(EMPTY_CONFIGURATION);
-        }
         return this.schema;
-    }
-
-    @Override
-    public void close() {
-        if (null != this.schema) {
-            this.schema.close();
-        }
-        super.close();
     }
 
     /**

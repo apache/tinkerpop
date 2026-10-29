@@ -21,6 +21,7 @@ package org.apache.tinkerpop.gremlin.tinkergraph.structure;
 import org.apache.tinkerpop.gremlin.structure.Direction;
 import org.apache.tinkerpop.gremlin.structure.Edge;
 import org.apache.tinkerpop.gremlin.structure.Graph;
+import org.apache.tinkerpop.gremlin.structure.LabelCardinality;
 import org.apache.tinkerpop.gremlin.structure.Vertex;
 import org.apache.tinkerpop.gremlin.structure.VertexProperty;
 import org.apache.tinkerpop.gremlin.structure.util.ElementHelper;
@@ -84,13 +85,23 @@ public class TinkerVertex extends TinkerElement implements Vertex {
      * Uses a single-switch pattern to handle default label injection per the configured cardinality.
      */
     protected TinkerVertex(final Object id, final Set<String> labels, final AbstractTinkerGraph graph, final long currentVersion) {
+        this(id, labels, graph, currentVersion, graph.vertexLabelCardinality);
+    }
+
+    /**
+     * Constructs a TinkerVertex whose labels are validated against the given cardinality rather than the one
+     * configured for the graph. Used for schema elements, which always have exactly one label regardless of how the
+     * graph's data vertices are configured.
+     */
+    protected TinkerVertex(final Object id, final Set<String> labels, final AbstractTinkerGraph graph, final long currentVersion,
+                           final LabelCardinality labelCardinality) {
         super(id, null, currentVersion);  // labels are set below
         this.graph = graph;
         this.isTxMode = graph.isTxMode();
         this.allowNullPropertyValues = graph.features().vertex().supportsNullPropertyValues();
 
         final Set<String> initial = new LinkedHashSet<>();
-        switch (graph.vertexLabelCardinality) {
+        switch (labelCardinality) {
             case ONE:
                 // Exactly 1 label: use provided or default
                 if (labels != null && !labels.isEmpty())
@@ -109,7 +120,7 @@ public class TinkerVertex extends TinkerElement implements Vertex {
         }
 
         // Validate the resulting set conforms to cardinality
-        LabelCardinalityValidator.validateCreation(graph.vertexLabelCardinality, initial);
+        LabelCardinalityValidator.validateCreation(labelCardinality, initial);
 
         // Store as immutable — will be upgraded on first mutation via ensureMutableLabels()
         this.vertexLabels = initial.size() <= 1
@@ -313,6 +324,8 @@ public class TinkerVertex extends TinkerElement implements Vertex {
     public Edge addEdge(final String label, final Vertex vertex, final Object... keyValues) {
         if (null == vertex) throw Graph.Exceptions.argumentCanNotBeNull("vertex");
         if (this.removed || ((TinkerVertex) vertex).removed) throw elementAlreadyRemoved(Vertex.class, this.id);
+        // a data edge must never connect to a schema element, or the schema would become reachable from the data
+        if (vertex instanceof TinkerSchemaElement) throw Vertex.Exceptions.edgeAdditionsNotSupported();
 
         return graph.addEdge(this, (TinkerVertex) vertex, label, keyValues);
     }

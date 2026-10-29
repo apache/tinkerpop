@@ -19,40 +19,57 @@
 package org.apache.tinkerpop.gremlin.structure;
 
 import java.util.Iterator;
+import java.util.OptionalLong;
 
 /**
- * A {@link VertexType} is a {@link Vertex} in a {@link GraphSchema} that represents a vertex type definition.
- * The label of this vertex corresponds to the type name it defines (e.g. a {@code VertexType} with label "person"
- * defines the schema for person vertices in the data graph).
+ * A {@link VertexType} is a vertex of a {@link GraphSchema} that describes a vertex label of the graph. Its single
+ * label is the name it defines, so the {@link VertexType} for {@code person} vertices is labelled {@code person}.
+ * Vertex type names are unique within a graph.
  * <p/>
- * Property definitions for this type are connected via {@link GraphSchema.Tokens#HAS_PROPERTY} edges to
- * {@link PropertyDefinition} vertices.
+ * Its {@link PropertyDefinition}s are connected to it by {@link GraphSchema.Tokens#HAS_PROPERTY} edges. Constraints
+ * on the type itself are ordinary properties of this vertex.
  */
 public interface VertexType extends Vertex {
 
     /**
-     * The default label to use for a vertex type.
-     */
-    public static final String DEFAULT_LABEL = "vertexType";
-
-    /**
-     * Get the {@link PropertyDefinition} vertices associated with this vertex type via
-     * {@link GraphSchema.Tokens#HAS_PROPERTY} edges.
+     * Gets the {@link PropertyDefinition}s of this vertex type. If keys are given, only the definitions for those
+     * property keys are returned, otherwise all definitions are returned.
      *
-     * @param propertyKeys the keys of the property definitions to retrieve. If no keys are provided,
-     *                     return all property definitions.
-     * @return an {@link Iterator} of property definitions for this vertex type
+     * @param propertyKeys the property keys of the definitions to return
+     * @return the matching property definitions
      */
     public Iterator<PropertyDefinition> propertyDefinitions(final String... propertyKeys);
 
     /**
-     * Add a {@link PropertyDefinition} to this vertex type. A new {@link PropertyDefinition} vertex labelled with
-     * {@code name} is created in the schema graph and connected to this vertex type by a
-     * {@link GraphSchema.Tokens#HAS_PROPERTY} edge. Constraints can then be set as properties of the returned
-     * definition.
+     * Adds a {@link PropertyDefinition} for the property key {@code name} to this vertex type and connects it with a
+     * {@link GraphSchema.Tokens#HAS_PROPERTY} edge. The definition belongs to this type only. Constraints are then set
+     * as properties of the returned definition.
      *
-     * @param name the property key that the definition describes
-     * @return the newly created property definition
+     * @param name the property key the definition describes, which is also its label
+     * @return the new property definition
+     * @throws IllegalArgumentException      if this type already has a definition with that name
+     * @throws UnsupportedOperationException if the schema is read-only
      */
     public PropertyDefinition addPropertyDefinition(final String name);
+
+    /**
+     * Gets the number of data vertices with this type's label. A vertex with several labels counts toward the type of
+     * each of them. An empty result means the count is not tracked, never that it is zero. Implementations must not
+     * scan the data to compute it.
+     *
+     * @return the count, or empty if the provider does not track it
+     */
+    public default OptionalLong instanceCount() {
+        return OptionalLong.empty();
+    }
+
+    /**
+     * Determines whether {@link #instanceCount()} equals the result of {@code g.V().hasLabel(name).count()} at the
+     * time of the call. If {@code false} the count may be an estimate or a periodically recomputed value.
+     *
+     * @return {@code true} if the count is exact
+     */
+    public default boolean isExactCount() {
+        return false;
+    }
 }

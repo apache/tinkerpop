@@ -21,6 +21,10 @@ package org.apache.tinkerpop.gremlin.tinkergraph.structure;
 import java.util.Collections;
 import java.util.List;
 
+/**
+ * Static helpers that keep the property indexes of an {@link AbstractTinkerGraph} up to date. Schema elements
+ * ({@code TinkerSchemaElement}) are never indexed, because the indexes serve lookups of data only.
+ */
 public final class TinkerIndexHelper {
 
     private TinkerIndexHelper() {
@@ -39,36 +43,42 @@ public final class TinkerIndexHelper {
     }
 
     public static void autoUpdateIndex(final TinkerEdge edge, final String key, final Object newValue, final Object oldValue) {
+        if (edge instanceof TinkerSchemaElement) return;
         final AbstractTinkerGraph graph = (AbstractTinkerGraph) edge.graph();
         if (graph.edgeIndex != null)
             graph.edgeIndex.autoUpdate(key, newValue, oldValue, edge);
     }
 
     public static void autoUpdateIndex(final TinkerVertex vertex, final String key, final Object newValue, final Object oldValue) {
+        if (vertex instanceof TinkerSchemaElement) return;
         final AbstractTinkerGraph graph = (AbstractTinkerGraph) vertex.graph();
         if (graph.vertexIndex != null)
             graph.vertexIndex.autoUpdate(key, newValue, oldValue, vertex);
     }
 
     public static void removeElementIndex(final TinkerVertex vertex) {
+        if (vertex instanceof TinkerSchemaElement) return;
         final AbstractTinkerGraph graph = (AbstractTinkerGraph) vertex.graph();
         if (graph.vertexIndex != null)
             graph.vertexIndex.removeElement(vertex);
     }
 
     public static void removeElementIndex(final TinkerEdge edge) {
+        if (edge instanceof TinkerSchemaElement) return;
         final AbstractTinkerGraph graph = (AbstractTinkerGraph) edge.graph();
         if (graph.edgeIndex != null)
             graph.edgeIndex.removeElement(edge);
     }
 
     public static void removeIndex(final TinkerVertex vertex, final String key, final Object value) {
+        if (vertex instanceof TinkerSchemaElement) return;
         final AbstractTinkerGraph graph = (AbstractTinkerGraph) vertex.graph();
         if (graph.vertexIndex != null)
             graph.vertexIndex.remove(key, value, vertex);
     }
 
     public static void removeIndex(final TinkerEdge edge, final String key, final Object value) {
+        if (edge instanceof TinkerSchemaElement) return;
         final AbstractTinkerGraph graph = (AbstractTinkerGraph) edge.graph();
         if (graph.edgeIndex != null)
             graph.edgeIndex.remove(key, value, edge);

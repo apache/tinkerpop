@@ -18,61 +18,52 @@
  */
 package org.apache.tinkerpop.gremlin.structure;
 
-import java.util.Objects;
+import java.util.OptionalLong;
 
 /**
- * An {@link EdgeRole} represents the connection between an {@link EdgeType} and a {@link VertexType} in a
- * {@link GraphSchema}. It wraps a {@code from} or {@code to} edge in the schema graph, providing access to the
- * connected {@link VertexType} and any constraint properties (e.g. multiplicity) stored on that edge.
+ * An {@link EdgeRole} is a {@link GraphSchema.Tokens#FROM} or {@link GraphSchema.Tokens#TO} edge of a
+ * {@link GraphSchema}, from an {@link EdgeType} to a {@link VertexType}, in the same way that a {@link VertexType} is
+ * a vertex. Its label says which end of the edge type it describes: {@code from} for a vertex type that the edges can
+ * start from, {@code to} for one they can end at.
  * <p/>
- * An {@code EdgeRole} is an in-memory object, not a vertex in the schema graph. It is a view over the underlying
- * schema edge.
+ * The properties of an {@link EdgeRole} are the constraints of that one connection (for example a
+ * {@code multiplicity}), and are read with the usual {@link Edge} methods. Two roles of the same edge type carry
+ * independent constraints.
  */
-public class EdgeRole {
-
-    private final Edge edge;
+public interface EdgeRole extends Edge {
 
     /**
-     * Create an {@link EdgeRole} wrapping the given schema edge.
+     * Gets the {@link EdgeType} this role belongs to, which is its {@link #outVertex()}.
      *
-     * @param edge the {@code from} or {@code to} edge in the schema graph
+     * @return the edge type
      */
-    public EdgeRole(final Edge edge) {
-        this.edge = edge;
+    public EdgeType edgeType();
+
+    /**
+     * Gets the {@link VertexType} at this end of the edge type, which is its {@link #inVertex()}.
+     *
+     * @return the vertex type
+     */
+    public VertexType vertexType();
+
+    /**
+     * Gets the number of data edges of {@link #edgeType()} whose vertex at this end has {@link #vertexType()}, for
+     * example the {@code created} edges that start from a {@code person}. An empty result means the count is not
+     * tracked, never that it is zero. Implementations must not scan the data to compute it.
+     *
+     * @return the count, or empty if the provider does not track it
+     */
+    public default OptionalLong instanceCount() {
+        return OptionalLong.empty();
     }
 
     /**
-     * Get the {@link VertexType} that this role connects to.
+     * Determines whether {@link #instanceCount()} equals the result of the matching traversal at the time of the
+     * call. If {@code false} the count may be an estimate or a periodically recomputed value.
      *
-     * @return the target vertex type
+     * @return {@code true} if the count is exact
      */
-    public VertexType vertexType() {
-        return (VertexType) edge.inVertex();
-    }
-
-    /**
-     * Get the underlying schema edge, which may carry constraint properties such as multiplicity.
-     *
-     * @return the schema edge
-     */
-    public Edge edge() {
-        return edge;
-    }
-
-    @Override
-    public boolean equals(final Object o) {
-        if (this == o) return true;
-        if (!(o instanceof EdgeRole)) return false;
-        return Objects.equals(this.edge, ((EdgeRole) o).edge);
-    }
-
-    @Override
-    public int hashCode() {
-        return Objects.hashCode(this.edge);
-    }
-
-    @Override
-    public String toString() {
-        return "EdgeRole{" + edge.label() + " -> " + vertexType().label() + "}";
+    public default boolean isExactCount() {
+        return false;
     }
 }

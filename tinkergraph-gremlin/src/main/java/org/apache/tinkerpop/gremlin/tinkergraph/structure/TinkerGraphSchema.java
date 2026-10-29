@@ -18,232 +18,202 @@
  */
 package org.apache.tinkerpop.gremlin.tinkergraph.structure;
 
-import org.apache.commons.configuration2.Configuration;
 import org.apache.tinkerpop.gremlin.structure.Direction;
+import org.apache.tinkerpop.gremlin.structure.Edge;
+import org.apache.tinkerpop.gremlin.structure.EdgeRole;
 import org.apache.tinkerpop.gremlin.structure.EdgeType;
+import org.apache.tinkerpop.gremlin.structure.Element;
 import org.apache.tinkerpop.gremlin.structure.Graph;
 import org.apache.tinkerpop.gremlin.structure.GraphSchema;
 import org.apache.tinkerpop.gremlin.structure.PropertyDefinition;
 import org.apache.tinkerpop.gremlin.structure.Vertex;
 import org.apache.tinkerpop.gremlin.structure.VertexType;
-import org.apache.tinkerpop.gremlin.structure.util.StringFactory;
+import org.apache.tinkerpop.gremlin.structure.util.ElementHelper;
 import org.apache.tinkerpop.gremlin.util.iterator.IteratorUtils;
 
+import java.util.ArrayList;
 import java.util.Iterator;
+import java.util.List;
+import java.util.function.Supplier;
 
 /**
- * Reference implementation of {@link GraphSchema} backed by a {@link TinkerMemoryGraph}. The schema is itself a graph
- * whose vertices represent type definitions ({@link TinkerVertexType}, {@link TinkerEdgeType}) and property
- * definitions ({@link TinkerPropertyDefinition}).
- * <p/>
- * Schema vertices can only be created through the typed methods ({@link #addVertexType(String)},
- * {@link #addEdgeType(String)}, {@link VertexType#addPropertyDefinition(String)} and
- * {@link EdgeType#addPropertyDefinition(String)}). Generic {@link #addVertex(Object...)} is not supported.
+ * Reference implementation of {@link GraphSchema}: a view over the schema storage of a {@link TinkerMemoryGraph}. The
+ * schema elements are {@link TinkerVertexType}, {@link TinkerEdgeType}, {@link TinkerPropertyDefinition} and
+ * {@link TinkerEdgeRole}, plus plain {@link Edge}s for {@link GraphSchema.Tokens#HAS_PROPERTY}. They are kept in their
+ * own maps alongside the graph's vertex and edge maps, so {@link Graph#vertices(Object...)},
+ * {@link Graph#edges(Object...)}, the label counters, the property indexes and graph IO never see them. Their ids come
+ * from the graph's id managers, and their {@link Element#graph()} is the {@link TinkerMemoryGraph}.
  */
-public class TinkerGraphSchema extends TinkerMemoryGraph implements GraphSchema {
+public final class TinkerGraphSchema implements GraphSchema {
 
-    private final Features schemaFeatures = new TinkerGraphSchemaFeatures();
+    private final TinkerMemoryGraph graph;
 
-    TinkerGraphSchema(final Configuration configuration) {
-        super(configuration);
-    }
-
-    @Override
-    public GraphSchema schema() {
-        throw Graph.Exceptions.schemaNotSupported();
-    }
-
-    /**
-     * Generic vertex creation is not supported on a schema graph because a schema vertex must be a
-     * {@link VertexType}, {@link EdgeType} or {@link org.apache.tinkerpop.gremlin.structure.PropertyDefinition}.
-     * Use the typed methods instead.
-     *
-     * @throws UnsupportedOperationException always
-     */
-    @Override
-    public Vertex addVertex(final Object... keyValues) {
-        throw Graph.Exceptions.vertexAdditionsNotSupported();
-    }
-
-    @Override
-    public Features features() {
-        return schemaFeatures;
+    TinkerGraphSchema(final TinkerMemoryGraph graph) {
+        this.graph = graph;
     }
 
     @Override
     public Iterator<VertexType> vertexTypes(final String... labels) {
-        return IteratorUtils.map(IteratorUtils.filter(this.vertices(),
-                v -> v instanceof VertexType && hasAnyLabel(v, labels)), v -> (VertexType) v);
+        return IteratorUtils.map(IteratorUtils.filter(graph.schemaVertices.values().iterator(),
+                v -> v instanceof TinkerVertexType && hasAnyName((TinkerSchemaVertex) v, labels)), v -> (VertexType) v);
     }
 
     @Override
     public Iterator<EdgeType> edgeTypes(final String... labels) {
-        return IteratorUtils.map(IteratorUtils.filter(this.vertices(),
-                v -> v instanceof EdgeType && hasAnyLabel(v, labels)), v -> (EdgeType) v);
+        return IteratorUtils.map(IteratorUtils.filter(graph.schemaVertices.values().iterator(),
+                v -> v instanceof TinkerEdgeType && hasAnyName((TinkerSchemaVertex) v, labels)), v -> (EdgeType) v);
+    }
+
+    @Override
+    public Iterator<Element> elements(final Object... ids) {
+        if (0 == ids.length)
+            return IteratorUtils.concat(IteratorUtils.map(graph.schemaVertices.values().iterator(), v -> (Element) v),
+                    IteratorUtils.map(graph.schemaEdges.values().iterator(), e -> (Element) e));
+
+        final List<Element> found = new ArrayList<>();
+        for (final Object id : ids) {
+            if (null == id) continue;
+            final Object rawId = id instanceof Element ? ((Element) id).id() : id;
+            final Object vertexId = convertOrNull(graph.vertexIdManager, rawId);
+            if (null != vertexId && graph.schemaVertices.containsKey(vertexId))
+                found.add(graph.schemaVertices.get(vertexId));
+            final Object edgeId = convertOrNull(graph.edgeIdManager, rawId);
+            if (null != edgeId && graph.schemaEdges.containsKey(edgeId))
+                found.add(graph.schemaEdges.get(edgeId));
+        }
+        return found.iterator();
     }
 
     @Override
     public VertexType addVertexType(final String label) {
-        return addSchemaVertex(label, TinkerVertexType::new);
+        ElementHelper.validateLabel(label);
+        if (vertexType(label).isPresent())
+            throw new IllegalArgumentException(String.format("A vertex type named %s already exists", label));
+        return addSchemaVertex(() -> new TinkerVertexType(nextVertexId(), label, graph));
     }
 
     @Override
     public EdgeType addEdgeType(final String label) {
-        return addSchemaVertex(label, TinkerEdgeType::new);
+        ElementHelper.validateLabel(label);
+        if (edgeType(label).isPresent())
+            throw new IllegalArgumentException(String.format("An edge type named %s already exists", label));
+        return addSchemaVertex(() -> new TinkerEdgeType(nextVertexId(), label, graph));
+    }
+
+    @Override
+    public String toString() {
+        return "tinkergraphschema[vertexTypes:" + IteratorUtils.count(vertexTypes()) +
+                " edgeTypes:" + IteratorUtils.count(edgeTypes()) + "]";
     }
 
     /**
      * Creates a {@link TinkerPropertyDefinition} labelled {@code name} and connects {@code owner} to it with a
      * {@link GraphSchema.Tokens#HAS_PROPERTY} edge. Shared by {@link TinkerVertexType} and {@link TinkerEdgeType}.
      */
-    PropertyDefinition addPropertyDefinition(final TinkerVertex owner, final String name) {
+    PropertyDefinition addPropertyDefinition(final TinkerSchemaVertex owner, final String name) {
         if (owner.removed) throw TinkerElement.elementAlreadyRemoved(Vertex.class, owner.id());
-        final TinkerPropertyDefinition definition = addSchemaVertex(name, TinkerPropertyDefinition::new);
-        owner.addEdge(GraphSchema.Tokens.HAS_PROPERTY, definition);
+        ElementHelper.validateLabel(name);
+        if (propertyDefinitions(owner, name).hasNext())
+            throw new IllegalArgumentException(String.format(
+                    "The type %s already has a property definition named %s", owner.name(), name));
+        final TinkerPropertyDefinition definition = addSchemaVertex(
+                () -> new TinkerPropertyDefinition(nextVertexId(), name, graph));
+        final TinkerSchemaEdge edge = new TinkerSchemaEdge(nextEdgeId(), owner, GraphSchema.Tokens.HAS_PROPERTY, definition);
+        addSchemaEdge(edge);
         return definition;
     }
 
     /**
-     * Gets the {@link PropertyDefinition} vertices adjacent to {@code owner} by {@link GraphSchema.Tokens#HAS_PROPERTY}
-     * edges, optionally filtered by property key. Shared by {@link TinkerVertexType} and {@link TinkerEdgeType}.
+     * Creates a {@link TinkerEdgeRole} with the given label from {@code edgeType} to {@code vertexType} and stores the
+     * key/value pairs as its properties. Shared by {@link TinkerEdgeType#addFrom} and {@link TinkerEdgeType#addTo}.
      */
-    static Iterator<PropertyDefinition> propertyDefinitions(final Vertex owner, final String... propertyKeys) {
-        return IteratorUtils.map(IteratorUtils.filter(owner.vertices(Direction.OUT, GraphSchema.Tokens.HAS_PROPERTY),
-                v -> v instanceof PropertyDefinition && hasAnyLabel(v, propertyKeys)), v -> (PropertyDefinition) v);
+    EdgeRole addEdgeRole(final TinkerEdgeType edgeType, final String label, final VertexType vertexType,
+                         final Object... keyValues) {
+        if (null == vertexType)
+            throw new IllegalArgumentException("The vertex type of an edge role cannot be null");
+        if (!(vertexType instanceof TinkerVertexType) || vertexType.graph() != graph)
+            throw new IllegalArgumentException(String.format(
+                    "The vertex type %s belongs to a different graph than the edge type %s", vertexType, edgeType));
+        if (edgeType.removed) throw TinkerElement.elementAlreadyRemoved(Vertex.class, edgeType.id());
+        final TinkerVertexType inVertex = (TinkerVertexType) vertexType;
+        if (inVertex.removed) throw TinkerElement.elementAlreadyRemoved(Vertex.class, inVertex.id());
+        ElementHelper.legalPropertyKeyValueArray(keyValues);
+
+        final Object explicitId = graph.edgeIdManager.convert(ElementHelper.getIdValue(keyValues).orElse(null));
+        final Object id;
+        if (null != explicitId) {
+            if (graph.schemaEdges.containsKey(explicitId) || graph.schemaVertices.containsKey(explicitId))
+                throw Graph.Exceptions.edgeWithIdAlreadyExists(explicitId);
+            id = explicitId;
+        } else {
+            id = nextEdgeId();
+        }
+
+        final TinkerEdgeRole role = new TinkerEdgeRole(id, edgeType, label, inVertex);
+        ElementHelper.attachProperties(role, keyValues);
+        addSchemaEdge(role);
+        return role;
     }
 
     /**
-     * Allocates an id, constructs the schema vertex and registers it with this graph, including the label index
-     * maintained by {@link TinkerMemoryGraph}.
+     * Gets the {@link PropertyDefinition} vertices adjacent to {@code owner} by {@link GraphSchema.Tokens#HAS_PROPERTY}
+     * edges, optionally filtered by property key.
      */
-    private <V extends TinkerVertex> V addSchemaVertex(final String label, final SchemaVertexFactory<V> factory) {
-        final V vertex = factory.create(vertexIdManager.getNextId(this), label, this);
-        this.vertices.put(vertex.id(), vertex);
-        addVertexLabels(vertex, vertex.labels());
+    static Iterator<PropertyDefinition> propertyDefinitions(final TinkerSchemaVertex owner, final String... propertyKeys) {
+        return IteratorUtils.map(IteratorUtils.filter(owner.vertices(Direction.OUT, GraphSchema.Tokens.HAS_PROPERTY),
+                v -> hasAnyName((TinkerSchemaVertex) v, propertyKeys)), v -> (PropertyDefinition) v);
+    }
+
+    private <V extends TinkerSchemaVertex> V addSchemaVertex(final Supplier<V> factory) {
+        final V vertex = factory.get();
+        graph.schemaVertices.put(vertex.id(), vertex);
         return vertex;
     }
 
-    private static boolean hasAnyLabel(final Vertex v, final String... labels) {
-        if (labels.length == 0) return true;
-        for (final String label : labels) {
-            if (v.label().equals(label)) return true;
+    private void addSchemaEdge(final TinkerSchemaEdge edge) {
+        graph.schemaEdges.put(edge.id(), edge);
+        edge.attach();
+    }
+
+    /**
+     * Takes the next id from the vertex id manager. The id manager already skips the ids of data elements, and ids
+     * set explicitly on schema edges are skipped here, so schema ids never collide with each other.
+     */
+    private Object nextVertexId() {
+        Object id;
+        do {
+            id = graph.vertexIdManager.getNextId(graph);
+        } while (isSchemaId(id));
+        return id;
+    }
+
+    private Object nextEdgeId() {
+        Object id;
+        do {
+            id = graph.edgeIdManager.getNextId(graph);
+        } while (isSchemaId(id));
+        return id;
+    }
+
+    private boolean isSchemaId(final Object id) {
+        return graph.schemaVertices.containsKey(id) || graph.schemaEdges.containsKey(id);
+    }
+
+    private static Object convertOrNull(final TinkerGraph.IdManager<?> idManager, final Object id) {
+        try {
+            return idManager.convert(id);
+        } catch (final IllegalArgumentException | UnsupportedOperationException e) {
+            // the id is not of a type this id manager accepts, so no schema element of that kind can have it
+            return null;
+        }
+    }
+
+    private static boolean hasAnyName(final TinkerSchemaVertex v, final String... names) {
+        if (names.length == 0) return true;
+        final String name = v.name();
+        for (final String n : names) {
+            if (name.equals(n)) return true;
         }
         return false;
-    }
-
-    @FunctionalInterface
-    private interface SchemaVertexFactory<V extends TinkerVertex> {
-        V create(final Object id, final String label, final AbstractTinkerGraph graph);
-    }
-
-    ///////////// Features ///////////////
-
-    /**
-     * Features of the schema graph. These are the inherited TinkerGraph features except that a schema graph has no
-     * nested schema and does not support generic vertex additions.
-     */
-    private final class TinkerGraphSchemaFeatures implements Features {
-
-        private final GraphFeatures graphFeatures = new TinkerGraphSchemaGraphFeatures(TinkerGraphSchema.super.features().graph());
-        private final VertexFeatures vertexFeatures = new TinkerGraphSchemaVertexFeatures();
-
-        @Override
-        public GraphFeatures graph() {
-            return graphFeatures;
-        }
-
-        @Override
-        public VertexFeatures vertex() {
-            return vertexFeatures;
-        }
-
-        @Override
-        public EdgeFeatures edge() {
-            return TinkerGraphSchema.super.features().edge();
-        }
-
-        @Override
-        public String toString() {
-            return StringFactory.featureString(this);
-        }
-    }
-
-    /**
-     * Inherits all TinkerGraph vertex features and only switches off {@code AddVertices}.
-     */
-    private final class TinkerGraphSchemaVertexFeatures extends TinkerGraphVertexFeatures {
-        @Override
-        public boolean supportsAddVertices() {
-            return false;
-        }
-    }
-
-    /**
-     * Delegates to the TinkerGraph graph features and only switches off {@code Schema}. Delegation is explicit
-     * because {@link TinkerMemoryGraph.TinkerGraphGraphFeatures} cannot be subclassed outside of
-     * {@link TinkerMemoryGraph}.
-     */
-    private static final class TinkerGraphSchemaGraphFeatures implements Features.GraphFeatures {
-
-        private final Features.GraphFeatures delegate;
-
-        private TinkerGraphSchemaGraphFeatures(final Features.GraphFeatures delegate) {
-            this.delegate = delegate;
-        }
-
-        @Override
-        public boolean supportsSchema() {
-            return false;
-        }
-
-        @Override
-        public boolean supportsComputer() {
-            return delegate.supportsComputer();
-        }
-
-        @Override
-        public boolean supportsPersistence() {
-            return delegate.supportsPersistence();
-        }
-
-        @Override
-        public boolean supportsConcurrentAccess() {
-            return delegate.supportsConcurrentAccess();
-        }
-
-        @Override
-        public boolean supportsTransactions() {
-            return delegate.supportsTransactions();
-        }
-
-        @Override
-        public boolean supportsThreadedTransactions() {
-            return delegate.supportsThreadedTransactions();
-        }
-
-        @Override
-        public boolean supportsIoRead() {
-            return delegate.supportsIoRead();
-        }
-
-        @Override
-        public boolean supportsIoWrite() {
-            return delegate.supportsIoWrite();
-        }
-
-        @Override
-        public boolean supportsOrderabilitySemantics() {
-            return delegate.supportsOrderabilitySemantics();
-        }
-
-        @Override
-        public boolean supportsServiceCall() {
-            return delegate.supportsServiceCall();
-        }
-
-        @Override
-        public Features.VariableFeatures variables() {
-            return delegate.variables();
-        }
     }
 }

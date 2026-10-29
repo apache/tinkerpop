@@ -22,28 +22,38 @@ import java.util.Iterator;
 import java.util.Optional;
 
 /**
- * A {@link GraphSchema} is a {@link Graph} that describes the types, property definitions, and constraints governing
- * the structure of a data graph. Because it extends {@code Graph}, the schema is itself traversable with Gremlin.
+ * A {@link GraphSchema} groups the schema elements of one {@link Graph} and is returned by {@link Graph#schema()}.
+ * It is a view over the graph's schema, not a graph of its own.
  * <p/>
- * Type definitions ({@link VertexType}, {@link EdgeType}, {@link PropertyDefinition}) are vertices in the schema
- * graph, connected by well-known edge labels defined in {@link Tokens}.
+ * The schema is modelled as a graph: every definition is a vertex ({@link VertexType}, {@link EdgeType} or
+ * {@link PropertyDefinition}) and definitions are connected by edges with the well-known labels in {@link Tokens}.
+ * The {@code from} and {@code to} edges are {@link EdgeRole}s. Every schema vertex has exactly one label, which is
+ * the name it defines.
+ * <p/>
+ * Schema elements are stored apart from the graph's data. They are never returned by {@link Graph#vertices(Object...)},
+ * {@link Graph#edges(Object...)}, {@code g.V()} or {@code g.E()}, and are created only through the typed methods of
+ * {@link GraphSchema}, {@link VertexType} and {@link EdgeType}. Their {@link Element#graph()} is the graph whose
+ * schema they belong to.
+ * <p/>
+ * Vertex type names are unique within a graph, and so are edge type names. A vertex type and an edge type may share a
+ * name. All accessors return the live schema elements, not detached copies.
  */
-public interface GraphSchema extends Graph {
+public interface GraphSchema {
 
     /**
-     * Get the {@link VertexType} definitions in this schema graph. If labels are provided, only return vertex types
-     * matching those labels. If no labels are provided, return all vertex types.
+     * Gets the {@link VertexType}s of this schema. If labels are given, only the vertex types with one of those names
+     * are returned, otherwise all vertex types are returned.
      *
-     * @param labels the labels of the vertex types to retrieve
-     * @return an {@link Iterator} of vertex types matching the provided labels
+     * @param labels the names of the vertex types to return
+     * @return the matching vertex types
      */
     public Iterator<VertexType> vertexTypes(final String... labels);
 
     /**
-     * Get a single {@link VertexType} by label.
+     * Gets the {@link VertexType} with the given name.
      *
-     * @param label the vertex type label
-     * @return an {@link Optional} containing the vertex type, or empty if not found
+     * @param label the vertex type name
+     * @return the vertex type, or an empty {@link Optional} if there is none
      */
     public default Optional<VertexType> vertexType(final String label) {
         final Iterator<VertexType> iter = vertexTypes(label);
@@ -51,19 +61,19 @@ public interface GraphSchema extends Graph {
     }
 
     /**
-     * Get the {@link EdgeType} definitions in this schema graph. If labels are provided, only return edge types
-     * matching those labels. If no labels are provided, return all edge types.
+     * Gets the {@link EdgeType}s of this schema. If labels are given, only the edge types with one of those names are
+     * returned, otherwise all edge types are returned.
      *
-     * @param labels the labels of the edge types to retrieve
-     * @return an {@link Iterator} of edge types matching the provided labels
+     * @param labels the names of the edge types to return
+     * @return the matching edge types
      */
     public Iterator<EdgeType> edgeTypes(final String... labels);
 
     /**
-     * Get a single {@link EdgeType} by label.
+     * Gets the {@link EdgeType} with the given name.
      *
-     * @param label the edge type label
-     * @return an {@link Optional} containing the edge type, or empty if not found
+     * @param label the edge type name
+     * @return the edge type, or an empty {@link Optional} if there is none
      */
     public default Optional<EdgeType> edgeType(final String label) {
         final Iterator<EdgeType> iter = edgeTypes(label);
@@ -71,39 +81,54 @@ public interface GraphSchema extends Graph {
     }
 
     /**
-     * Add a {@link VertexType} to this schema graph with the given label.
+     * Gets schema elements of any kind ({@link VertexType}, {@link EdgeType}, {@link PropertyDefinition},
+     * {@link EdgeRole} and {@link GraphSchema.Tokens#HAS_PROPERTY} edges) by id. If no ids are given, all schema
+     * elements are returned. Schema elements are found by id here, not through {@link Graph#vertices(Object...)} or
+     * {@link Graph#edges(Object...)}.
      *
-     * @param label the type name for the vertex type
-     * @return the newly created vertex type
+     * @param ids the ids of the schema elements to return, or schema elements whose ids are used
+     * @return the matching schema elements
+     */
+    public Iterator<Element> elements(final Object... ids);
+
+    /**
+     * Adds a {@link VertexType} with the given name.
+     *
+     * @param label the name of the vertex type, which is also its label
+     * @return the new vertex type
+     * @throws IllegalArgumentException      if a vertex type with that name already exists
+     * @throws UnsupportedOperationException if this schema is read-only
      */
     public VertexType addVertexType(final String label);
 
     /**
-     * Add an {@link EdgeType} to this schema graph with the given label.
+     * Adds an {@link EdgeType} with the given name.
      *
-     * @param label the type name for the edge type
-     * @return the newly created edge type
+     * @param label the name of the edge type, which is also its label
+     * @return the new edge type
+     * @throws IllegalArgumentException      if an edge type with that name already exists
+     * @throws UnsupportedOperationException if this schema is read-only
      */
     public EdgeType addEdgeType(final String label);
 
     /**
-     * Well-known edge labels and property keys used to connect and describe schema elements.
+     * Well-known edge labels that connect schema elements.
      */
     public static final class Tokens {
         private Tokens() {}
 
         /**
-         * Edge label connecting a type vertex to its {@link PropertyDefinition} vertices.
+         * Label of the edge from a {@link VertexType} or {@link EdgeType} to each of its {@link PropertyDefinition}s.
          */
         public static final String HAS_PROPERTY = "hasProperty";
 
         /**
-         * Edge label connecting an {@link EdgeType} vertex to its source {@link VertexType} vertex.
+         * Label of an {@link EdgeRole} from an {@link EdgeType} to a {@link VertexType} that its edges can start from.
          */
         public static final String FROM = "from";
 
         /**
-         * Edge label connecting an {@link EdgeType} vertex to its target {@link VertexType} vertex.
+         * Label of an {@link EdgeRole} from an {@link EdgeType} to a {@link VertexType} that its edges can end at.
          */
         public static final String TO = "to";
     }

@@ -22,93 +22,89 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Iterator;
 import java.util.Optional;
+import java.util.OptionalLong;
 
 /**
- * An {@link EdgeType} is a {@link Vertex} in a {@link GraphSchema} that represents an edge type definition.
- * The label of this vertex corresponds to the edge type name it defines (e.g. an {@code EdgeType} with label "knows"
- * defines the schema for "knows" edges in the data graph).
+ * An {@link EdgeType} is a vertex of a {@link GraphSchema} that describes an edge label of the graph. Its single label
+ * is the name it defines, so the {@link EdgeType} for {@code knows} edges is labelled {@code knows}. Edge type names
+ * are unique within a graph, but an edge type may share its name with a {@link VertexType}.
  * <p/>
- * Connectivity constraints are expressed via {@link GraphSchema.Tokens#FROM} edges (to the source {@link VertexType})
- * and {@link GraphSchema.Tokens#TO} edges (to the target {@link VertexType}). Each such edge is represented as an
- * {@link EdgeRole} which may carry its own constraints (e.g. multiplicity) as properties on the schema edge.
- * <p/>
- * Property definitions for this type are connected via {@link GraphSchema.Tokens#HAS_PROPERTY} edges to
- * {@link PropertyDefinition} vertices.
+ * The vertex types its edges connect are given by {@link EdgeRole}s: a {@link GraphSchema.Tokens#FROM} edge to each
+ * vertex type its edges can start from and a {@link GraphSchema.Tokens#TO} edge to each vertex type they can end at.
+ * Each role carries the constraints of that one connection. Its {@link PropertyDefinition}s are connected to it by
+ * {@link GraphSchema.Tokens#HAS_PROPERTY} edges.
  */
 public interface EdgeType extends Vertex {
 
     /**
-     * The default label to use for an edge type vertex in the schema graph.
-     */
-    public static final String DEFAULT_LABEL = "edgeType";
-
-    /**
-     * Get the {@link PropertyDefinition} vertices associated with this edge type via
-     * {@link GraphSchema.Tokens#HAS_PROPERTY} edges.
+     * Gets the {@link PropertyDefinition}s of this edge type. If keys are given, only the definitions for those
+     * property keys are returned, otherwise all definitions are returned.
      *
-     * @param propertyKeys the keys of the property definitions to retrieve. If no keys are provided,
-     *                     return all property definitions.
-     * @return an {@link Iterator} of property definitions for this edge type
+     * @param propertyKeys the property keys of the definitions to return
+     * @return the matching property definitions
      */
     public Iterator<PropertyDefinition> propertyDefinitions(final String... propertyKeys);
 
     /**
-     * Add a {@link PropertyDefinition} to this edge type. A new {@link PropertyDefinition} vertex labelled with
-     * {@code name} is created in the schema graph and connected to this edge type by a
-     * {@link GraphSchema.Tokens#HAS_PROPERTY} edge. Constraints can then be set as properties of the returned
-     * definition.
+     * Adds a {@link PropertyDefinition} for the property key {@code name} to this edge type and connects it with a
+     * {@link GraphSchema.Tokens#HAS_PROPERTY} edge. The definition belongs to this type only. Constraints are then set
+     * as properties of the returned definition.
      *
-     * @param name the property key that the definition describes
-     * @return the newly created property definition
+     * @param name the property key the definition describes, which is also its label
+     * @return the new property definition
+     * @throws IllegalArgumentException      if this type already has a definition with that name
+     * @throws UnsupportedOperationException if the schema is read-only
      */
     public PropertyDefinition addPropertyDefinition(final String name);
 
     /**
-     * Add a source {@link VertexType} for this edge type. A {@link GraphSchema.Tokens#FROM} edge is created from this
-     * edge type to {@code vertexType} and the {@code keyValues} are stored as properties of that edge, so that each
-     * role carries its own constraints (e.g. multiplicity).
+     * Adds a {@link GraphSchema.Tokens#FROM} role from this edge type to {@code vertexType}, saying that edges of this
+     * type can start from vertices of that type. The key/value pairs take the same form as in
+     * {@link Vertex#addEdge(String, Vertex, Object...)} and are stored as properties of the returned role. A
+     * {@link T#id} among them sets the id of the role.
      *
-     * @param vertexType the source vertex type, which must belong to the same schema graph as this edge type
+     * @param vertexType the vertex type, which must belong to the same graph as this edge type
      * @param keyValues  the constraints of the role as key/value pairs
-     * @return the {@link EdgeRole} wrapping the new edge
-     * @throws IllegalArgumentException if {@code vertexType} belongs to a different schema graph or the
-     *                                  {@code keyValues} are not legal key/value pairs
+     * @return the new role
+     * @throws IllegalArgumentException      if {@code vertexType} belongs to another graph or the key/value pairs are
+     *                                       not legal
+     * @throws UnsupportedOperationException if the schema is read-only
      */
     public EdgeRole addFrom(final VertexType vertexType, final Object... keyValues);
 
     /**
-     * Add a target {@link VertexType} for this edge type. A {@link GraphSchema.Tokens#TO} edge is created from this
-     * edge type to {@code vertexType} and the {@code keyValues} are stored as properties of that edge, so that each
-     * role carries its own constraints (e.g. multiplicity).
+     * Adds a {@link GraphSchema.Tokens#TO} role from this edge type to {@code vertexType}, saying that edges of this
+     * type can end at vertices of that type. The key/value pairs take the same form as in
+     * {@link Vertex#addEdge(String, Vertex, Object...)} and are stored as properties of the returned role. A
+     * {@link T#id} among them sets the id of the role.
      *
-     * @param vertexType the target vertex type, which must belong to the same schema graph as this edge type
+     * @param vertexType the vertex type, which must belong to the same graph as this edge type
      * @param keyValues  the constraints of the role as key/value pairs
-     * @return the {@link EdgeRole} wrapping the new edge
-     * @throws IllegalArgumentException if {@code vertexType} belongs to a different schema graph or the
-     *                                  {@code keyValues} are not legal key/value pairs
+     * @return the new role
+     * @throws IllegalArgumentException      if {@code vertexType} belongs to another graph or the key/value pairs are
+     *                                       not legal
+     * @throws UnsupportedOperationException if the schema is read-only
      */
     public EdgeRole addTo(final VertexType vertexType, final Object... keyValues);
 
     /**
-     * Get the {@link EdgeRole} objects representing the source vertex type connections for this edge type.
-     * These correspond to outgoing {@link GraphSchema.Tokens#FROM} edges from this vertex.
+     * Gets the {@link GraphSchema.Tokens#FROM} roles of this edge type.
      *
-     * @return an {@link Iterator} of edge roles for the source connections
+     * @return the from roles
      */
     public Iterator<EdgeRole> from();
 
     /**
-     * Get the {@link EdgeRole} objects representing the target vertex type connections for this edge type.
-     * These correspond to outgoing {@link GraphSchema.Tokens#TO} edges from this vertex.
+     * Gets the {@link GraphSchema.Tokens#TO} roles of this edge type.
      *
-     * @return an {@link Iterator} of edge roles for the target connections
+     * @return the to roles
      */
     public Iterator<EdgeRole> to();
 
     /**
-     * Get the source {@link VertexType} vertices connected via {@link GraphSchema.Tokens#FROM} edges.
+     * Gets the {@link VertexType}s that edges of this type can start from.
      *
-     * @return a collection of source vertex types
+     * @return the vertex types of the from roles
      */
     public default Collection<VertexType> fromVertexTypes() {
         final Collection<VertexType> result = new ArrayList<>();
@@ -117,9 +113,9 @@ public interface EdgeType extends Vertex {
     }
 
     /**
-     * Get the target {@link VertexType} vertices connected via {@link GraphSchema.Tokens#TO} edges.
+     * Gets the {@link VertexType}s that edges of this type can end at.
      *
-     * @return a collection of target vertex types
+     * @return the vertex types of the to roles
      */
     public default Collection<VertexType> toVertexTypes() {
         final Collection<VertexType> result = new ArrayList<>();
@@ -128,9 +124,9 @@ public interface EdgeType extends Vertex {
     }
 
     /**
-     * Get all {@link EdgeRole} objects for this edge type (both {@code from} and {@code to}).
+     * Gets all {@link EdgeRole}s of this edge type, the from roles followed by the to roles.
      *
-     * @return a collection of all edge roles
+     * @return all roles
      */
     public default Collection<EdgeRole> edgeRoles() {
         final Collection<EdgeRole> result = new ArrayList<>();
@@ -140,11 +136,13 @@ public interface EdgeType extends Vertex {
     }
 
     /**
-     * Look up a specific {@link EdgeRole} by vertex type and direction.
+     * Gets the {@link EdgeRole} of this edge type for a vertex type at one end.
      *
-     * @param vertexType the vertex type to match
-     * @param direction  {@link Direction#OUT} for a {@code from} role, {@link Direction#IN} for a {@code to} role
-     * @return an {@link Optional} containing the matching edge role, or empty if not found
+     * @param vertexType the vertex type at that end
+     * @param direction  {@link Direction#OUT} for a from role, {@link Direction#IN} for a to role
+     * @return the role, or an empty {@link Optional} if there is none
+     * @throws IllegalArgumentException if {@code direction} is {@link Direction#BOTH}, because a role always refers to
+     *                                  one end of an edge
      */
     public default Optional<EdgeRole> edgeRole(final VertexType vertexType, final Direction direction) {
         if (direction == Direction.BOTH)
@@ -155,5 +153,25 @@ public interface EdgeType extends Vertex {
             if (role.vertexType().equals(vertexType)) return Optional.of(role);
         }
         return Optional.empty();
+    }
+
+    /**
+     * Gets the number of data edges with this type's label. An empty result means the count is not tracked, never
+     * that it is zero. Implementations must not scan the data to compute it.
+     *
+     * @return the count, or empty if the provider does not track it
+     */
+    public default OptionalLong instanceCount() {
+        return OptionalLong.empty();
+    }
+
+    /**
+     * Determines whether {@link #instanceCount()} equals the result of {@code g.E().hasLabel(name).count()} at the
+     * time of the call. If {@code false} the count may be an estimate or a periodically recomputed value.
+     *
+     * @return {@code true} if the count is exact
+     */
+    public default boolean isExactCount() {
+        return false;
     }
 }

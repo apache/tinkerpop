@@ -385,10 +385,12 @@ public interface Graph extends AutoCloseable, Host {
     default ServiceRegistry getServiceRegistry() { return ServiceRegistry.EMPTY; }
 
     /**
-     * Get the {@link GraphSchema} associated with this graph. The schema graph describes the types,
-     * property definitions, and constraints that govern the structure of this graph.
+     * Get the {@link GraphSchema} of this graph, a view that groups its schema elements ({@link VertexType},
+     * {@link EdgeType}, {@link PropertyDefinition} and {@link EdgeRole}). Schema elements are stored apart from the
+     * data and are not returned by {@link #vertices(Object...)} or {@link #edges(Object...)}. A graph that supports
+     * schema returns {@code true} from {@link Features.GraphFeatures#supportsSchema()}.
      *
-     * @return the schema graph
+     * @return the schema of this graph
      * @throws UnsupportedOperationException if the graph does not support schema
      */
     default GraphSchema schema() {
@@ -650,7 +652,8 @@ public interface Graph extends AutoCloseable, Host {
             }
 
             /**
-             * Determines if the {@code Graph} implementation supports schema definitions.
+             * Determines if the {@code Graph} implementation supports schema, in which case {@link Graph#schema()}
+             * returns its {@link GraphSchema}.
              */
             @FeatureDescriptor(name = FEATURE_SCHEMA)
             default boolean supportsSchema() {

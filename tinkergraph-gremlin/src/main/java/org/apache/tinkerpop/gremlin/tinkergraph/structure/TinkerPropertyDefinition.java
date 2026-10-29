@@ -21,12 +21,12 @@ package org.apache.tinkerpop.gremlin.tinkergraph.structure;
 import org.apache.tinkerpop.gremlin.structure.PropertyDefinition;
 
 /**
- * Reference implementation of {@link PropertyDefinition} backed by a {@link TinkerVertex}. Constraints such as
- * data type and cardinality are stored as regular vertex properties.
+ * Reference implementation of {@link PropertyDefinition}, a vertex of a TinkerGraph schema whose label is the property
+ * key it describes. Constraints are its single-valued properties. It does not track instance counts.
  */
-public class TinkerPropertyDefinition extends TinkerVertex implements PropertyDefinition {
+public class TinkerPropertyDefinition extends TinkerSchemaVertex implements PropertyDefinition {
 
-    protected TinkerPropertyDefinition(final Object id, final String label, final AbstractTinkerGraph graph) {
+    TinkerPropertyDefinition(final Object id, final String label, final TinkerMemoryGraph graph) {
         super(id, label, graph);
     }
 }

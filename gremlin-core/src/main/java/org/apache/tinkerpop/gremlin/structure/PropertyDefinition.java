@@ -18,18 +18,36 @@
  */
 package org.apache.tinkerpop.gremlin.structure;
 
+import java.util.OptionalLong;
+
 /**
- * A {@link PropertyDefinition} is a {@link Vertex} in a {@link GraphSchema} that represents a property definition.
- * It is connected to its parent type vertex (e.g. {@link VertexType}) via a {@link GraphSchema.Tokens#HAS_PROPERTY}
- * edge.
+ * A {@link PropertyDefinition} is a vertex of a {@link GraphSchema} that describes a property of one
+ * {@link VertexType} or {@link EdgeType}. Its single label is the property key it describes. It belongs to exactly one
+ * type, which connects to it by a {@link GraphSchema.Tokens#HAS_PROPERTY} edge, so two types with a property of the
+ * same name have two separate definitions.
  * <p/>
- * Constraints such as data type, required, and cardinality are stored as regular properties on this vertex and are
- * accessed via the standard {@link Vertex#property(String)} and {@link Vertex#properties(String...)} methods.
+ * Constraints such as {@code type} (a {@link org.apache.tinkerpop.gremlin.process.traversal.GType}), {@code required}
+ * or {@code unique} are ordinary single-valued properties of the definition.
  */
 public interface PropertyDefinition extends Vertex {
 
     /**
-     * The default label to use for a property definition.
+     * Gets the number of data elements of the owning type that have this property key. An empty result means the
+     * count is not tracked, never that it is zero. Implementations must not scan the data to compute it.
+     *
+     * @return the count, or empty if the provider does not track it
      */
-    public static final String DEFAULT_LABEL = "propertyDefinition";
+    public default OptionalLong instanceCount() {
+        return OptionalLong.empty();
+    }
+
+    /**
+     * Determines whether {@link #instanceCount()} equals the result of the matching traversal at the time of the
+     * call. If {@code false} the count may be an estimate or a periodically recomputed value.
+     *
+     * @return {@code true} if the count is exact
+     */
+    public default boolean isExactCount() {
+        return false;
+    }
 }

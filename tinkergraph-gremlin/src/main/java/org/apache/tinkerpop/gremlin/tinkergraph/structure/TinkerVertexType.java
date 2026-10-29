@@ -24,12 +24,12 @@ import org.apache.tinkerpop.gremlin.structure.VertexType;
 import java.util.Iterator;
 
 /**
- * Reference implementation of {@link VertexType} backed by a {@link TinkerVertex}. The label of this vertex
- * corresponds to the type name it defines in the data graph.
+ * Reference implementation of {@link VertexType}, a vertex of a TinkerGraph schema whose label is the vertex label it
+ * describes.
  */
-public class TinkerVertexType extends TinkerVertex implements VertexType {
+public class TinkerVertexType extends TinkerSchemaVertex implements VertexType {
 
-    protected TinkerVertexType(final Object id, final String label, final AbstractTinkerGraph graph) {
+    TinkerVertexType(final Object id, final String label, final TinkerMemoryGraph graph) {
         super(id, label, graph);
     }
 
@@ -40,6 +40,6 @@ public class TinkerVertexType extends TinkerVertex implements VertexType {
 
     @Override
     public PropertyDefinition addPropertyDefinition(final String name) {
-        return ((TinkerGraphSchema) this.graph).addPropertyDefinition(this, name);
+        return memoryGraph().schema.addPropertyDefinition(this, name);
     }
 }
