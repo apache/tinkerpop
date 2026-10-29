@@ -261,6 +261,24 @@ public class TinkerMemoryGraph extends AbstractTinkerGraph {
         return count == null ? 0L : count.get();
     }
 
+    /**
+     * Gets the number of data vertices with the given label from the per-label counter, without scanning. Backs
+     * {@link TinkerVertexType#instanceCount()}.
+     */
+    long vertexLabelCount(final String label) {
+        final AtomicInteger count = vertexLabelCounts.get(label);
+        return count == null ? 0L : count.get();
+    }
+
+    /**
+     * Gets the number of data edges with the given label from the per-label counter, without scanning. Backs
+     * {@link TinkerEdgeType#instanceCount()}.
+     */
+    long edgeLabelCount(final String label) {
+        final AtomicInteger count = edgeLabelCounts.get(label);
+        return count == null ? 0L : count.get();
+    }
+
     @Override
     public void addVertexLabels(final TinkerVertex vertex, final Set<String> labelsAdded) {
         for (final String added : labelsAdded) {

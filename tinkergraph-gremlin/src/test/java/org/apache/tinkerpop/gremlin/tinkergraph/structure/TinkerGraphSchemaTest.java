@@ -46,6 +46,7 @@ import java.util.Collections;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Optional;
+import java.util.OptionalLong;
 import java.util.Set;
 import java.util.function.Consumer;
 
@@ -1052,6 +1053,148 @@ public class TinkerGraphSchemaTest {
         final GraphSchema schema = TinkerGraph.open().schema();
         final VertexType person = schema.addVertexType("person");
         schema.addEdgeType("knows").addFrom(person, "multiplicity");
+    }
+
+    // ---- Instance counts (tp-big.13) ----
+
+    @Test
+    public void shouldReportExactTypeCountsThatFollowWrites() {
+        final TinkerGraph graph = TinkerGraph.open();
+        final GraphSchema schema = createModernSchema(graph.schema());
+        final VertexType person = schema.vertexType("person").get();
+        final VertexType software = schema.vertexType("software").get();
+        final EdgeType knows = schema.edgeType("knows").get();
+        final EdgeType created = schema.edgeType("created").get();
+        final GraphTraversalSource g = graph.traversal();
+
+        assertEquals(OptionalLong.of(0), person.instanceCount());
+        assertEquals(OptionalLong.of(0), knows.instanceCount());
+        assertTrue(person.isExactCount());
+        assertTrue(knows.isExactCount());
+
+        final Vertex marko = graph.addVertex(T.label, "person", "name", "marko");
+        final Vertex vadas = graph.addVertex(T.label, "person", "name", "vadas");
+        final Vertex lop = graph.addVertex(T.label, "software", "name", "lop");
+        final Edge markoKnowsVadas = marko.addEdge("knows", vadas);
+        marko.addEdge("created", lop);
+        vadas.addEdge("created", lop);
+        assertCountsMatchTraversals(g, person, software, knows, created);
+        assertEquals(OptionalLong.of(2), person.instanceCount());
+        assertEquals(OptionalLong.of(1), software.instanceCount());
+        assertEquals(OptionalLong.of(1), knows.instanceCount());
+        assertEquals(OptionalLong.of(2), created.instanceCount());
+
+        markoKnowsVadas.remove();
+        vadas.remove();
+        assertCountsMatchTraversals(g, person, software, knows, created);
+        assertEquals(OptionalLong.of(1), person.instanceCount());
+        assertEquals(OptionalLong.of(0), knows.instanceCount());
+        assertEquals(OptionalLong.of(1), created.instanceCount());
+
+        g.V().hasLabel("software").drop().iterate();
+        assertCountsMatchTraversals(g, person, software, knows, created);
+        assertEquals(OptionalLong.of(0), software.instanceCount());
+        assertEquals(OptionalLong.of(0), created.instanceCount());
+    }
+
+    @Test
+    public void shouldCountMultiLabelVerticesTowardEachType() {
+        final Configuration conf = new BaseConfiguration();
+        conf.setProperty(TinkerGraph.GREMLIN_TINKERGRAPH_VERTEX_LABEL_CARDINALITY, LabelCardinality.ZERO_OR_MORE.name());
+        final TinkerGraph graph = TinkerGraph.open(conf);
+        final GraphSchema schema = graph.schema();
+        final VertexType person = schema.addVertexType("person");
+        final VertexType employee = schema.addVertexType("employee");
+        final GraphTraversalSource g = graph.traversal();
+
+        final Vertex marko = graph.addVertex(T.label, "person");
+        marko.addLabel("employee");
+        graph.addVertex(T.label, "person");
+        assertEquals(OptionalLong.of(2), person.instanceCount());
+        assertEquals(OptionalLong.of(1), employee.instanceCount());
+        // the type counts add up to more than the number of vertices
+        assertEquals(2, IteratorUtils.count(graph.vertices()));
+        assertEquals(g.V().hasLabel("person").count().next().longValue(), person.instanceCount().getAsLong());
+        assertEquals(g.V().hasLabel("employee").count().next().longValue(), employee.instanceCount().getAsLong());
+
+        marko.dropLabel("employee");
+        assertEquals(OptionalLong.of(0), employee.instanceCount());
+        assertEquals(OptionalLong.of(2), person.instanceCount());
+    }
+
+    @Test
+    public void shouldNotTrackRoleAndPropertyDefinitionCounts() {
+        final TinkerGraph graph = TinkerGraph.open();
+        final GraphSchema schema = createModernSchema(graph.schema());
+        final VertexType person = schema.vertexType("person").get();
+        graph.addVertex(T.label, "person", "name", "marko");
+
+        final PropertyDefinition name = person.propertyDefinitions("name").next();
+        assertFalse(name.instanceCount().isPresent());
+        assertFalse(name.isExactCount());
+        for (final EdgeRole role : schema.edgeType("created").get().edgeRoles()) {
+            assertFalse(role.instanceCount().isPresent());
+            assertFalse(role.isExactCount());
+        }
+    }
+
+    private static void assertCountsMatchTraversals(final GraphTraversalSource g, final VertexType person,
+                                                    final VertexType software, final EdgeType knows,
+                                                    final EdgeType created) {
+        assertEquals(g.V().hasLabel("person").count().next().longValue(), person.instanceCount().getAsLong());
+        assertEquals(g.V().hasLabel("software").count().next().longValue(), software.instanceCount().getAsLong());
+        assertEquals(g.E().hasLabel("knows").count().next().longValue(), knows.instanceCount().getAsLong());
+        assertEquals(g.E().hasLabel("created").count().next().longValue(), created.instanceCount().getAsLong());
+    }
+
+    // ---- The Java example of Proposal 11 ----
+
+    @Test
+    public void shouldRunProposalExample() {
+        final Graph graph = TinkerGraph.open();
+        final GraphSchema schema = graph.schema();
+
+        // vertex types
+        final VertexType person = schema.addVertexType("person");
+        final PropertyDefinition personName = person.addPropertyDefinition("name");
+        personName.property("type", GType.STRING);
+        personName.property("required", true);
+        person.addPropertyDefinition("age").property("type", GType.INT);
+
+        final VertexType software = schema.addVertexType("software");
+        final PropertyDefinition softwareName = software.addPropertyDefinition("name");
+        softwareName.property("type", GType.STRING);
+        softwareName.property("required", true);
+        software.addPropertyDefinition("lang").property("type", GType.STRING);
+
+        // edge types, with a multiplicity on each end
+        final EdgeType knows = schema.addEdgeType("knows");
+        knows.addFrom(person, "multiplicity", "0..*");
+        knows.addTo(person, "multiplicity", "0..*");
+        knows.addPropertyDefinition("weight").property("type", GType.DOUBLE);
+
+        final EdgeType created = schema.addEdgeType("created");
+        created.addFrom(person, "multiplicity", "0..*");
+        created.addTo(software, "multiplicity", "1..*");
+        created.addPropertyDefinition("weight").property("type", GType.DOUBLE);
+
+        // reading the schema through GraphSchema
+        assertEquals(GType.INT, schema.vertexType("person").get().propertyDefinitions("age").next().value("type"));
+        assertEquals("1..*", schema.edgeType("created").get().edgeRole(software, Direction.IN).get().value("multiplicity"));
+        assertEquals("0..*", schema.edgeType("created").get().edgeRole(person, Direction.OUT).get().value("multiplicity"));
+
+        // schema elements are ordinary vertices and edges
+        assertEquals(Collections.singleton("person"), created.from().next().vertexType().labels());
+        assertEquals(new HashSet<>(Arrays.asList("name", "age")), new HashSet<>(IteratorUtils.list(IteratorUtils.map(
+                person.vertices(Direction.OUT, GraphSchema.Tokens.HAS_PROPERTY), v -> v.labels().iterator().next()))));
+
+        // and they are not part of the data
+        assertEquals(0L, graph.traversal().V().count().next().longValue());
+
+        // instance counts
+        assertEquals(OptionalLong.of(0), person.instanceCount());
+        assertEquals("OptionalLong[0]", person.instanceCount().toString());
+        assertTrue(person.isExactCount());
     }
 
     /**

@@ -22,10 +22,11 @@ import org.apache.tinkerpop.gremlin.structure.PropertyDefinition;
 import org.apache.tinkerpop.gremlin.structure.VertexType;
 
 import java.util.Iterator;
+import java.util.OptionalLong;
 
 /**
  * Reference implementation of {@link VertexType}, a vertex of a TinkerGraph schema whose label is the vertex label it
- * describes.
+ * describes. It reports exact instance counts.
  */
 public class TinkerVertexType extends TinkerSchemaVertex implements VertexType {
 
@@ -41,5 +42,22 @@ public class TinkerVertexType extends TinkerSchemaVertex implements VertexType {
     @Override
     public PropertyDefinition addPropertyDefinition(final String name) {
         return memoryGraph().schema.addPropertyDefinition(this, name);
+    }
+
+    /**
+     * Gets the number of data vertices with this type's name, read from the per-label counter that
+     * {@link TinkerMemoryGraph} maintains on every write.
+     */
+    @Override
+    public OptionalLong instanceCount() {
+        return OptionalLong.of(memoryGraph().vertexLabelCount(name()));
+    }
+
+    /**
+     * The count is exact.
+     */
+    @Override
+    public boolean isExactCount() {
+        return true;
     }
 }

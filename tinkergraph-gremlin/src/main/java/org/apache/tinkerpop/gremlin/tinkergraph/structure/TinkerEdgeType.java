@@ -27,10 +27,11 @@ import org.apache.tinkerpop.gremlin.structure.VertexType;
 import org.apache.tinkerpop.gremlin.util.iterator.IteratorUtils;
 
 import java.util.Iterator;
+import java.util.OptionalLong;
 
 /**
  * Reference implementation of {@link EdgeType}, a vertex of a TinkerGraph schema whose label is the edge label it
- * describes.
+ * describes. It reports exact instance counts.
  */
 public class TinkerEdgeType extends TinkerSchemaVertex implements EdgeType {
 
@@ -66,5 +67,22 @@ public class TinkerEdgeType extends TinkerSchemaVertex implements EdgeType {
     @Override
     public Iterator<EdgeRole> to() {
         return IteratorUtils.map(this.edges(Direction.OUT, GraphSchema.Tokens.TO), e -> (EdgeRole) e);
+    }
+
+    /**
+     * Gets the number of data edges with this type's name, read from the per-label counter that
+     * {@link TinkerMemoryGraph} maintains on every write.
+     */
+    @Override
+    public OptionalLong instanceCount() {
+        return OptionalLong.of(memoryGraph().edgeLabelCount(name()));
+    }
+
+    /**
+     * The count is exact.
+     */
+    @Override
+    public boolean isExactCount() {
+        return true;
     }
 }
