@@ -25,11 +25,16 @@ import org.apache.tinkerpop.gremlin.process.traversal.step.util.Tree;
 import org.apache.tinkerpop.gremlin.process.traversal.util.TraversalExplanation;
 import org.apache.tinkerpop.gremlin.structure.Direction;
 import org.apache.tinkerpop.gremlin.structure.Edge;
+import org.apache.tinkerpop.gremlin.structure.EdgeRole;
+import org.apache.tinkerpop.gremlin.structure.EdgeType;
 import org.apache.tinkerpop.gremlin.structure.Graph;
+import org.apache.tinkerpop.gremlin.structure.GraphSchema;
 import org.apache.tinkerpop.gremlin.structure.Property;
+import org.apache.tinkerpop.gremlin.structure.PropertyDefinition;
 import org.apache.tinkerpop.gremlin.structure.T;
 import org.apache.tinkerpop.gremlin.structure.Vertex;
 import org.apache.tinkerpop.gremlin.structure.VertexProperty;
+import org.apache.tinkerpop.gremlin.structure.VertexType;
 import org.apache.tinkerpop.gremlin.structure.io.pdt.ProviderDefined;
 import org.apache.tinkerpop.gremlin.structure.io.pdt.CompositePDT;
 import org.apache.tinkerpop.gremlin.structure.io.pdt.PrimitivePDT;
@@ -39,14 +44,18 @@ import org.apache.tinkerpop.gremlin.structure.io.binary.types.BulkSetSerializer;
 import org.apache.tinkerpop.gremlin.structure.io.binary.types.BinarySerializer;
 import org.apache.tinkerpop.gremlin.structure.io.binary.types.CharSerializer;
 import org.apache.tinkerpop.gremlin.structure.io.binary.types.DurationSerializer;
+import org.apache.tinkerpop.gremlin.structure.io.binary.types.EdgeRoleSerializer;
 import org.apache.tinkerpop.gremlin.structure.io.binary.types.EdgeSerializer;
+import org.apache.tinkerpop.gremlin.structure.io.binary.types.EdgeTypeSerializer;
 import org.apache.tinkerpop.gremlin.structure.io.binary.types.EnumSerializer;
+import org.apache.tinkerpop.gremlin.structure.io.binary.types.GraphSchemaSerializer;
 import org.apache.tinkerpop.gremlin.structure.io.binary.types.GraphSerializer;
 import org.apache.tinkerpop.gremlin.structure.io.binary.types.ListSerializer;
 import org.apache.tinkerpop.gremlin.structure.io.binary.types.MapEntrySerializer;
 import org.apache.tinkerpop.gremlin.structure.io.binary.types.MapSerializer;
 import org.apache.tinkerpop.gremlin.structure.io.binary.types.DateTimeSerializer;
 import org.apache.tinkerpop.gremlin.structure.io.binary.types.PathSerializer;
+import org.apache.tinkerpop.gremlin.structure.io.binary.types.PropertyDefinitionSerializer;
 import org.apache.tinkerpop.gremlin.structure.io.binary.types.PropertySerializer;
 import org.apache.tinkerpop.gremlin.structure.io.binary.types.CompositePDTSerializer;
 import org.apache.tinkerpop.gremlin.structure.io.binary.types.PrimitivePDTSerializer;
@@ -58,6 +67,7 @@ import org.apache.tinkerpop.gremlin.structure.io.binary.types.TraversalExplanati
 import org.apache.tinkerpop.gremlin.structure.io.binary.types.TreeSerializer;
 import org.apache.tinkerpop.gremlin.structure.io.binary.types.UUIDSerializer;
 import org.apache.tinkerpop.gremlin.structure.io.binary.types.VertexPropertySerializer;
+import org.apache.tinkerpop.gremlin.structure.io.binary.types.VertexTypeSerializer;
 import org.apache.tinkerpop.gremlin.structure.io.binary.types.VertexSerializer;
 
 import java.io.IOException;
@@ -97,6 +107,13 @@ public class TypeSerializerRegistry {
             new RegistryEntry<>(Map.class, new MapSerializer()),
             new RegistryEntry<>(Set.class, new SetSerializer()),
             new RegistryEntry<>(UUID.class, new UUIDSerializer()),
+            // schema elements are also vertices and edges, and interfaces resolve in the order they are registered,
+            // so they must come before Edge and Vertex
+            new RegistryEntry<>(GraphSchema.class, new GraphSchemaSerializer()),
+            new RegistryEntry<>(VertexType.class, new VertexTypeSerializer()),
+            new RegistryEntry<>(EdgeType.class, new EdgeTypeSerializer()),
+            new RegistryEntry<>(PropertyDefinition.class, new PropertyDefinitionSerializer()),
+            new RegistryEntry<>(EdgeRole.class, new EdgeRoleSerializer()),
             new RegistryEntry<>(Edge.class, new EdgeSerializer()),
             new RegistryEntry<>(Path.class, new PathSerializer()),
             new RegistryEntry<>(VertexProperty.class, new VertexPropertySerializer()), // needs to register before the less specific Property

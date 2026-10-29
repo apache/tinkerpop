@@ -23,10 +23,15 @@ import org.apache.tinkerpop.gremlin.process.traversal.step.util.BulkSet;
 import org.apache.tinkerpop.gremlin.process.traversal.step.util.Tree;
 import org.apache.tinkerpop.gremlin.structure.Direction;
 import org.apache.tinkerpop.gremlin.structure.Edge;
+import org.apache.tinkerpop.gremlin.structure.EdgeRole;
+import org.apache.tinkerpop.gremlin.structure.EdgeType;
+import org.apache.tinkerpop.gremlin.structure.GraphSchema;
 import org.apache.tinkerpop.gremlin.structure.Property;
+import org.apache.tinkerpop.gremlin.structure.PropertyDefinition;
 import org.apache.tinkerpop.gremlin.structure.T;
 import org.apache.tinkerpop.gremlin.structure.Vertex;
 import org.apache.tinkerpop.gremlin.structure.VertexProperty;
+import org.apache.tinkerpop.gremlin.structure.VertexType;
 import org.apache.tinkerpop.shaded.jackson.core.JsonGenerator;
 import org.apache.tinkerpop.shaded.jackson.core.JsonToken;
 import org.apache.tinkerpop.shaded.jackson.core.type.WritableTypeId;
@@ -117,6 +122,17 @@ public class GraphSONTypeSerializerV4 extends AbstractGraphSONTypeSerializer {
             mapped = List.class;
         else if (Set.class.isAssignableFrom(c) && !BulkSet.class.isAssignableFrom(c))   // we have special handling of BulkSet
             mapped = Set.class;
+        // schema elements are also vertices and edges, so they are matched first
+        else if (GraphSchema.class.isAssignableFrom(c))
+            mapped = GraphSchema.class;
+        else if (VertexType.class.isAssignableFrom(c))
+            mapped = VertexType.class;
+        else if (EdgeType.class.isAssignableFrom(c))
+            mapped = EdgeType.class;
+        else if (PropertyDefinition.class.isAssignableFrom(c))
+            mapped = PropertyDefinition.class;
+        else if (EdgeRole.class.isAssignableFrom(c))
+            mapped = EdgeRole.class;
         else if (Vertex.class.isAssignableFrom(c))
             mapped = Vertex.class;
         else if (Edge.class.isAssignableFrom(c))

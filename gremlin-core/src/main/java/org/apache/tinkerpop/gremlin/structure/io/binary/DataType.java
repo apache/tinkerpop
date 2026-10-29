@@ -54,6 +54,12 @@ public enum DataType {
     BULKSET(0X2A),  // todo:
     TREE(0X2B),
 
+    GRAPHSCHEMA(0X31),
+    VERTEXTYPE(0X32),
+    EDGETYPE(0X33),
+    PROPERTYDEFINITION(0X34),
+    EDGEROLE(0X35),
+
     CHAR(0X80),
     DURATION(0X81),
 

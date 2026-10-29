@@ -20,12 +20,16 @@ package org.apache.tinkerpop.gremlin.structure.util;
 
 import org.apache.tinkerpop.gremlin.structure.Direction;
 import org.apache.tinkerpop.gremlin.structure.Edge;
+import org.apache.tinkerpop.gremlin.structure.EdgeRole;
+import org.apache.tinkerpop.gremlin.structure.EdgeType;
 import org.apache.tinkerpop.gremlin.structure.Element;
 import org.apache.tinkerpop.gremlin.structure.Graph;
 import org.apache.tinkerpop.gremlin.structure.Property;
+import org.apache.tinkerpop.gremlin.structure.PropertyDefinition;
 import org.apache.tinkerpop.gremlin.structure.T;
 import org.apache.tinkerpop.gremlin.structure.Vertex;
 import org.apache.tinkerpop.gremlin.structure.VertexProperty;
+import org.apache.tinkerpop.gremlin.structure.VertexType;
 import org.apache.tinkerpop.gremlin.structure.util.empty.EmptyGraph;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -181,6 +185,8 @@ public interface Attachable<V> {
         ///// GET HELPER METHODS
 
         public static Optional<Vertex> getVertex(final Attachable<Vertex> attachableVertex, final Graph hostGraph) {
+            if (isSchemaElement(attachableVertex.get()))
+                return getSchemaElement(attachableVertex.get(), hostGraph, Vertex.class);
             final Iterator<Vertex> vertexIterator = hostGraph.vertices(attachableVertex.get().id());
             return vertexIterator.hasNext() ? Optional.of(vertexIterator.next()) : Optional.empty();
         }
@@ -190,6 +196,8 @@ public interface Attachable<V> {
         }
 
         public static Optional<Edge> getEdge(final Attachable<Edge> attachableEdge, final Graph hostGraph) {
+            if (isSchemaElement(attachableEdge.get()))
+                return getSchemaElement(attachableEdge.get(), hostGraph, Edge.class);
             final Iterator<Edge> edgeIterator = hostGraph.edges(attachableEdge.get().id());
             return edgeIterator.hasNext() ? Optional.of(edgeIterator.next()) : Optional.empty();
         }
@@ -299,10 +307,32 @@ public interface Attachable<V> {
             }
         }
 
+        /**
+         * Determines if the element is a schema element, which is found through {@link Graph#schema()} rather than
+         * {@link Graph#vertices(Object...)} or {@link Graph#edges(Object...)}.
+         */
+        private static boolean isSchemaElement(final Object element) {
+            return element instanceof VertexType || element instanceof EdgeType ||
+                    element instanceof PropertyDefinition || element instanceof EdgeRole;
+        }
+
+        private static <E extends Element> Optional<E> getSchemaElement(final Element base, final Graph hostGraph,
+                                                                        final Class<E> kind) {
+            if (!hostGraph.features().graph().supportsSchema()) return Optional.empty();
+            final Iterator<Element> elements = hostGraph.schema().elements(base.id());
+            while (elements.hasNext()) {
+                final Element element = elements.next();
+                if (kind.isInstance(element) && isSchemaElement(element)) return Optional.of(kind.cast(element));
+            }
+            return Optional.empty();
+        }
+
         ///// CREATE HELPER METHODS
 
         public static Vertex createVertex(final Attachable<Vertex> attachableVertex, final Graph hostGraph) {
             final Vertex baseVertex = attachableVertex.get();
+            if (isSchemaElement(baseVertex))
+                throw new IllegalStateException("Schema elements can only be created through the GraphSchema of a graph");
             final Set<String> labels = baseVertex.labels();
             final boolean allowId = hostGraph.features().vertex().willAllowId(baseVertex.id());
             final Vertex vertex;
@@ -343,6 +373,8 @@ public interface Attachable<V> {
 
         public static Edge createEdge(final Attachable<Edge> attachableEdge, final Graph hostGraph) {
             final Edge baseEdge = attachableEdge.get();
+            if (isSchemaElement(baseEdge))
+                throw new IllegalStateException("Schema elements can only be created through the GraphSchema of a graph");
             Iterator<Vertex> vertices = hostGraph.vertices(baseEdge.outVertex().id());
             final Vertex outV = vertices.hasNext() ? vertices.next() : hostGraph.features().vertex().willAllowId(baseEdge.outVertex().id()) ? hostGraph.addVertex(T.id, baseEdge.outVertex().id()) : hostGraph.addVertex();
             vertices = hostGraph.vertices(baseEdge.inVertex().id());

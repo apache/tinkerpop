@@ -77,10 +77,15 @@ import org.apache.tinkerpop.gremlin.process.traversal.util.TraversalMetrics;
 import org.apache.tinkerpop.gremlin.structure.Column;
 import org.apache.tinkerpop.gremlin.structure.Direction;
 import org.apache.tinkerpop.gremlin.structure.Edge;
+import org.apache.tinkerpop.gremlin.structure.EdgeRole;
+import org.apache.tinkerpop.gremlin.structure.EdgeType;
+import org.apache.tinkerpop.gremlin.structure.GraphSchema;
 import org.apache.tinkerpop.gremlin.structure.Property;
+import org.apache.tinkerpop.gremlin.structure.PropertyDefinition;
 import org.apache.tinkerpop.gremlin.structure.T;
 import org.apache.tinkerpop.gremlin.structure.Vertex;
 import org.apache.tinkerpop.gremlin.structure.VertexProperty;
+import org.apache.tinkerpop.gremlin.structure.VertexType;
 import org.apache.tinkerpop.gremlin.structure.io.pdt.CompositePDT;
 import org.apache.tinkerpop.gremlin.structure.io.pdt.PrimitivePDT;
 import org.apache.tinkerpop.gremlin.structure.io.pdt.PDTRegistry;
@@ -161,6 +166,11 @@ public abstract class GraphSONModule extends TinkerPopJacksonModule {
                     put(Tree.class, "Tree");
                     put(CompositePDT.class, "CompositePdt");
                     put(PrimitivePDT.class, "PrimitivePdt");
+                    put(GraphSchema.class, "GraphSchema");
+                    put(VertexType.class, "VertexType");
+                    put(EdgeType.class, "EdgeType");
+                    put(PropertyDefinition.class, "PropertyDefinition");
+                    put(EdgeRole.class, "EdgeRole");
                     Stream.of(
                             Direction.class,
                             Merge.class,
@@ -179,6 +189,11 @@ public abstract class GraphSONModule extends TinkerPopJacksonModule {
             /////////////////////// SERIALIZERS ////////////////////////////
 
             // graph
+            addSerializer(GraphSchema.class, new GraphSchemaSerializersV4.GraphSchemaJacksonSerializer());
+            addSerializer(VertexType.class, new GraphSchemaSerializersV4.SchemaVertexJacksonSerializer<>(VertexType.class, normalize));
+            addSerializer(EdgeType.class, new GraphSchemaSerializersV4.SchemaVertexJacksonSerializer<>(EdgeType.class, normalize));
+            addSerializer(PropertyDefinition.class, new GraphSchemaSerializersV4.SchemaVertexJacksonSerializer<>(PropertyDefinition.class, normalize));
+            addSerializer(EdgeRole.class, new GraphSchemaSerializersV4.EdgeRoleJacksonSerializer(normalize));
             addSerializer(Edge.class, new GraphSONSerializersV4.EdgeJacksonSerializer(normalize, typeInfo));
             addSerializer(Vertex.class, new GraphSONSerializersV4.VertexJacksonSerializer(normalize, typeInfo));
             addSerializer(VertexProperty.class, new GraphSONSerializersV4.VertexPropertyJacksonSerializer(normalize, true));
@@ -212,6 +227,11 @@ public abstract class GraphSONModule extends TinkerPopJacksonModule {
             /////////////////////// DESERIALIZERS ////////////////////////////
 
             // Tinkerpop Graph
+            addDeserializer(GraphSchema.class, new GraphSchemaSerializersV4.GraphSchemaJacksonDeserializer());
+            addDeserializer(VertexType.class, new GraphSchemaSerializersV4.SchemaVertexJacksonDeserializer<>(VertexType.class));
+            addDeserializer(EdgeType.class, new GraphSchemaSerializersV4.SchemaVertexJacksonDeserializer<>(EdgeType.class));
+            addDeserializer(PropertyDefinition.class, new GraphSchemaSerializersV4.SchemaVertexJacksonDeserializer<>(PropertyDefinition.class));
+            addDeserializer(EdgeRole.class, new GraphSchemaSerializersV4.EdgeRoleJacksonDeserializer());
             addDeserializer(Vertex.class, new GraphSONSerializersV4.VertexJacksonDeserializer());
             addDeserializer(Edge.class, new GraphSONSerializersV4.EdgeJacksonDeserializer());
             addDeserializer(Property.class, new GraphSONSerializersV4.PropertyJacksonDeserializer());
