@@ -109,6 +109,7 @@ traversalSourceSpawnMethod
     | traversalSourceSpawnMethod_call
     | traversalSourceSpawnMethod_union
     | traversalSourceSpawnMethod_match
+    | traversalSourceSpawnMethod_schema
     ;
 
 traversalSourceSpawnMethod_addE
@@ -165,6 +166,10 @@ traversalSourceSpawnMethod_union
 traversalSourceSpawnMethod_match
     : K_MATCH LPAREN stringLiteral RPAREN #traversalSourceSpawnMethod_match_string
     | K_MATCH LPAREN stringLiteral COMMA genericMapLiteral RPAREN #traversalSourceSpawnMethod_match_string_map
+    ;
+
+traversalSourceSpawnMethod_schema
+    : K_SCHEMA LPAREN RPAREN
     ;
 
 chainedTraversal
@@ -2138,6 +2143,7 @@ keyword
     | K_RTRIM
     | K_SACK
     | K_SAMPLE
+    | K_SCHEMA
     | K_SCOPE
     | K_SECOND
     | K_SELECT
@@ -2480,6 +2486,7 @@ K_ROLLBACK: 'rollback';
 K_RTRIM: 'rTrim';
 K_SACK: 'sack';
 K_SAMPLE: 'sample';
+K_SCHEMA: 'schema';
 K_SCOPE: 'Scope';
 K_SECOND: 'second';
 K_SELECT: 'select';

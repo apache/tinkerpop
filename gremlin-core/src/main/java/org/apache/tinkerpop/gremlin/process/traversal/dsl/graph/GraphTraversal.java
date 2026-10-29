@@ -5140,6 +5140,7 @@ public interface GraphTraversal<S, E> extends Traversal<S, E> {
         public static final String read = "read";
         public static final String write = "write";
         public static final String call = "call";
+        public static final String schema = "schema";
         public static final String element = "element";
         public static final String concat = "concat";
         public static final String asString = "asString";

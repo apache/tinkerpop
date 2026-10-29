@@ -153,6 +153,16 @@ public class TraversalSourceSpawnVisitorTest {
         compare(g.union((Traversal) __.V(), (Traversal) __.E()), eval("g.union(__.V(), __.E())"));
     }
 
+    @Test
+    public void shouldParseTraversalSourceSpawnMethod_schema() {
+        compare(g.schema(), eval("g.schema()"));
+    }
+
+    @Test
+    public void shouldParseSchemaAsPropertyKey() {
+        compare(g.V().has("schema", 1).values("schema"), eval("g.V().has('schema', 1).values('schema')"));
+    }
+
     private Object eval(final String query) {
         final GremlinLexer lexer = new GremlinLexer(CharStreams.fromString(query));
         final GremlinParser parser = new GremlinParser(new CommonTokenStream(lexer));

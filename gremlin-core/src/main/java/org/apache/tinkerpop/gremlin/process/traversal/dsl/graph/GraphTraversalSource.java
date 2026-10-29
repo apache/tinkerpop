@@ -38,6 +38,7 @@ import org.apache.tinkerpop.gremlin.process.traversal.step.map.GraphStep;
 import org.apache.tinkerpop.gremlin.process.traversal.step.map.GraphStepPlaceholder;
 import org.apache.tinkerpop.gremlin.process.traversal.step.map.MergeEdgeStepPlaceholder;
 import org.apache.tinkerpop.gremlin.process.traversal.step.map.MergeVertexStepPlaceholder;
+import org.apache.tinkerpop.gremlin.process.traversal.step.map.SchemaStep;
 import org.apache.tinkerpop.gremlin.process.traversal.step.sideEffect.IoStep;
 import org.apache.tinkerpop.gremlin.process.traversal.step.sideEffect.InjectStep;
 import org.apache.tinkerpop.gremlin.process.traversal.step.map.GraphStepContract;
@@ -47,6 +48,7 @@ import org.apache.tinkerpop.gremlin.process.traversal.util.ReadOnlyChildValidato
 import org.apache.tinkerpop.gremlin.structure.Direction;
 import org.apache.tinkerpop.gremlin.structure.Edge;
 import org.apache.tinkerpop.gremlin.structure.Graph;
+import org.apache.tinkerpop.gremlin.structure.GraphSchema;
 import org.apache.tinkerpop.gremlin.structure.T;
 import org.apache.tinkerpop.gremlin.structure.Transaction;
 import org.apache.tinkerpop.gremlin.structure.Vertex;
@@ -657,6 +659,20 @@ public class GraphTraversalSource implements TraversalSource {
         clone.gremlinLang.addStep(GraphTraversal.Symbols.E, traversal);
         final GraphTraversal.Admin<Edge, Edge> traversalAdmin = new DefaultGraphTraversal<>(clone);
         return traversalAdmin.addStep(new GraphStep<>(traversalAdmin, Edge.class, true, traversal.asAdmin()));
+    }
+
+    /**
+     * Spawns a {@link GraphTraversal} whose only result is the {@link GraphSchema} of the graph, the same object as
+     * {@link Graph#schema()} when run locally. Run remotely, the whole schema is serialized. The traversal fails with
+     * {@link Graph.Exceptions#schemaNotSupported()} on a graph that does not support schema.
+     *
+     * @since 4.0.0
+     */
+    public GraphTraversal<GraphSchema, GraphSchema> schema() {
+        final GraphTraversalSource clone = this.clone();
+        clone.gremlinLang.addStep(GraphTraversal.Symbols.schema);
+        final GraphTraversal.Admin<GraphSchema, GraphSchema> traversal = new DefaultGraphTraversal<>(clone);
+        return traversal.addStep(new SchemaStep<>(traversal));
     }
 
     /**

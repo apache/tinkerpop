@@ -1147,6 +1147,41 @@ public class TinkerGraphSchemaTest {
         assertEquals(g.E().hasLabel("created").count().next().longValue(), created.instanceCount().getAsLong());
     }
 
+    // ---- g.schema() ----
+
+    @Test
+    public void shouldReturnGraphSchemaFromSchemaStep() {
+        final TinkerGraph graph = TinkerGraph.open();
+        createModernSchema(graph.schema());
+        final GraphTraversalSource g = graph.traversal();
+
+        assertSame(graph.schema(), g.schema().next());
+        assertEquals(1, g.schema().toList().size());
+        assertEquals(2, IteratorUtils.count(g.schema().next().vertexTypes()));
+    }
+
+    @Test
+    public void shouldFailSchemaStepOnGraphWithoutSchema() {
+        final TinkerStorageGraph graph = TinkerStorageGraph.open();
+        try {
+            assertFalse(graph.features().graph().supportsSchema());
+            try {
+                graph.schema();
+                fail("TinkerStorageGraph does not support schema");
+            } catch (final UnsupportedOperationException e) {
+                assertEquals(Graph.Exceptions.schemaNotSupported().getMessage(), e.getMessage());
+            }
+            try {
+                graph.traversal().schema().next();
+                fail("g.schema() should fail in the same way as Graph.schema()");
+            } catch (final UnsupportedOperationException e) {
+                assertEquals(Graph.Exceptions.schemaNotSupported().getMessage(), e.getMessage());
+            }
+        } finally {
+            graph.close();
+        }
+    }
+
     // ---- The Java example of Proposal 11 ----
 
     @Test

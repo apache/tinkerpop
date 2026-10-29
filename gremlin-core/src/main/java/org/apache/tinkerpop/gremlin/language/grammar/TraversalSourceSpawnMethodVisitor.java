@@ -275,4 +275,12 @@ public class TraversalSourceSpawnMethodVisitor extends DefaultGremlinBaseVisitor
         final Map<String, Object> params = (Map<String, Object>) antlr.genericVisitor.visitGenericMapLiteral(ctx.genericMapLiteral());
         return this.traversalSource.match(antlr.genericVisitor.parseString(ctx.stringLiteral()), params);
     }
+
+    /**
+     * {@inheritDoc}
+     */
+    @Override
+    public GraphTraversal visitTraversalSourceSpawnMethod_schema(final GremlinParser.TraversalSourceSpawnMethod_schemaContext ctx) {
+        return this.traversalSource.schema();
+    }
 }

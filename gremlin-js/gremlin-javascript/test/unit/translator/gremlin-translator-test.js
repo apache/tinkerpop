@@ -126,6 +126,8 @@ const jvmGeometryErrors = [
 describe('GremlinTranslator', function () {
   describe('basic translation', function () {
     const tests = [
+      // schema() spawn step
+      ['g.schema()', 'g.schema()'],
       // basic traversals
       ['g.V()', 'g.V()'],
       ['g.V(1)', 'g.V(1)'],
@@ -262,6 +264,8 @@ describe('PythonTranslateVisitor', function () {
 
   describe('basic translation', function () {
     const tests = [
+      // schema() spawn step
+      ['g.schema()', 'g.schema()'],
       // basic traversals — camelCase methods become snake_case
       ['g.V()', 'g.V()'],
       ['g.V(1)', 'g.V(1)'],
@@ -373,6 +377,8 @@ describe('GoTranslateVisitor', function () {
 
   describe('basic translation', function () {
     const tests = [
+      // schema() spawn step
+      ['g.schema()', 'g.Schema()'],
       // basic traversals — all step methods become PascalCase
       ['g.V()', 'g.V()'],
       ['g.V(1)', 'g.V(1)'],
@@ -473,6 +479,8 @@ describe('DotNetTranslateVisitor', function () {
 
   describe('basic translation', function () {
     const tests = [
+      // schema() spawn step
+      ['g.schema()', 'g.Schema()'],
       // basic traversals — all step methods become PascalCase
       ['g.V()', 'g.V()'],
       ['g.V(1)', 'g.V(1)'],
@@ -574,6 +582,8 @@ describe('JavaTranslateVisitor', function () {
 
   describe('basic translation', function () {
     const tests = [
+      // schema() spawn step
+      ['g.schema()', 'g.schema()'],
       // basic traversals — camelCase preserved
       ['g.V()', 'g.V()'],
       ['g.V(1)', 'g.V(1)'],
@@ -679,6 +689,8 @@ describe('GroovyTranslateVisitor', function () {
 
   describe('basic translation', function () {
     const tests = [
+      // schema() spawn step
+      ['g.schema()', 'g.schema()'],
       // basic traversals — camelCase preserved
       ['g.V()', 'g.V()'],
       ['g.V(1)', 'g.V(1)'],
@@ -784,6 +796,8 @@ describe('AnonymizedTranslateVisitor', function () {
 
   describe('basic anonymization', function () {
     const tests = [
+      // schema() spawn step
+      ['g.schema()', 'g.schema()'],
       // structure preserved, strings replaced
       ['g.V().hasLabel("person")', 'g.V().hasLabel(string0)'],
       // same value reuses same placeholder

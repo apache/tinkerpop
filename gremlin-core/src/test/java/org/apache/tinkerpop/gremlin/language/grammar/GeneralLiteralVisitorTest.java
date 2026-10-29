@@ -691,6 +691,7 @@ public class GeneralLiteralVisitorTest {
                     {"[3L:\"32\",([1I, 2I, 3.1D]):4I,\"x\":4I,\"+x\":8I]", createMap(new Object[]{3L, "32", Arrays.asList(1, 2, 3.1), 4, "x", 4, "+x", 8})},
                     {"[[label: 'person', T.id: 1]:\"x\"]", createMap(new Object[]{createMap(new Object[]{"label", "person", T.id, 1}), "x"})},
                     {"[([label: 'person', T.id: 1]):\"x\"]", createMap(new Object[]{createMap(new Object[]{"label", "person", T.id, 1}), "x"})},
+                    {"[schema: 'person']", createMap(new Object[]{"schema", "person"})},
                     {"[new: true]", createMap(new Object[]{"new", true})},
                     {"[new : true]", createMap(new Object[]{"new", true})},
                     {"['new' : true]", createMap(new Object[]{"new", true})},
