@@ -64,6 +64,11 @@ image::https://raw.githubusercontent.com/apache/tinkerpop/master/docs/static/ima
 * Changed `gremlin-javascript` to export Gremlin symbols by name using their Gremlin spelling, such as `T`, `Order` and `__`.
 * Bumped Groovy to 6.0.0.
 * Changed `:plugin list` in the Gremlin Console to mark plugins `[active]`, `[inactive]`, `[active until restart]` or `[inactive until restart]`.
+* Added the `T.labels` token as the token-level analogue of `labels()` and `Element.labels()`, projecting and filtering on the full vertex label set, and accepted by `mergeV()`, `addV()`, `graph.addVertex()`, and, with at most one label, `mergeE()` and `addE()` as a synonym for `T.label`.
+* Changed `elementMap()` and `valueMap()` under `with("multilabel")` to key the label set under `T.labels` instead of `T.label`.
+* Fixed mid-traversal `addV()` to create a vertex with no labels on a `ZERO_OR_MORE` graph when no label is given, as `g.addV()` does.
+* Fixed `mergeV()` to compare an `option(onCreate)` label with the merge argument as a label set, treating an empty label set as no label.
+* Changed `mergeE()` to reject a `T.label` key in `option(onMatch)` with a clear error, raised when the traversal is built for a constant Map, instead of a `ClassCastException` when an edge is matched.
 
 [[release-4-0-0-beta-3]]
 === TinkerPop 4.0.0-beta.3 (July 20, 2026)
