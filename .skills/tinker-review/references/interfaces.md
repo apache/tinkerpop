@@ -157,7 +157,9 @@ interface Evidence {
     orphans:      OrphanResult;
   };
   discussions: DiscussionsResult & { beads: BeadsDiscovery };
-    // jiras[], devList[], secondary[], proposals[], prComments{}, prCommentsError (null, or
+    // jiras[] (comments exclude the ASF GitHub Bot's mirrored PR activity; botComments counts the dropped
+    // ones and botLinks keeps the JIRA/dev@ links they held, which secondary[] still follows),
+    // devList[], secondary[] (followed links; source "jira" or "devlist"), proposals[], prComments{}, prCommentsError (null, or
     // why the GitHub fetch failed — then the empty prComments mean nothing); beads = the roots
     // reached from record beads naming the PR or those discussions, their subtrees,
     // and whether bd dolt pull succeeded

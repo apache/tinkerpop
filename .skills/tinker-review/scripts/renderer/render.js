@@ -205,6 +205,14 @@ function renderSummary(summary) {
 function renderContext(disc) {
   const cards = [];
 
+  // a follow-on link names the discussion it was found in; link it when that is a JIRA
+  const foundVia = (item) => {
+    const via = item.found_via || "";
+    const jira = /^TINKERPOP-\d+$/.test(via) ? `<a href="https://issues.apache.org/jira/browse/${esc(via)}">${esc(via)}</a>` : esc(via);
+    const where = { jira_body: "JIRA description or comments", devlist_body: "dev@ thread", pr_body: "PR description" }[item.found_in] || item.found_in;
+    return `Found via ${jira}${where ? ` (${esc(where)})` : ""}.`;
+  };
+
   for (const jira of (disc.jiras || [])) {
     let commentsHtml = "";
     if (jira.comments && jira.comments.length > 0) {
@@ -213,29 +221,41 @@ function renderContext(disc) {
       ).join("\n      ");
       commentsHtml = `\n    <p style="margin-top: 0.5rem;"><strong>JIRA comments:</strong></p>\n    <ul style="margin: 0.25rem 0 0 1.5rem; font-size: 0.875rem;">\n      ${items}\n    </ul>`;
     }
+    const bots = jira.botComments > 0
+      ? `\n    <p class="discovery-meta">${jira.botComments} ASF GitHub Bot comment${jira.botComments === 1 ? "" : "s"} omitted (mirrored pull request activity).</p>`
+      : "";
     cards.push(`<div class="card card-context">
     <h3><span class="badge badge-context">JIRA</span> <a href="${esc(jira.url)}">${esc(jira.id)}</a>: ${esc(jira.title)}</h3>
-    <p>Found in: ${esc(jira.found_in || "pr")}. Status: <strong>${esc(jira.status)}</strong>.</p>${commentsHtml}
+    <p>Found in: ${esc(jira.found_in || "pr")}. Status: <strong>${esc(jira.status)}</strong>.</p>${commentsHtml}${bots}
   </div>`);
   }
 
-  for (const sec of (disc.secondary || [])) {
+  const secondary = disc.secondary || [];
+  for (const sec of secondary.filter((s) => s.source !== "devlist")) {
     cards.push(`<div class="card card-context">
-    <h3><span class="badge badge-context">JIRA</span> <a href="${esc(sec.url)}">${esc(sec.id || "")}</a>: ${esc(sec.title)}</h3>
-    <p>Found via: ${esc(sec.found_via)} (${esc(sec.found_in)}).</p>
+    <h3><span class="badge badge-context">JIRA</span> <a href="${esc(sec.url)}">${esc(sec.id || sec.url)}</a>: ${esc(sec.title)}</h3>
+    <p>${foundVia(sec)}</p>
   </div>`);
   }
 
-  if (disc.devList && disc.devList.length > 0) {
-    for (const d of disc.devList) {
-      cards.push(`<div class="card card-context">\n    <h3>Dev List: ${esc(d.title)}</h3>\n    <p><a href="${esc(d.url)}">${esc(d.url)}</a></p>\n  </div>`);
-    }
-  } else {
-    const kw = (disc.devListSearchKeywords || []).join(", ");
-    const meta = kw ? `\n    <p class="discovery-meta">Searched dev@tinkerpop.apache.org (last 1 year) for: ${esc(kw)}</p>` : "";
-    cards.push(`<div class="card">\n    <h3>Dev List</h3>\n    <p>No discussion found.</p>${meta}\n  </div>`);
+  // dev@ threads: those the PR or the search found, then those a JIRA or another thread linked to
+  const linkedThreads = secondary.filter((s) => s.source === "devlist");
+  for (const d of (disc.devList || [])) {
+    cards.push(`<div class="card card-context">\n    <h3><span class="badge badge-context">Dev List</span> <a href="${esc(d.url)}">${esc(d.title)}</a></h3>\n    <p><a href="${esc(d.url)}">${esc(d.url)}</a></p>\n  </div>`);
   }
-
+  for (const d of linkedThreads) {
+    const date = d.date ? ` Started ${esc(d.date)}.` : "";
+    cards.push(`<div class="card card-context">\n    <h3><span class="badge badge-context">Dev List</span> <a href="${esc(d.url)}">${esc(d.title)}</a></h3>\n    <p>${foundVia(d)}${date}</p>\n  </div>`);
+  }
+  if ((disc.devList || []).length === 0) {
+    const kw = (disc.devListSearchKeywords || []).join(", ");
+    const searched = kw ? ` Searched dev@tinkerpop.apache.org (last 1 year) for: ${esc(kw)}.` : "";
+    if (linkedThreads.length === 0) {
+      cards.push(`<div class="card">\n    <h3>Dev List</h3>\n    <p>No discussion found.</p>${searched ? `\n    <p class="discovery-meta">${searched.trim()}</p>` : ""}\n  </div>`);
+    } else if (searched) {
+      cards.push(`<p class="discovery-meta">The dev list search found nothing further.${searched}</p>`);
+    }
+  }
   if (disc.proposalMissing !== false) {
     cards.push(`<div class="card">\n    <h3>Proposals</h3>\n    <p>No matching proposal in <code>docs/src/dev/future/</code>.</p>\n  </div>`);
   }
