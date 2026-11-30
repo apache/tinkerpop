@@ -19,6 +19,7 @@ interface ExtractionResult {
   types: TypeInfo[];
   calls: CallInfo[];
   imports: ImportInfo[];
+  removed: RemovedMember[]; // base-only members; never populated into the graph
 }
 
 // How much the PR moved a vertex, graded by diffing base against PR-head.
@@ -39,6 +40,7 @@ interface FunctionInfo {
   linesStart: number;
   linesEnd: number;
   changeLevel: ChangeLevel; // graded per function (untouched helper = NONE)
+  added: boolean;           // no base member matched — new, not a signature change
 }
 
 interface TypeInfo {
@@ -47,6 +49,22 @@ interface TypeInfo {
   visibility: "public" | "private" | "protected" | "internal";
   filePath: string;
   changeLevel: ChangeLevel; // graded over the type's declaration surface
+  added: boolean;           // no base type matched
+}
+
+// A member present at base that no head member matched: removed by the PR, or
+// replaced by an overload whose signature could not be paired with it. Lines are
+// on the base side (link them at meta.baseSha). Members of a deleted file are
+// all listed.
+interface RemovedMember {
+  kind: "function" | "type";
+  name: string;
+  signature: string;
+  filePath: string;
+  language: string;
+  baseLinesStart: number;
+  baseLinesEnd: number;
+  typeName?: string | null; // functions only: the base type that declared it
 }
 
 interface CallInfo {
@@ -99,10 +117,12 @@ interface PopulationSummary {
 //   CentralityResult     scripts/patterns/centrality.js
 //   BlastRadiusResult    scripts/patterns/blast-radius.js
 //   ClusterResult        scripts/patterns/cluster-analysis.js
+//   CommunityResult      scripts/patterns/community-detection.js
 //   ConfidenceResult     scripts/patterns/confidence-audit.js
 //   ExternalsResult      scripts/patterns/classify-externals.js
 //   OrphanResult         scripts/patterns/orphans.js
 //   ArchitectureResult   scripts/patterns/architecture.js
+//   ChangeMapResult      scripts/patterns/change-map.js   (with MapView, MapNode, MapRow, MapEdge)
 //   CodeIndex            scripts/extraction/code-index.js
 //   CodeRef              scripts/renderer/code-links.js
 //   BeadsDiscovery       scripts/discovery/beads.js   (with Bead, BeadRoot)
@@ -114,6 +134,7 @@ interface Evidence {
     pr: number;
     baseBranch: string;          // the branch the PR targets (master, 3.8-dev, 3.7-dev)
     headSha: string | null;      // PR head commit reviewed; pins report code links
+    baseSha: string | null;      // merge-base the PR was graded against; pins links to removed code
     title: string;
     domains: string[];           // e.g. ["general", "glv", "driver-server"]
     language: string;
@@ -129,6 +150,8 @@ interface Evidence {
     centrality:   CentralityResult;
     blastRadius:  BlastRadiusResult;
     clusters:     ClusterResult;
+    communities:  CommunityResult;
+    changeMap:    ChangeMapResult;  // drill-down views the report's Change Map draws
     confidence:   ConfidenceResult;
     externals:    ExternalsResult;
     orphans:      OrphanResult;
@@ -152,6 +175,9 @@ interface ReportPackage extends Evidence {
   communityNames?: { [id: string]: string };
     // content-derived name per community, keyed by checks.communities.communities[].id
     // (0-based; also the stamped `community` vertex property). Unnamed → "Community N".
+    // Also titles the Change Map's concern boxes, views and breadcrumbs.
+  communitySummaries?: { [id: string]: string };
+    // plain text, one sentence per community: captions its Change Map view and box tooltip.
   guidedWalk: {
     title; badge; badgeText;               // badge: "attention" | "info" | "safe"
     intro: string;                         // HTML — what this area does, in plain terms

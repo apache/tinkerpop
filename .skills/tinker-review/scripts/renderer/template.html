@@ -77,6 +77,31 @@ pre code { background: none; padding: 0; }
 .gap-table th { text-align: left; padding: 0.4rem 0.6rem; background: var(--bg-alt); border-bottom: 2px solid var(--border); font-weight: 600; font-size: 0.75rem; text-transform: uppercase; color: var(--text-muted); }
 .gap-table td { padding: 0.4rem 0.6rem; border-bottom: 1px solid var(--border); } .gap-table .fn-name { font-family: monospace; font-weight: 500; } .gap-table .num { text-align: right; font-family: monospace; }
 .discovery-meta { font-size: 0.8rem; color: var(--text-muted); font-style: italic; margin-top: 0.5rem; }
+.change-map { margin: 1rem 0; }
+.map-crumbs { font-size: 0.85rem; margin-bottom: 0.4rem; min-height: 1.4rem; } .map-crumb-sep { color: var(--text-muted); margin: 0 0.4rem; } .map-crumb-current { font-weight: 600; }
+.map-stage { display: flex; gap: 0.75rem; align-items: flex-start; }
+.map-view { flex: 1 1 auto; min-width: 0; } .map-view svg { width: 100%; height: auto; border: 1px solid var(--border); border-radius: var(--radius); background: var(--bg-alt); }
+.map-caption { font-size: 0.8rem; color: var(--text-muted); margin: 0.3rem 0 0; }
+.map-panel { flex: 0 0 280px; max-width: 280px; background: var(--bg-card); border: 1px solid var(--border); border-radius: var(--radius); padding: 0.75rem; font-size: 0.8rem; box-shadow: var(--shadow); position: sticky; top: 1rem; }
+.map-panel-head { display: flex; align-items: baseline; gap: 0.3rem; margin-bottom: 0.4rem; } .map-panel-head strong { flex: 1; word-break: break-all; }
+.map-panel-close { border: none; background: none; color: var(--text-muted); font-size: 1rem; cursor: pointer; }
+.map-panel-sig { display: block; white-space: pre-wrap; word-break: break-all; margin-bottom: 0.4rem; } .map-panel-where { color: var(--text-muted); margin-bottom: 0.4rem; word-break: break-all; }
+.map-panel-label { font-size: 0.7rem; text-transform: uppercase; letter-spacing: 0.05em; color: var(--text-muted); margin-top: 0.6rem; } .map-panel-list { margin: 0.2rem 0 0 1rem; padding: 0; }
+.map-change { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-weight: 700; }
+.map-change-added { color: #2e7d32; } .map-change-changed { color: #e65100; } .map-change-removed { color: #c62828; } .map-change-context { color: var(--text-muted); }
+.map-legend { font-size: 0.75rem; color: var(--text-muted); margin-top: 0.4rem; }
+.map-view svg { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif; }
+.map-view .t-name { font-size: 11.5px; font-weight: 600; text-anchor: middle; } .map-view .t-stereo { font-size: 9.5px; font-style: italic; text-anchor: middle; fill: #616161; } .map-view .t-counts { font-size: 9.5px; text-anchor: middle; fill: #455a64; }
+.map-view .t-hidden { font-size: 9.5px; font-style: italic; fill: #757575; } .map-view .t-row { font-size: 10.5px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+.map-view .t-added { fill: #2e7d32; } .map-view .t-changed { fill: #e65100; } .map-view .t-removed { fill: #c62828; text-decoration: line-through; } .map-view .t-unchanged { fill: #757575; }
+.map-view .map-row-bg { rx: 2px; }
+.change-map [data-drill], .change-map [data-detail] { cursor: pointer; } .change-map [data-node]:focus { outline: none; } .change-map [data-node]:focus > .map-box { stroke-width: 3; }
+.change-map [data-detail] > .map-row-bg { fill: transparent; stroke: none; } .change-map [data-detail]:hover > .map-row-bg { fill: rgba(13,110,253,0.10); }
+.change-map .map-selected > .map-box { stroke: var(--primary); stroke-width: 2.5; } .change-map .map-selected > .map-row-bg { fill: rgba(13,110,253,0.18); stroke: var(--primary); stroke-width: 1; }
+.change-map [data-drill]:hover > .map-box { stroke-width: 2.5; }
+.map-hovering .map-edge, .map-focused .map-edge { opacity: 0.15; } .map-hovering .map-edge.map-hl, .map-focused:not(.map-hovering) .map-edge.map-sel-edge { opacity: 1; } .map-edge.map-hl path, .map-edge.map-sel-edge path { stroke-width: 2.5; }
+.map-ref { border-color: #6f42c1; color: #6f42c1; } .map-ref::after { content: ""; } .map-ref::before { content: "\25C8 "; } .map-ref:hover { background: #6f42c1; color: #fff; }
+@media (max-width: 760px) { .map-stage { flex-direction: column; } .map-panel { max-width: none; width: 100%; position: static; } }
 footer { margin-top: 3rem; padding-top: 1rem; border-top: 1px solid var(--border); font-size: 0.75rem; color: var(--text-muted); text-align: center; }
 </style>
 </head>

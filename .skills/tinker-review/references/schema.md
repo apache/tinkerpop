@@ -17,7 +17,7 @@ PR-head worktree); `deleted: false` means it's present but an unparsed type
 select materialized files with `.hasNot("parsed")` and markers with
 `.has("parsed", false)`.
 
-**Function** `{ name, signature, visibility, filePath, language, lines_start, lines_end, changeLevel }`
+**Function** `{ name, signature, visibility, filePath, language, lines_start, lines_end, changeLevel, added }`
 A function or method. The primary unit of analysis. `changeLevel` is graded per
 function by diffing the base against the PR-head version — so an untouched helper
 in a changed file grades `NONE`, not "changed". `language` is the source
@@ -39,7 +39,7 @@ name — noise), `project` (a repo source declares a type with this name;
 `origin: library` calls from out-degree so ubiquitous accessor calls don't
 inflate hotspots.
 
-**Type** `{ name, kind, visibility, filePath, language, changeLevel }`
+**Type** `{ name, kind, visibility, filePath, language, changeLevel, added }`
 A class, interface, struct, or enum. `kind` is one of: class, interface, struct,
 enum. `changeLevel` grades the type's declaration surface: a change to its
 kind/visibility/supertypes/member-set is `STRUCTURAL`; a change to method bodies
@@ -67,6 +67,13 @@ not tell an untouched helper in a changed file from the code the PR rewrote.
 | `FORMATTING` | only comments or whitespace moved; the tokens are identical |
 | `BEHAVIORAL` | the body changed for real, but the signature is stable |
 | `STRUCTURAL` | the signature/declaration changed, or the member/file was added or removed, or imports/exports changed |
+
+`added` (on Function and Type) is `true` when no base member matched: the PR
+introduced it. Both an added member and one whose signature changed grade
+`STRUCTURAL`; `added` is what tells them apart. Members the PR removed have no
+vertex at all — they exist only on the base side — so every check walks surviving
+code only. Extraction lists them in `ExtractionResult.removed`, which the change
+map reads directly (see `references/interfaces.md`).
 
 Query the two useful sets directly: **any real change** is
 `.has("changeLevel", within("FORMATTING","BEHAVIORAL","STRUCTURAL"))` (inclusion-
