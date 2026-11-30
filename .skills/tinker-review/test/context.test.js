@@ -73,3 +73,31 @@ test("a JIRA found through another JIRA keeps the JIRA badge and its id", () => 
   assert.match(html, /badge-context">JIRA<\/span> <a href="https:\/\/issues\.apache\.org\/jira\/browse\/TINKERPOP-3001">TINKERPOP-3001<\/a>: Linked/);
   assert.match(html, /No discussion found/);
 });
+
+test("one collapsed Appendix holds every appendix part, with no Appendix: prefixes", () => {
+  const html = render({
+    meta: { pr: 1, title: "t", domains: [], timestamp: "now" },
+    checks: { communities: { interpretation: { headline: "h", reading: [] }, communities: [
+      { id: 0, kind: "implementation", role: "implementation, expanded", size: 3, files: ["a/A.java"], labelCounts: { Function: 3 }, keyMembers: ["run"] }] } },
+    graphStats: { vertices: 1, edges: 0, breakdown: {} },
+    appendixFunctional: { environment: "<p>env</p>", testCode: "// Scenario A1: x", fullOutput: "ok" },
+    appendixBlindDesign: { skipped: "<p>No high-impact surface.</p>" },
+  });
+  const start = html.indexOf('<section id="appendix">');
+  assert.ok(start > 0, "the Appendix section exists");
+  const appendix = html.slice(start, html.indexOf("<footer>"));
+  assert.match(appendix, /^<section id="appendix">\s*<details class="appendix">\s*<summary><h2>Appendix<\/h2>/, "collapsed: no open attribute");
+  assert.match(appendix, /<span class="appendix-description">Holds the structural data behind the report's readings \(structural hotspots, blast radius, community membership and graph statistics\), the functional test's environment, complete code and full output and why the blind design pass was skipped\.<\/span><\/summary>/);
+  const closeAt = appendix.lastIndexOf("</details>");
+  for (const id of ["appendix-structural", "appendix-functional", "appendix-blind-design"]) {
+    const at = appendix.indexOf(`<section id="${id}" class="appendix-part">`);
+    assert.ok(at > 0 && at < closeAt, `${id} is inside the collapsed Appendix`);
+  }
+  assert.deepEqual([...appendix.matchAll(/<h3 class="appendix-part-title">([^<]+)<\/h3>/g)].map((m) => m[1]),
+    ["Structural Data", "Functional Test Details", "Blind Design Pass"]);
+  assert.ok(!/Appendix:/.test(html), "no section is prefixed Appendix:");
+  assert.ok(!/<h3>/.test(appendix), "a part's own subheadings sit below its title");
+  assert.equal((html.match(/href="#appendix/g) || []).length >= 1, true);
+  assert.match(html, /<nav>[\s\S]*<a href="#appendix">Appendix<\/a>[\s\S]*<\/nav>/);
+  assert.ok(!/<nav>[\s\S]*appendix-functional[\s\S]*<\/nav>/.test(html), "the nav has one Appendix entry");
+});

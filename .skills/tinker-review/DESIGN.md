@@ -93,10 +93,11 @@ has already exited.
   it means and how to weigh it, not just its type — that is what the Interpret
   sections and the reviewer consume.
 - **Plain JS + JSDoc, no build step.** The skill runs under `node` directly.
-  Don't add TypeScript, a bundler, or a compile step. The report's one script,
-  `change-map-client.js`, is written for the browser as-is and inlined verbatim;
-  anything that can be computed at render time (layout, links) is, so the
-  report stays a single file of coordinates and markup.
+  Don't add TypeScript, a bundler, or a compile step. The report's scripts —
+  `change-map-client.js`, inlined verbatim, and the few lines in `template.html`
+  that open the collapsed Appendix when a link points into it — are written for
+  the browser as-is; anything that can be computed at render time (layout,
+  links) is, so the report stays a single file of coordinates and markup.
 - **Edges obey the data model.** Every edge carries a `confidence`
   (`EXTRACTED | INFERRED | AMBIGUOUS`); an edge whose endpoint may fall outside
   the changed set is created find-or-create against a marker vertex so it can't

@@ -102,12 +102,40 @@ pre code { background: none; padding: 0; }
 .map-hovering .map-edge, .map-focused .map-edge { opacity: 0.15; } .map-hovering .map-edge.map-hl, .map-focused:not(.map-hovering) .map-edge.map-sel-edge { opacity: 1; } .map-edge.map-hl path, .map-edge.map-sel-edge path { stroke-width: 2.5; }
 .map-ref { border-color: #6f42c1; color: #6f42c1; } .map-ref::after { content: ""; } .map-ref::before { content: "\25C8 "; } .map-ref:hover { background: #6f42c1; color: #fff; }
 @media (max-width: 760px) { .map-stage { flex-direction: column; } .map-panel { max-width: none; width: 100%; position: static; } }
+.appendix > summary { cursor: pointer; list-style: none; } .appendix > summary::-webkit-details-marker { display: none; }
+.appendix > summary h2::before { content: "\25B8"; display: inline-block; width: 1.1rem; color: var(--text-muted); transition: transform 0.15s; } .appendix[open] > summary h2::before { transform: rotate(90deg); }
+.appendix > summary h2 { margin-bottom: 0.5rem; } .appendix-description { display: block; font-size: 0.9rem; color: var(--text-muted); margin-bottom: 1rem; }
+.appendix:not([open]) > summary h2 { border-bottom: none; } .appendix > summary:hover h2 { color: var(--primary); }
+.appendix-part { margin-top: 2rem; } .appendix-part-title { font-size: 1.15rem; padding-bottom: 0.35rem; border-bottom: 1px solid var(--border); }
+.appendix-part h4 { font-size: 1rem; font-weight: 600; margin: 1.25rem 0 0.5rem; }
 footer { margin-top: 3rem; padding-top: 1rem; border-top: 1px solid var(--border); font-size: 0.75rem; color: var(--text-muted); text-align: center; }
 </style>
 </head>
 <body>
 
 {{content}}
+
+<script>
+// A link to something inside the collapsed Appendix opens it first; a closed
+// <details> otherwise hides the target and the jump goes nowhere.
+(function () {
+  function reveal(id) {
+    var target = id && document.getElementById(id);
+    for (var e = target; e; e = e.parentElement) if (e.tagName === "DETAILS") e.open = true;
+    return target;
+  }
+  document.addEventListener("click", function (ev) {
+    var a = ev.target.closest && ev.target.closest('a[href^="#"]');
+    if (a) reveal(decodeURIComponent(a.getAttribute("href").slice(1)));
+  });
+  function fromHash() {
+    var t = reveal(decodeURIComponent(location.hash.slice(1)));
+    if (t) t.scrollIntoView();
+  }
+  window.addEventListener("hashchange", fromHash);
+  fromHash();
+})();
+</script>
 
 </body>
 </html>

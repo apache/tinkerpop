@@ -160,9 +160,7 @@ export function render(evidence, options = {}) {
   parts.push(functionalTest ? renderFunctionalTest(functionalTest) : notProvided("functional-test", "Functional Test"));
   parts.push(findings && findings.length > 0 ? renderFindings(findings, refCtx, warnings) : notProvided("findings", "Findings"));
   parts.push(openQuestions && openQuestions.length > 0 ? renderOpenQuestions(openQuestions, refCtx, warnings) : notProvided("open-questions", "Open Questions"));
-  parts.push(renderAppendixStructural(checks, graphStats, communityNames, beads));
-  parts.push(appendixFunctional ? renderAppendixFunctional(appendixFunctional) : notProvided("appendix-functional", "Appendix: Functional Test Details"));
-  parts.push(appendixBlindDesign ? renderAppendixBlindDesign(appendixBlindDesign) : notProvided("appendix-blind-design", "Appendix: Blind Design Pass"));
+  parts.push(renderAppendix({ checks, graphStats, communityNames, beads, appendixFunctional, appendixBlindDesign }));
   parts.push(`<footer>Graph Review &mdash; Apache TinkerPop | PR #${esc(String(meta.pr))} | Generated ${esc(meta.timestamp)}</footer>`);
 
   return TEMPLATE.replace("{{content}}", parts.join("\n\n"));
@@ -191,9 +189,7 @@ function renderNav() {
     <li><a href="#functional-test">Functional Test</a></li>
     <li><a href="#findings">Findings</a></li>
     <li><a href="#open-questions">Open Questions</a></li>
-    <li><a href="#appendix-structural">Appendix: Structural</a></li>
-    <li><a href="#appendix-functional">Appendix: Functional Test</a></li>
-    <li><a href="#appendix-blind-design">Appendix: Blind Design Pass</a></li>
+    <li><a href="#appendix">Appendix</a></li>
   </ul>
 </nav>`;
 }
@@ -578,7 +574,7 @@ function renderCommunitySection(communityData, assessment, names, mapHtml) {
     || `<p class="discovery-meta">No change map: this evidence predates it, or the PR changed no code the graph holds.</p>`;
   return `<section id="communities">
   <h2>Change Map <span class="badge">Louvain</span></h2>
-  <p class="section-intro">A drill-down picture of the change. The top level is the PR's thematic communities — Louvain modularity over the code subgraph, which groups the change into densely-tied concerns even when everything is technically reachable — and each opens on the types it changed, drawn as class boxes that list their changed members, then on one type with every member and the code around it. Box colour encodes change — <span style="color:#2e7d32">green added or expanded</span>, <span style="color:#e65100">orange changed or reworked</span>, <span style="color:#c62828">red removed or reduced</span>, <span style="color:#6a1b9a">purple mixed</span>, <span style="color:#3949ab">indigo unchanged context</span>. Per-community membership is in the <a href="#appendix-structural">structural appendix</a>.</p>
+  <p class="section-intro">A drill-down picture of the change. The top level is the PR's thematic communities — Louvain modularity over the code subgraph, which groups the change into densely-tied concerns even when everything is technically reachable — and each opens on the types it changed, drawn as class boxes that list their changed members, then on one type with every member and the code around it. Box colour encodes change — <span style="color:#2e7d32">green added or expanded</span>, <span style="color:#e65100">orange changed or reworked</span>, <span style="color:#c62828">red removed or reduced</span>, <span style="color:#6a1b9a">purple mixed</span>, <span style="color:#3949ab">indigo unchanged context</span>. Per-community membership is in the <a href="#appendix-structural">appendix</a>.</p>
   ${map}
   <div class="card ${assessment ? "card-safe" : ""}">
     <h3>Assessment</h3>
@@ -774,8 +770,17 @@ function renderAppendixStructural(checks, graphStats, communityNames, beads) {
     <tbody>\n      ${hierarchyRows}\n    </tbody>
   </table>`;
 
-  return `<section id="appendix-structural">
-  <h2>Appendix: Structural Data</h2>
+  const beadsHtml = renderBeadsAppendix(beads);
+  // what this part holds, for the Appendix's always-visible summary
+  const holds = ["structural hotspots", "blast radius"];
+  if (hierarchyHtml) holds.push("type hierarchy impact");
+  if (communitiesHtml) holds.push("community membership");
+  if (beadsHtml) holds.push("the PR's beads");
+  if (confidenceHtml) holds.push("signal confidence");
+  holds.push("graph statistics");
+
+  const html = `<section id="appendix-structural" class="appendix-part">
+  <h3 class="appendix-part-title">Structural Data</h3>
 
   <h3>Structural Hotspots</h3>
   <p class="section-intro">Functions with the most incoming/outgoing call edges among changed code. Inherently-central methods (equals, toString) included only when modified by this PR.</p>
@@ -792,7 +797,7 @@ function renderAppendixStructural(checks, graphStats, communityNames, beads) {
   </table>
 ${hierarchyHtml}
 ${communitiesHtml}
-${renderBeadsAppendix(beads)}
+${beadsHtml}
 ${confidenceHtml}
   <h3>Graph Statistics</h3>
   <div class="stats-grid">
@@ -804,11 +809,12 @@ ${confidenceHtml}
     <div class="stat-box"><div class="value">${bd.tests || 0}</div><div class="label">Tests</div></div>
   </div>
 </section>`;
+  return { html: demote(html), holds: andList(holds) };
 }
 
 function renderAppendixFunctional(af) {
-  return `<section id="appendix-functional">
-  <h2>Appendix: Functional Test Details</h2>
+  return `<section id="appendix-functional" class="appendix-part">
+  <h3 class="appendix-part-title">Functional Test Details</h3>
 
   <h3>Execution Environment</h3>
   <div class="card">\n    ${af.environment}\n  </div>
@@ -836,10 +842,10 @@ const BLIND_OUTCOMES = {
  * which objections the beads already answered.
  */
 function renderAppendixBlindDesign(bd) {
-  const title = "Appendix: Blind Design Pass";
+  const title = "Blind Design Pass";
   if (bd.skipped) {
-    return `<section id="appendix-blind-design">
-  <h2>${title}</h2>
+    return `<section id="appendix-blind-design" class="appendix-part">
+  <h3 class="appendix-part-title">${title}</h3>
   <p class="section-intro">Skipped.</p>
   <div class="card">\n    ${bd.skipped}\n  </div>
 </section>`;
@@ -853,8 +859,8 @@ function renderAppendixBlindDesign(bd) {
     return `<tr><td><code>${esc(o.id)}</code></td><td><code>${esc(o.surface)}</code></td><td>${esc(o.type)}</td>` +
       `<td>${esc(o.claim)}</td><td><span class="badge ${out.badge}">${esc(out.text)}</span></td><td>${o.note || ""}</td></tr>`;
   }).join("\n");
-  return `<section id="appendix-blind-design">
-  <h2>${title}</h2>
+  return `<section id="appendix-blind-design" class="appendix-part">
+  <h3 class="appendix-part-title">${title}</h3>
   <p class="section-intro">A subagent that saw neither the beads nor the PR description reviewed each high-impact surface. Each of its objections was reconciled against the beads; findings and open questions it raised name the objection id.</p>
 
   <h3>Surfaces</h3>
@@ -869,6 +875,50 @@ ${surfaceRows}
 ${objectionRows}
   </table>`}
 </section>`;
+}
+
+/**
+ * The Appendix: one section, collapsed by default, holding the structural data,
+ * the functional test details and the blind design pass. Its summary stays
+ * visible when collapsed and names what each part holds, so a reader knows what
+ * is there without opening it.
+ */
+function renderAppendix({ checks, graphStats, communityNames, beads, appendixFunctional, appendixBlindDesign }) {
+  const structural = renderAppendixStructural(checks, graphStats, communityNames, beads);
+  const holds = [`the structural data behind the report's readings (${structural.holds})`];
+  if (appendixFunctional) holds.push("the functional test's environment, complete code and full output");
+  if (appendixBlindDesign) {
+    holds.push(appendixBlindDesign.skipped ? "why the blind design pass was skipped" : "the blind design pass's surfaces and every objection with its outcome");
+  }
+  const functional = appendixFunctional
+    ? demote(renderAppendixFunctional(appendixFunctional))
+    : notProvidedPart("appendix-functional", "Functional Test Details");
+  const blind = appendixBlindDesign
+    ? demote(renderAppendixBlindDesign(appendixBlindDesign))
+    : notProvidedPart("appendix-blind-design", "Blind Design Pass");
+  const description = `Holds ${andList(holds)}.`;
+  return `<section id="appendix">
+  <details class="appendix">
+  <summary><h2>Appendix</h2><span class="appendix-description">${esc(description)}</span></summary>
+${structural.html}
+${functional}
+${blind}
+  </details>
+</section>`;
+}
+
+function notProvidedPart(sectionId, title) {
+  return `<section id="${sectionId}" class="appendix-part">\n  <h3 class="appendix-part-title">${esc(title)}</h3>\n  <p class="section-intro" style="color: var(--danger);">Section not provided.</p>\n</section>`;
+}
+
+/** Inside the Appendix a part's own subheadings sit one level below its title. */
+function demote(html) {
+  return html.replace(/<h3>([\s\S]*?)<\/h3>/g, "<h4>$1</h4>");
+}
+
+/** "a", "a and b", "a, b and c". */
+function andList(items) {
+  return items.length > 1 ? `${items.slice(0, -1).join(", ")} and ${items[items.length - 1]}` : (items[0] || "");
 }
 
 // CLI: node render.js <input.json> [output.html]

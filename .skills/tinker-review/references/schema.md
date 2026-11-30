@@ -160,7 +160,7 @@ from deduction:
 
 Enrichment write commands (`mapStep`, `linkDiscussion`, `linkDoc`) accept an
 optional `--confidence` flag (default `INFERRED`). `auditConfidence` reports the
-distribution and lists every `AMBIGUOUS` edge; the review's structural appendix
+distribution and lists every `AMBIGUOUS` edge; the report's Appendix
 renders this as the **Signal Confidence** panel.
 
 ### Code relationships

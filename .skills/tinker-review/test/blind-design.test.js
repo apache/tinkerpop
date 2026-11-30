@@ -28,14 +28,17 @@ const meta = { pr: 1, headSha: "abc123", title: "t", domains: [], timestamp: "no
 
 /** The appendix section of a rendered report. */
 function appendix(html) {
-  const m = html.match(/<section id="appendix-blind-design">[\s\S]*?<\/section>/);
+  const m = html.match(/<section id="appendix-blind-design"[^>]*>[\s\S]*?<\/section>/);
   assert.ok(m, "appendix section present");
   return m[0];
 }
 
-test("an absent appendixBlindDesign renders as not provided and is in the nav", () => {
+test("an absent appendixBlindDesign renders as not provided inside the Appendix", () => {
   const html = render({ meta });
-  assert.match(html, /href="#appendix-blind-design"/);
+  assert.match(html, /<a href="#appendix">Appendix<\/a>/);
+  const inAppendix = html.slice(html.indexOf('<section id="appendix">'));
+  assert.ok(inAppendix.includes('<section id="appendix-blind-design" class="appendix-part">'), "the part sits inside the Appendix");
+  assert.match(appendix(html), /<h3 class="appendix-part-title">Blind Design Pass<\/h3>/);
   assert.match(appendix(html), /Section not provided/);
 });
 

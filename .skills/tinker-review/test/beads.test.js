@@ -261,7 +261,7 @@ test("Project Memory shows the root, its records, plan and decisions with altern
   assert.match(html, /Chose<\/strong> title tp-a\.2[\s\S]*superseded by[\s\S]*bead-alternatives[\s\S]*Instead of<\/span> title tp-a\.3/);
   assert.match(html, /<div class="bead-reasoning">why tp-a\.2<\/div>[\s\S]*<div class="bead-reasoning">why tp-a\.3<\/div>/, "a decision's description is its reasoning");
   assert.match(html, /a fact on the root/);
-  assert.match(html, /<h3>Beads<\/h3>/, "the appendix lists the loaded beads");
+  assert.match(html, /<h4>Beads<\/h4>/, "the appendix lists the loaded beads");
   for (const b of found.beads) {
     assert.match(html, new RegExp(`id="bead-${b.id.replace(/\./g, "\\.")}"`), `appendix link target for ${b.id}`);
   }
