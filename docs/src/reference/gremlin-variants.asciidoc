@@ -160,7 +160,7 @@ To install the Gremlin-Go as a dependency for your project, run the following in
 
 [source,bash]
 ----
-go get github.com/apache/tinkerpop/gremlin-go/v3[optionally append @<version>, such as @v3.8.0]
+go get github.com/apache/tinkerpop/gremlin-go/v4[optionally append @<version>, such as @vx.y.z]
 ----
 
 The following table outlines recommended runtime versions by the release in which their support began:
@@ -182,6 +182,7 @@ The following table outlines recommended runtime versions by the release in whic
 |3.7.4 |≥1.24
 |3.7.6 |≥1.25
 |3.8.0 |≥1.25
+|4.0.0 |≥1.25
 |===
 
 [[gremlin-go-connecting]]
@@ -196,19 +197,34 @@ remote, err := gremlingo.NewDriverRemoteConnection("http://localhost:8182/gremli
 g := gremlingo.Traversal_().With(remote)
 ----
 
-If you need to additional parameters to connection setup, you can pass in a configuration function.
+Additional connection parameters can be supplied through a configuration function.
 
 [source,go]
 ----
 remote, err := gremlingo.NewDriverRemoteConnection("http://localhost:8182/gremlin",
-  func(settings *DriverRemoteConnectionSettings) {
+  func(settings *gremlingo.DriverRemoteConnectionSettings) {
     settings.TraversalSource = "gmodern"
   })
 ----
 
+In this example, `gmodern` stands in for the name of a traversal source configured on the server. The
+`conf/gremlin-server-modern.yaml` configuration packaged with Gremlin Server exposes the modern toy graph through the
+default traversal source `g`, so connecting to it requires no `TraversalSource` setting at all.
+
 Gremlin-Go contains an `auth` module with built-in request interceptors. Interceptors
-are functions that modify the outgoing HTTP request before it is sent — they are used for authentication, custom
-headers, or request signing. Plain text and SigV4 authentication are provided as built-in interceptors.
+are functions that modify the outgoing HTTP request before it is sent. They are used for authentication, custom
+headers, or request signing. Plain text and SigV4 authentication are provided as built-in interceptors. The
+following examples require the `auth` package and, for the TLS settings, the standard library `crypto/tls` package:
+
+[source,go]
+----
+import (
+	"crypto/tls"
+
+	"github.com/apache/tinkerpop/gremlin-go/v4/driver"
+	"github.com/apache/tinkerpop/gremlin-go/v4/driver/auth"
+)
+----
 
 [source,go]
 ----
@@ -259,15 +275,17 @@ provide most of the typical functionality required to use Gremlin:
 [source,go]
 ----
 import (
-	"github.com/apache/tinkerpop/gremlin-go/driver"
+	"github.com/apache/tinkerpop/gremlin-go/v4/driver"
 )
 ----
 
-These can be used analogously to how they are used in Gremlin-Java.
+The package at this import path is named `gremlingo`, so its functions, types and tokens are referenced with the
+`gremlingo` prefix, as in `gremlingo.P.Gt()` or `gremlingo.Order.Desc`. These can be used analogously to how they are
+used in Gremlin-Java.
 
 [source,go]
 ----
-results, err := g.V().HasLabel("person").Has("age", gremlingo.T__.Is(gremlingo.P.Gt(30))).Order().By("age", gremlingo.Desc).ToList()
+results, err := g.V().HasLabel("person").Has("age", gremlingo.P.Gt(30)).Order().By("age", gremlingo.Order.Desc).ToList()
 [v[6], v[4]]
 ----
 
@@ -380,7 +398,7 @@ of JSON, you can write a custom interceptor that serializes the `RequestMessage`
 and sets the resulting `[]byte` as the body.
 
 For an example of a simple `RequestInterceptor` that only modifies the header of the request, see
-link:https://github.com/apache/tinkerpop/blob/x.y.z/gremlin-go/driver/auth.go[basic authentication].
+link:https://github.com/apache/tinkerpop/blob/x.y.z/gremlin-go/driver/auth/auth.go[basic authentication].
 
 [[gremlin-go-strategies]]
 === Traversal Strategies
@@ -491,7 +509,7 @@ Usage is as follows:
 
 [source,go]
 ----
-import "github.com/apache/tinkerpop/gremlin-go/v3/driver" <1>
+import "github.com/apache/tinkerpop/gremlin-go/v4/driver" <1>
 client, err := gremlingo.NewClient("http://localhost:8182/gremlin") <2>
 ----
 
@@ -522,7 +540,7 @@ using `RequestOptionsBuilder`. A good use-case for this feature is to set a per-
 
 [source,go]
 ----
-options := new(RequestOptionsBuilder).
+options := new(gremlingo.RequestOptionsBuilder).
 			SetTimeoutMillis(5000).
 			SetBatchSize(32).
 			SetMaterializeProperties("tokens").
@@ -540,7 +558,7 @@ traversal string.
 ----
 resultSet, err := client.SubmitWithOptions("g.with('timeoutMillis', 500).addV().iterate();"+
   "g.addV().iterate();"+
-  "g.with('timeoutMillis', 500).addV();", new(RequestOptionsBuilder).SetTimeoutMillis(500).Create())
+  "g.with('timeoutMillis', 500).addV();", new(gremlingo.RequestOptionsBuilder).SetTimeoutMillis(500).Create())
 results, err := resultSet.All()
 ----
 
@@ -648,10 +666,7 @@ Using the DSL requires a social traversal source to be created from the default 
 [source,go]
 ----
 // Creating the driver remote connection as regular.
-driverRemoteConnection, _ := gremlingo.NewDriverRemoteConnection("http://localhost:8182/gremlin",
-	func(settings *gremlingo.DriverRemoteConnectionSettings) {
-		settings.TraversalSource = "gmodern"
-	})
+driverRemoteConnection, _ := gremlingo.NewDriverRemoteConnection("http://localhost:8182/gremlin")
 defer driverRemoteConnection.Close()
 
 // Create social traversal source from graph traversal source.
@@ -696,11 +711,10 @@ g.Inject(gremlingo.Char('a'))       // properly translated to a Gremlin characte
 To make the code more readable and close to the Gremlin query language), you can use aliases. These aliases can be named with capital letters to be consistent with non-aliased steps but will result in exported variables which could be problematic if not being used in a top-level program (i.e. not a redistributable package).
 [source,go]
 ----
-	var __ = gremlingo.T__
 	var gt = gremlingo.P.Gt
 	var order = gremlingo.Order
 
-	results, err := g.V().HasLabel("person").Has("age", __.Is(gt(30))).Order().By("age", order.Desc).ToList()
+	results, err := g.V().HasLabel("person").Has("age", gt(30)).Order().By("age", order.Desc).ToList()
 ----
 
 ==== List of useful aliases
