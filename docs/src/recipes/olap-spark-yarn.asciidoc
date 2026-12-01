@@ -51,15 +51,24 @@ If you want to try the recipe on a local Hadoop pseudo-cluster, the easiest way 
 it is to look at the install script at link:https://github.com/apache/tinkerpop/blob/x.y.z/docker/hadoop/install.sh[install.sh]
 and the `start hadoop` section of link:https://github.com/apache/tinkerpop/blob/x.y.z/docker/scripts/build.sh[build.sh].
 
-This recipe assumes that you installed the Gremlin Console with the
-link:https://tinkerpop.apache.org/docs/x.y.z/reference/#spark-plugin[Spark plugin] (the
-link:https://tinkerpop.apache.org/docs/x.y.z/reference/#hadoop-plugin[Hadoop plugin] is optional). Your Hadoop cluster
-may have been configured to use file compression, e.g. LZO compression. If so, you need to copy the relevant
-jar (e.g. `hadoop-lzo-*.jar`) to Gremlin Console's `ext/spark-gremlin/lib` folder.
+This recipe assumes a Gremlin Console running on Java 17 or newer with both the
+link:https://tinkerpop.apache.org/docs/x.y.z/reference/#spark-plugin[Spark plugin] and the
+link:https://tinkerpop.apache.org/docs/x.y.z/reference/#hadoop-plugin[Hadoop plugin] activated. The Hadoop plugin
+provides the `hdfs` variable that the recipe uses to upload the graph data. Installing the Spark plugin with
+`:install org.apache.tinkerpop spark-gremlin x.y.z` also installs the jars of the Hadoop plugin, so after a console
+restart both plugins can be activated with `:plugin use tinkerpop.hadoop` and `:plugin use tinkerpop.spark`.
+
+The recipe also packages the Spark plugin jars with the `zip` command, so `zip` must be installed on the machine that
+runs the Gremlin Console.
+
+Your Hadoop cluster may have been configured to use file compression, e.g. LZO compression. If so, you need to copy the
+relevant jar (e.g. `hadoop-lzo-*.jar`) to Gremlin Console's `ext/spark-gremlin/lib` folder.
 
 For starting the Gremlin Console in the right environment, create a shell script (e.g. `bin/spark-yarn.sh`) with the
 contents below. Of course, actual values for `GREMLIN_HOME`, `HADOOP_HOME` and `HADOOP_CONF_DIR` need to be adapted to
-your particular environment.
+your particular environment. On Java 17 and newer, Spark and the Kryo serializer need reflective access to JDK
+internals, so the script also sets `JDK_JAVA_OPTIONS`, which the `java` launcher reads directly, to the module opens
+that TinkerPop uses in its own tests.
 
 [source]
 ----
@@ -73,6 +82,18 @@ export HADOOP_CONF_DIR=/usr/local/lib/hadoop-3.3.1/etc/hadoop
 export CLASSPATH=$HADOOP_CONF_DIR
 export JAVA_OPTIONS="-Djava.library.path=$HADOOP_HOME/lib/native:$HADOOP_HOME/lib/native/Linux-amd64-64"
 
+# Open the JDK modules that Spark and Kryo access by reflection on Java 17 and newer
+export JDK_JAVA_OPTIONS="--add-opens=java.base/java.io=ALL-UNNAMED \
+--add-opens=java.base/java.nio=ALL-UNNAMED \
+--add-opens=java.base/sun.nio.cs=ALL-UNNAMED \
+--add-opens=java.base/java.lang=ALL-UNNAMED \
+--add-opens=java.base/java.lang.invoke=ALL-UNNAMED \
+--add-opens=java.base/java.lang.reflect=ALL-UNNAMED \
+--add-opens=java.base/java.util=ALL-UNNAMED \
+--add-opens=java.base/java.util.concurrent=ALL-UNNAMED \
+--add-opens=java.base/java.util.concurrent.atomic=ALL-UNNAMED \
+--add-opens=java.base/java.net=ALL-UNNAMED"
+
 # Start gremlin-console without getting the HADOOP_GREMLIN_LIBS warning
 cd $GREMLIN_HOME
 [ ! -e empty ] && mkdir empty
@@ -82,11 +103,11 @@ bin/gremlin.sh
 
 === Running the job
 
-You can now run a gremlin OLAP query with Spark on YARN:
+You can now run a gremlin OLAP query with Spark on YARN. The `hdfs.copyFromLocal()` call in the session below uploads
+the graph data to HDFS, so no separate upload with the `hdfs` command line tool is needed:
 
 [source]
 ----
-$ hdfs dfs -put data/tinkerpop-modern.kryo .
 $ . bin/spark-yarn.sh
 ----
 
@@ -147,7 +168,7 @@ Rather, it exploits the `spark.yarn.archive` property, which points to an archiv
 system and is loaded into the various YARN containers. As a result the `spark-gremlin.zip` archive becomes available
 as the directory named `+__spark_libs__+` in the YARN containers. The `spark.executor.extraClassPath` and
 `spark.yarn.appMasterEnv.CLASSPATH` properties point to the jars inside this directory.
-This is why they contain the `+./__spark_lib__/*+` item. Just because a Spark executor got the archive with
+This is why they contain the `+./__spark_libs__/*+` item. Just because a Spark executor got the archive with
 jars loaded into its container, does not mean it knows how to access them.
 
 Also the `HADOOP_GREMLIN_LIBS` mechanism is not used because it can not work for Spark on YARN as implemented (jars
