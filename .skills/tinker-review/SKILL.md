@@ -56,7 +56,8 @@ Gremlin Server → extract structure via Tree-sitter → populate knowledge grap
 discover discussions (JIRA, dev list, proposals, PR comments) → discover the PR's
 beads (records naming the PR or those discussions, their roots and subtrees) →
 run pattern checks (completeness,
-coverage gaps, centrality, blast radius, cluster analysis) → write evidence JSON.
+coverage gaps, centrality, blast radius, cluster analysis) → build the change map
+(`checks.changeMap`) → write evidence JSON.
 
 **Output:** `/tmp/pr-review-<pr>/evidence.json`
 **Server:** remains running (the agent needs it for enrichment)
@@ -278,8 +279,8 @@ produce a complete evidence-with-narrative JSON file. Write it to
   structural surprise, keep it short and instead use the communities as *supporting evidence*
   cited in other sections (Guided Walk, Findings, Change Coherence). Do NOT restate the graph
   literally (vertices/edges/labels/counts), do NOT re-narrate what Removal References,
-  Coverage, or Blast Radius already report, and do NOT pad. The renderer draws the diagram
-  and the appendix lists membership; you supply only the judgment.
+  Coverage, or Blast Radius already report, and do NOT pad. The renderer draws the Change
+  Map and the appendix lists membership; you supply only the judgment.
 - `communityNames` — object mapping each community's `id` (from
   `checks.communities.communities`) to a short name for what it is about, e.g.
   `{ "0": "Barrier step reduction", "1": "GraphBinary type IO" }`. Derive each name
@@ -287,7 +288,14 @@ produce a complete evidence-with-narrative JSON file. Write it to
   members with `g.V().has("community", id)`. Aim for 2–5 words and at most 40
   characters; the box truncates anything longer. Name the concern, not the structure:
   the renderer already shows the kind (`implementation`, `test code`, `type hierarchy`,
-  `file group`) next to the name. Any community left unnamed renders as "Community N".
+  `file group`) next to the name. These names title the Change Map's top-level boxes,
+  its views and its breadcrumbs, so a reader navigates by them. Any community left
+  unnamed renders as "Community N".
+- `communitySummaries` (optional) — object mapping a community `id` to one plain-text
+  sentence on what that part of the change does, e.g. `{ "0": "Mutating steps take one
+  traverser at a time so each unit of bulk triggers its own mutation." }`. It captions the
+  community's view in the Change Map and its box tooltip. Write it for a reader who has just
+  clicked into the concern; skip communities whose name already says it all.
 - `guidedWalk` — array of `{ title, badge, badgeText, intro, questions, refs }` objects, one
   per area of the change, that **orient a reviewer who does not know the code**. Write for a
   first-time reader: say what the area does in plain terms, not as a tour of class and method
@@ -314,6 +322,11 @@ produce a complete evidence-with-narrative JSON file. Write it to
 
   `render.js` prints any ref it cannot resolve; fix the `file`/`symbol` and re-render. An
   item with only an HTML `body` still renders (older reports).
+
+  A code ref whose `file` and `symbol` name a type or member in `checks.changeMap` also gets
+  a **map** chip that opens the Change Map at it, and the map's side panel for that member
+  lists the walk item, finding or open question that cites it. Naming the symbol
+  (`"MergeStep.nextUnbulkedStart"`, not just the file) is what makes both work.
 - `findings` — array of `{ title, snippet, body, refs? }` objects, ordered most-severe-first (Interpret grades each blocking / high / low); `refs` take the same code or bead refs as `guidedWalk`
 - `openQuestions` — array of `{ title, body, meta, refs? }` objects
 - `functionalTest` — `{ plan, results: [{name, pass, output}], observations }` (if testing was done).

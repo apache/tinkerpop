@@ -50,11 +50,33 @@ function httpGet(url, headers = {}) {
   });
 }
 
+// The ASF GitHub Bot mirrors pull request activity onto the JIRA issue. The review
+// fetches the PR's own comments from GitHub, and the mirror of other PRs is
+// activity, not discussion, so its comments are dropped. The mirror is still
+// scanned for links, though: a PR description it copies can be the only place a
+// JIRA points at its dev@ thread. Matched on the account name, which is stable;
+// the display name is the fallback.
+const JIRA_BOT_ACCOUNTS = new Set(["githubbot"]);
+const JIRA_BOT_NAMES = new Set(["ASF GitHub Bot"]);
+
+/**
+ * Whether a raw JIRA REST comment was written by the ASF GitHub Bot.
+ *
+ * @param {{author?: {name?: string, displayName?: string}}} comment
+ * @returns {boolean}
+ */
+export function isJiraBotComment(comment) {
+  const author = comment?.author || {};
+  return JIRA_BOT_ACCOUNTS.has(author.name) || JIRA_BOT_NAMES.has(author.displayName);
+}
+
 async function fetchJira(ticketId) {
   try {
     const url = `${JIRA_BASE}/rest/api/2/issue/${ticketId}?fields=summary,description,status,issuetype,comment`;
     const data = JSON.parse(await httpGet(url));
-    const comments = (data.fields?.comment?.comments || []).map((c) => ({
+    const raw = data.fields?.comment?.comments || [];
+    const human = raw.filter((c) => !isJiraBotComment(c));
+    const comments = human.map((c) => ({
       author: c.author?.displayName || c.author?.name || "unknown",
       body: (c.body || "").slice(0, 1000),
       timestamp: c.created,
@@ -68,6 +90,10 @@ async function fetchJira(ticketId) {
       status: data.fields?.status?.name || "unknown",
       type: data.fields?.issuetype?.name || "unknown",
       comments,
+      // how many ASF GitHub Bot comments were dropped, so the report can say so
+      botComments: raw.length - human.length,
+      // the JIRA and dev@ links those dropped comments held, still followed by followLinks
+      botLinks: extractLinksFromText(raw.filter(isJiraBotComment).map((c) => c.body || "").join("\n")),
     };
   } catch {
     return null;
@@ -287,7 +313,9 @@ async function followLinks(discussions) {
   for (const disc of discussions) {
     const commentBodies = (disc.comments || []).map((c) => c.body).join("\n");
     const textToScan = [disc.body || "", disc.title || "", commentBodies].join("\n");
-    const { jiraRefs, devListRefs } = extractLinksFromText(textToScan);
+    const found = extractLinksFromText(textToScan);
+    const jiraRefs = [...new Set([...found.jiraRefs, ...(disc.botLinks?.jiraRefs || [])])];
+    const devListRefs = [...new Set([...found.devListRefs, ...(disc.botLinks?.devListRefs || [])])];
 
     for (const jiraId of jiraRefs) {
       if (discussions.some((d) => d.id === jiraId)) continue;

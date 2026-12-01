@@ -125,3 +125,31 @@ export function resolveRef(ref, ctx) {
   }
   return { label, url: filesUrl, title: `${path}:${start}-${end} (no commit recorded; linking the file)`, target: "file" };
 }
+
+/**
+ * Resolve a Change Map ref. Map rows reach past the changed files — unchanged
+ * neighbours and code the PR removed — so a ref the code index cannot resolve
+ * still links, pinned at the reviewed commit:
+ *
+ * - `ctx.base` set: the ref's lines are on the base side (removed code), linked at
+ *   `ctx.baseSha`;
+ * - a file the code index holds: exactly as `resolveRef`;
+ * - any other file: the file at `ctx.headSha`, with the ref's lines when it has them.
+ *
+ * @param {CodeRef} ref
+ * @param {{pr: number|string, headSha?: string|null, baseSha?: string|null, codeIndex?: object, base?: boolean}} ctx
+ * @returns {ResolvedRef}
+ */
+export function resolveMapRef(ref, ctx) {
+  const label = ref.label || ref.symbol || (ref.file || "").split("/").pop() || "code";
+  const lines = Array.isArray(ref.lines) && ref.lines.length === 2 ? ref.lines : null;
+  const pinned = (sha, why) => {
+    if (!sha || !ref.file) return { label, url: null, title: `unresolved: ${why}`, target: null };
+    const anchor = lines ? `#L${lines[0]}-L${lines[1]}` : "";
+    const where = lines ? `${ref.file}:${lines[0]}-${lines[1]}` : ref.file;
+    return { label, url: `${REPO}/blob/${sha}/${ref.file}${anchor}`, title: where, target: lines ? "blob" : "file" };
+  };
+  if (ctx.base) return pinned(ctx.baseSha, "no base commit recorded");
+  const resolved = resolveRef(ref, ctx);
+  return resolved.url ? resolved : pinned(ctx.headSha, resolved.title.replace(/^unresolved: /, ""));
+}

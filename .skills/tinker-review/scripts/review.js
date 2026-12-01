@@ -34,6 +34,7 @@ import { highCentrality } from "./patterns/centrality.js";
 import { blastRadius } from "./patterns/blast-radius.js";
 import { clusterAnalysis } from "./patterns/cluster-analysis.js";
 import { communityDetection } from "./patterns/community-detection.js";
+import { changeMap } from "./patterns/change-map.js";
 import { architecture } from "./patterns/architecture.js";
 import { confidenceAudit } from "./patterns/confidence-audit.js";
 import { classifyExternals } from "./patterns/classify-externals.js";
@@ -571,12 +572,18 @@ export async function phase1(session) {
   log(`  confidence: ${confidenceResult.distribution.EXTRACTED} extracted / ${confidenceResult.distribution.INFERRED} inferred / ${confidenceResult.distribution.AMBIGUOUS} ambiguous`);
   log(`  orphans: ${orphansResult.totalOrphaned} functions with no test`);
 
+  log(`Building change map...`);
+  const changeMapResult = await changeMap(g, { communities: communityResult, removed: extraction.removed });
+  log(`  change_map: ${changeMapResult.stats.views} views over ${changeMapResult.stats.concerns} concerns, ${changeMapResult.stats.units} changed units, ${changeMapResult.stats.removedMembers} removed members`);
+
   log(`Generating architecture map...`);
   const architectureResult = await architecture(g, { clusterResult, changedOnly: true });
   log(`  architecture: ${architectureResult.nodes.length} nodes, ${architectureResult.edges.length} edges`);
 
   // pin code links in the report to the exact commit reviewed, so they don't drift when the PR is pushed again
   const { stdout: headShaOut } = await exec("git", ["rev-parse", prBranch], { cwd: repoPath }).catch(() => ({ stdout: "" }));
+  // removed code exists only at the merge-base the members were graded against, so its links pin that commit
+  const { stdout: baseShaOut } = await exec("git", ["merge-base", prBranch, `${remote}/${baseBranch}`], { cwd: repoPath }).catch(() => ({ stdout: "" }));
   const codeIndex = buildCodeIndex({ changedFiles, extraction, diffText });
 
   const evidence = {
@@ -584,6 +591,7 @@ export async function phase1(session) {
       pr,
       baseBranch,
       headSha: headShaOut.trim() || null,
+      baseSha: baseShaOut.trim() || null,
       title: prTitle.trim(),
       domains,
       language,
@@ -602,6 +610,7 @@ export async function phase1(session) {
       blastRadius: blastResult,
       clusters: clusterResult,
       communities: communityResult,
+      changeMap: changeMapResult,
       confidence: confidenceResult,
       externals: externalsResult,
       removalRefs: removalRefsResult,
