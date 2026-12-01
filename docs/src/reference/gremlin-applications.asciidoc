@@ -865,6 +865,71 @@ It is also preferred that Gremlin scripts be parameterized when possible via `pa
 [source,text]
 curl -X POST -d "{\"gremlin\":\"g.V(x)\", \"parameters\":\"[x:1]\"}" "http://localhost:8182"
 
+returns:
+
+[source,js]
+----
+{
+  "result": {
+    "data": {
+      "@type": "g:List",
+      "@value": [
+        {
+          "@type": "g:Vertex",
+          "@value": {
+            "id": {
+              "@type": "g:Int64",
+              "@value": 1
+            },
+            "label": [
+              "person"
+            ],
+            "properties": {
+              "name": [
+                {
+                  "@type": "g:VertexProperty",
+                  "@value": {
+                    "id": {
+                      "@type": "g:Int64",
+                      "@value": 0
+                    },
+                    "value": "marko",
+                    "label": [
+                      "name"
+                    ]
+                  }
+                }
+              ],
+              "age": [
+                {
+                  "@type": "g:VertexProperty",
+                  "@value": {
+                    "id": {
+                      "@type": "g:Int64",
+                      "@value": 1
+                    },
+                    "value": {
+                      "@type": "g:Int32",
+                      "@value": 29
+                    },
+                    "label": [
+                      "age"
+                    ]
+                  }
+                }
+              ]
+            }
+          }
+        }
+      ]
+    }
+  },
+  "status": {
+    "code": 200
+  }
+}
+----
+
 The `parameters` argument is a gremlin-lang string that encodes a map of key/value pairs where the keys become available
 as variables in the Gremlin script. Note that parameterization of requests is critical to performance, as repeated
 script compilation can be avoided on each request.
@@ -890,12 +955,38 @@ $ curl -H "Accept:text/plain" -X POST -d "{\"gremlin\":\"g.V()\"}" "http://local
 ----
 
 Finally, as Gremlin Server can host multiple `ScriptEngine` instances (e.g. `gremlin-lang`, `gremlin-groovy`), it is
-possible to define the language to utilize to process the request:
+possible to define the language to utilize to process the request. The value is set in the request body with the
+`language` key and defaults to `gremlin-lang`. The `gremlin-server-modern.yaml` file does not list any
+`scriptEngines`, so only `gremlin-lang` is available with it, and a request for `gremlin-groovy` receives a
+`400 Bad Request` response with the message "Script engine [gremlin-groovy] is not available." Enabling
+`gremlin-groovy` requires adding it to the `scriptEngines` configuration and restarting the server, as described in the
+<<server-scriptengines-behavior,scriptEngines Behavior>> Section. With `gremlin-groovy` enabled, the following request
+evaluates a Groovy script:
 
 [source,text]
 curl -X POST -d "{\"gremlin\":\"100-x\", \"language\":\"gremlin-groovy\", \"parameters\":\"[x:1]\"}" "http://localhost:8182"
 
-By default this value is set to `gremlin-lang`. The value is set in the request body with the `language` key.
+returns:
+
+[source,js]
+----
+{
+  "result": {
+    "data": {
+      "@type": "g:List",
+      "@value": [
+        {
+          "@type": "g:Int32",
+          "@value": 99
+        }
+      ]
+    }
+  },
+  "status": {
+    "code": 200
+  }
+}
+----
 
 [[server-configuring]]
 [llms-summary="Reference for Gremlin Server's YAML configuration options: graphs, serializers, channelizers, thread pools, SSL, and metrics."]
@@ -1156,7 +1247,7 @@ A request that does not specify an `Accept` header returns a response serialized
 [source,text]
 ----
 $ curl -X POST -d "{\"gremlin\":\"g.inject(99)\"}" "http://localhost:8182"
-{"result":{"data":[99]},"status":{"code":200}}
+{"result":{"data":{"@type":"g:List","@value":[{"@type":"g:Int32","@value":99}]}},"status":{"code":200}}
 ----
 
 [[server-graphbinary]]
