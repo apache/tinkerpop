@@ -51,7 +51,10 @@ g.V().count()
 g.V().out().out().values('name')
 ----
 
-NOTE: We no longer support lambda executions via `:remote` on the Gremlin Console starting in TinkerPop 4.
+NOTE: The Gremlin Console does not have a `:remote` command, so `SparkGraphComputer` traversals are executed against
+an embedded `HadoopGraph` as shown above. See the
+link:https://tinkerpop.apache.org/docs/x.y.z/upgrade/#_console_command_removals[Upgrade Documentation] for details on
+the removal of `:remote`, which earlier versions used to submit traversals containing lambdas.
 
 The `SparkGraphComputer` algorithm leverages Spark's caching abilities to reduce the amount of data shuffled across
 the wire on each iteration of the <<vertexprogram,`VertexProgram`>>. When the graph is loaded as a Spark RDD
@@ -75,9 +78,13 @@ image::spark-algorithm.png[width=775]
 |gremlin.hadoop.graphReader |A class for reading a graph-based RDD (e.g. an `InputRDD` or `InputFormat`).
 |gremlin.hadoop.graphWriter |A class for writing a graph-based RDD (e.g. an `OutputRDD` or `OutputFormat`).
 |gremlin.spark.graphStorageLevel |What `StorageLevel` to use for the cached graph during job execution (default `MEMORY_ONLY`).
-|gremlin.spark.persistContext |Whether to create a new `SparkContext` for every `SparkGraphComputer` or to reuse an existing one.
+|gremlin.spark.outputRepartition |The number of partitions to repartition the output RDD into before it is written (default is no repartitioning).
+|gremlin.spark.persistContext |Whether to create a new `SparkContext` for every `SparkGraphComputer` or to reuse an existing one (default `false`).
 |gremlin.spark.persistStorageLevel |What `StorageLevel` to use when persisted RDDs via `PersistedOutputRDD` (default `MEMORY_ONLY`).
+|gremlin.spark.skipGraphCache |Whether to skip caching the loaded graph RDD, in which case `gremlin.spark.graphStorageLevel` is ignored (default `false`).
 |========================================================
+
+The `StorageLevel` properties take the name of a Spark `StorageLevel`, such as `MEMORY_AND_DISK_SER`.
 
 ===== InputRDD and OutputRDD
 
@@ -96,9 +103,17 @@ can help to repartition the output according to the specified number. The option
 
 ===== Storage Levels
 
-The `SparkGraphComputer` uses `MEMORY_ONLY` to cache the input graph and the output graph by default. Users should be aware of the impact of
+The `SparkGraphComputer` uses `MEMORY_ONLY` to cache the input graph and the output graph by default. The storage level
+of the cached input graph is set with `gremlin.spark.graphStorageLevel` and the storage level of an output graph persisted
+with `PersistedOutputRDD` is set with `gremlin.spark.persistStorageLevel`. Users should be aware of the impact of
 different storage levels, since the default settings can quickly lead to memory issues on larger graphs. An overview of Spark's persistence
 settings is provided in link:http://spark.apache.org/docs/latest/rdd-programming-guide.html#rdd-persistence[Spark's programming guide].
+
+Spark does not allow the storage level of an RDD to change once one has been assigned. When the output graph is the
+cached input graph itself, as is the case when `CloneVertexProgram` writes to `PersistedOutputRDD`,
+`gremlin.spark.persistStorageLevel` must therefore be set to the same value as `gremlin.spark.graphStorageLevel`.
+Otherwise, the job fails with the Spark error "Cannot change storage level of an RDD after it was already assigned a
+level".
 
 
 ===== Using a Persisted Context
