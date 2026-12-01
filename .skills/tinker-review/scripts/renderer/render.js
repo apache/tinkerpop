@@ -21,9 +21,15 @@ import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { resolveRef } from "./code-links.js";
+import { renderChangeMap, locateInMap } from "./change-map.js";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const TEMPLATE = readFileSync(join(__dirname, "template.html"), "utf-8");
+
+/** Text of an HTML fragment, for a plain-text label. */
+function plain(html) {
+  return String(html ?? "").replace(/<[^>]*>/g, "").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&amp;/g, "&").trim();
+}
 
 function esc(str) {
   return String(str || "")
@@ -106,13 +112,14 @@ function notProvided(sectionId, title) {
 
 export function render(evidence, options = {}) {
   const warnings = options.warnings || [];
-  const { meta, graphStats, checks, discussions, summary, clusters, communityAssessment, communityNames,
+  const { meta, graphStats, checks, discussions, summary, clusters, communityAssessment, communityNames, communitySummaries,
     guidedWalk, functionalTest, findings, openQuestions, appendixFunctional, appendixBlindDesign } = evidence;
 
   const beads = discussions?.beads;
   const refCtx = {
     pr: meta.pr,
     headSha: meta.headSha,
+    baseSha: meta.baseSha || null,
     codeIndex: evidence.codeIndex,
     beadIds: new Set((beads?.beads || []).map((b) => b.id)),
   };
@@ -123,14 +130,37 @@ export function render(evidence, options = {}) {
   parts.push(summary ? renderSummary(summary) : notProvided("summary", "Summary"));
   parts.push(discussions ? renderContext(discussions) : notProvided("context", "Discovered Context"));
   parts.push(renderClusters(clusters, checks && checks.clusters, evidence.architecture));
-  parts.push(renderCommunitySection(checks && checks.communities, communityAssessment, communityNames));
+  // which report entries cite each map node, so the map's side panel can point back to them
+  const changeMap = checks && checks.changeMap;
+  refCtx.locate = (ref) => (changeMap && !ref.bead ? locateInMap(changeMap, ref) : null);
+  const cites = new Map();
+  const cite = (refs, text, href) => {
+    for (const ref of refs || []) {
+      const at = refCtx.locate(ref);
+      if (!at) continue;
+      if (!cites.has(at.node)) cites.set(at.node, []);
+      const list = cites.get(at.node);
+      if (!list.some((c) => c.href === href)) list.push({ text, href });
+    }
+  };
+  (guidedWalk || []).forEach((step, i) => {
+    const text = `Guided Walk ${i + 1}: ${plain(step.title)}`;
+    cite(step.refs, text, `#walk-${i + 1}`);
+    for (const q of step.questions || []) cite(q.refs, text, `#walk-${i + 1}`);
+  });
+  (findings || []).forEach((f, i) => cite(f.refs, `Finding ${i + 1}: ${plain(f.title)}`, `#finding-${i + 1}`));
+  (openQuestions || []).forEach((q, i) => cite(q.refs, `Open question ${i + 1}: ${plain(q.title)}`, `#question-${i + 1}`));
+
+  const mapHtml = renderChangeMap(changeMap, {
+    names: communityNames, summaries: communitySummaries, refCtx,
+    citesOf: (nodeId) => cites.get(nodeId) || [],
+  });
+  parts.push(renderCommunitySection(checks && checks.communities, communityAssessment, communityNames, mapHtml));
   parts.push(guidedWalk && guidedWalk.length > 0 ? renderGuidedWalk(guidedWalk, refCtx, warnings) : notProvided("guided-walk", "Guided Walk"));
   parts.push(functionalTest ? renderFunctionalTest(functionalTest) : notProvided("functional-test", "Functional Test"));
   parts.push(findings && findings.length > 0 ? renderFindings(findings, refCtx, warnings) : notProvided("findings", "Findings"));
   parts.push(openQuestions && openQuestions.length > 0 ? renderOpenQuestions(openQuestions, refCtx, warnings) : notProvided("open-questions", "Open Questions"));
-  parts.push(renderAppendixStructural(checks, graphStats, communityNames, beads));
-  parts.push(appendixFunctional ? renderAppendixFunctional(appendixFunctional) : notProvided("appendix-functional", "Appendix: Functional Test Details"));
-  parts.push(appendixBlindDesign ? renderAppendixBlindDesign(appendixBlindDesign) : notProvided("appendix-blind-design", "Appendix: Blind Design Pass"));
+  parts.push(renderAppendix({ checks, graphStats, communityNames, beads, appendixFunctional, appendixBlindDesign }));
   parts.push(`<footer>Graph Review &mdash; Apache TinkerPop | PR #${esc(String(meta.pr))} | Generated ${esc(meta.timestamp)}</footer>`);
 
   return TEMPLATE.replace("{{content}}", parts.join("\n\n"));
@@ -154,14 +184,12 @@ function renderNav() {
     <li><a href="#summary">Summary</a></li>
     <li><a href="#context">Context</a></li>
     <li><a href="#clusters">Clusters</a></li>
-    <li><a href="#communities">Communities</a></li>
+    <li><a href="#communities">Change Map</a></li>
     <li><a href="#guided-walk">Guided Walk</a></li>
     <li><a href="#functional-test">Functional Test</a></li>
     <li><a href="#findings">Findings</a></li>
     <li><a href="#open-questions">Open Questions</a></li>
-    <li><a href="#appendix-structural">Appendix: Structural</a></li>
-    <li><a href="#appendix-functional">Appendix: Functional Test</a></li>
-    <li><a href="#appendix-blind-design">Appendix: Blind Design Pass</a></li>
+    <li><a href="#appendix">Appendix</a></li>
   </ul>
 </nav>`;
 }
@@ -173,6 +201,14 @@ function renderSummary(summary) {
 function renderContext(disc) {
   const cards = [];
 
+  // a follow-on link names the discussion it was found in; link it when that is a JIRA
+  const foundVia = (item) => {
+    const via = item.found_via || "";
+    const jira = /^TINKERPOP-\d+$/.test(via) ? `<a href="https://issues.apache.org/jira/browse/${esc(via)}">${esc(via)}</a>` : esc(via);
+    const where = { jira_body: "JIRA description or comments", devlist_body: "dev@ thread", pr_body: "PR description" }[item.found_in] || item.found_in;
+    return `Found via ${jira}${where ? ` (${esc(where)})` : ""}.`;
+  };
+
   for (const jira of (disc.jiras || [])) {
     let commentsHtml = "";
     if (jira.comments && jira.comments.length > 0) {
@@ -181,29 +217,41 @@ function renderContext(disc) {
       ).join("\n      ");
       commentsHtml = `\n    <p style="margin-top: 0.5rem;"><strong>JIRA comments:</strong></p>\n    <ul style="margin: 0.25rem 0 0 1.5rem; font-size: 0.875rem;">\n      ${items}\n    </ul>`;
     }
+    const bots = jira.botComments > 0
+      ? `\n    <p class="discovery-meta">${jira.botComments} ASF GitHub Bot comment${jira.botComments === 1 ? "" : "s"} omitted (mirrored pull request activity).</p>`
+      : "";
     cards.push(`<div class="card card-context">
     <h3><span class="badge badge-context">JIRA</span> <a href="${esc(jira.url)}">${esc(jira.id)}</a>: ${esc(jira.title)}</h3>
-    <p>Found in: ${esc(jira.found_in || "pr")}. Status: <strong>${esc(jira.status)}</strong>.</p>${commentsHtml}
+    <p>Found in: ${esc(jira.found_in || "pr")}. Status: <strong>${esc(jira.status)}</strong>.</p>${commentsHtml}${bots}
   </div>`);
   }
 
-  for (const sec of (disc.secondary || [])) {
+  const secondary = disc.secondary || [];
+  for (const sec of secondary.filter((s) => s.source !== "devlist")) {
     cards.push(`<div class="card card-context">
-    <h3><span class="badge badge-context">JIRA</span> <a href="${esc(sec.url)}">${esc(sec.id || "")}</a>: ${esc(sec.title)}</h3>
-    <p>Found via: ${esc(sec.found_via)} (${esc(sec.found_in)}).</p>
+    <h3><span class="badge badge-context">JIRA</span> <a href="${esc(sec.url)}">${esc(sec.id || sec.url)}</a>: ${esc(sec.title)}</h3>
+    <p>${foundVia(sec)}</p>
   </div>`);
   }
 
-  if (disc.devList && disc.devList.length > 0) {
-    for (const d of disc.devList) {
-      cards.push(`<div class="card card-context">\n    <h3>Dev List: ${esc(d.title)}</h3>\n    <p><a href="${esc(d.url)}">${esc(d.url)}</a></p>\n  </div>`);
-    }
-  } else {
-    const kw = (disc.devListSearchKeywords || []).join(", ");
-    const meta = kw ? `\n    <p class="discovery-meta">Searched dev@tinkerpop.apache.org (last 1 year) for: ${esc(kw)}</p>` : "";
-    cards.push(`<div class="card">\n    <h3>Dev List</h3>\n    <p>No discussion found.</p>${meta}\n  </div>`);
+  // dev@ threads: those the PR or the search found, then those a JIRA or another thread linked to
+  const linkedThreads = secondary.filter((s) => s.source === "devlist");
+  for (const d of (disc.devList || [])) {
+    cards.push(`<div class="card card-context">\n    <h3><span class="badge badge-context">Dev List</span> <a href="${esc(d.url)}">${esc(d.title)}</a></h3>\n    <p><a href="${esc(d.url)}">${esc(d.url)}</a></p>\n  </div>`);
   }
-
+  for (const d of linkedThreads) {
+    const date = d.date ? ` Started ${esc(d.date)}.` : "";
+    cards.push(`<div class="card card-context">\n    <h3><span class="badge badge-context">Dev List</span> <a href="${esc(d.url)}">${esc(d.title)}</a></h3>\n    <p>${foundVia(d)}${date}</p>\n  </div>`);
+  }
+  if ((disc.devList || []).length === 0) {
+    const kw = (disc.devListSearchKeywords || []).join(", ");
+    const searched = kw ? ` Searched dev@tinkerpop.apache.org (last 1 year) for: ${esc(kw)}.` : "";
+    if (linkedThreads.length === 0) {
+      cards.push(`<div class="card">\n    <h3>Dev List</h3>\n    <p>No discussion found.</p>${searched ? `\n    <p class="discovery-meta">${searched.trim()}</p>` : ""}\n  </div>`);
+    } else if (searched) {
+      cards.push(`<p class="discovery-meta">The dev list search found nothing further.${searched}</p>`);
+    }
+  }
   if (disc.proposalMissing !== false) {
     cards.push(`<div class="card">\n    <h3>Proposals</h3>\n    <p>No matching proposal in <code>docs/src/dev/future/</code>.</p>\n  </div>`);
   }
@@ -508,16 +556,10 @@ function communityName(c, names) {
   return named ? String(named) : `Community ${c.id + 1}`;
 }
 
-/** Structural kind; older evidence carries it only as the role's first clause. */
-function communityKindOf(c) {
-  return c.kind || c.role.split(",")[0];
-}
-
-function renderCommunitySection(communityData, assessment, names) {
-  if (!communityData || !communityData.interpretation) return notProvided("communities", "Thematic Communities");
+function renderCommunitySection(communityData, assessment, names, mapHtml) {
+  if (!communityData || !communityData.interpretation) return notProvided("communities", "Change Map");
 
   const interp = communityData.interpretation;
-  const svg = generateCommunitySvg(communityData, names);
 
   // The main section is the analyst's meaning-making (enrichment). Until that runs,
   // fall back to the deterministic reading so the section is never empty.
@@ -528,65 +570,17 @@ function renderCommunitySection(communityData, assessment, names) {
         : ""}
     <p style="font-size: 0.82rem; color: var(--muted, #666); margin: 0.5rem 0 0;">Automated reading — run enrichment for an analyst's assessment of what these communities mean for this PR.</p>`;
 
+  const map = mapHtml
+    || `<p class="discovery-meta">No change map: this evidence predates it, or the PR changed no code the graph holds.</p>`;
   return `<section id="communities">
-  <h2>Thematic Communities <span class="badge">Louvain</span></h2>
-  <p class="section-intro">Louvain modularity over the code subgraph (Discussion/Step hubs excluded) groups the change into densely-tied themes even when everything is technically reachable. Box colour encodes change mode — <span style="color:#c62828">red reduced</span>, <span style="color:#2e7d32">green expanded</span>, <span style="color:#e65100">orange reworked</span>, <span style="color:#3949ab">indigo unchanged context</span>. Per-community membership is in the <a href="#appendix-structural">structural appendix</a>.</p>
-  ${svg}
+  <h2>Change Map <span class="badge">Louvain</span></h2>
+  <p class="section-intro">A drill-down picture of the change. The top level is the PR's thematic communities — Louvain modularity over the code subgraph, which groups the change into densely-tied concerns even when everything is technically reachable — and each opens on the types it changed, drawn as class boxes that list their changed members, then on one type with every member and the code around it. Box colour encodes change — <span style="color:#2e7d32">green added or expanded</span>, <span style="color:#e65100">orange changed or reworked</span>, <span style="color:#c62828">red removed or reduced</span>, <span style="color:#6a1b9a">purple mixed</span>, <span style="color:#3949ab">indigo unchanged context</span>. Per-community membership is in the <a href="#appendix-structural">appendix</a>.</p>
+  ${map}
   <div class="card ${assessment ? "card-safe" : ""}">
     <h3>Assessment</h3>
     ${body}
   </div>
 </section>`;
-}
-
-function generateCommunitySvg(communityData, names) {
-  const communities = (communityData && communityData.communities) || [];
-  if (communities.length === 0) return "";
-
-  const modeColor = (c) => {
-    const m = c.churn && c.churn.mode;
-    if (m === "reduced" || m === "purely reduced") return { stroke: "#e53935", fill: "#ffebee", label: "#c62828" };
-    if (m === "expanded") return { stroke: "#43a047", fill: "#e8f5e9", label: "#2e7d32" };
-    if (m === "reworked") return { stroke: "#fb8c00", fill: "#fff3e0", label: "#e65100" };
-    return { stroke: "#5c6bc0", fill: "#e8eaf6", label: "#3949ab" }; // unchanged context / unknown
-  };
-
-  const shown = communities.slice(0, 9);
-  const cols = Math.min(shown.length, 3);
-  const boxW = 270, gapX = 20, gapY = 18;
-  const svgWidth = cols * boxW + (cols + 1) * gapX;
-
-  const heightOf = (c) => 44 + Math.min(c.files.length, 4) * 13 + (c.files.length > 4 ? 13 : 0);
-  const positions = shown.map((c, i) => ({ c, col: i % cols, row: Math.floor(i / cols) }));
-  const numRows = Math.max(...positions.map((p) => p.row)) + 1;
-  const rowH = [];
-  for (let r = 0; r < numRows; r++) rowH[r] = Math.max(...positions.filter((p) => p.row === r).map((p) => heightOf(p.c)));
-  const rowY = [];
-  let acc = gapY;
-  for (let r = 0; r < numRows; r++) { rowY[r] = acc; acc += rowH[r] + gapY; }
-
-  let content = "";
-  for (const { c, col, row } of positions) {
-    const x = gapX + col * (boxW + gapX);
-    const y = rowY[row];
-    const h = rowH[row];
-    const cc = modeColor(c);
-    const name = communityName(c, names);
-    const title = name.length > 40 ? `${name.slice(0, 39)}…` : name; // fits the 270px box
-    const churnBadge = c.churn ? `−${c.churn.removed}/+${c.churn.added}` : "unchanged context";
-    content += `<rect x="${x}" y="${y}" width="${boxW}" height="${h}" rx="8" fill="${cc.fill}" stroke="${cc.stroke}" stroke-width="1.5"/>`;
-    content += `<text x="${x + 12}" y="${y + 19}" font-size="11" font-weight="600" fill="${cc.label}"><title>${esc(name)}</title>${esc(title)}</text>`;
-    content += `<text x="${x + 12}" y="${y + 33}" font-size="9" fill="#555">${esc(communityKindOf(c))} · ${c.size} vertices · ${esc(churnBadge)}</text>`;
-    const files = c.files.slice(0, 4).map((f) => f.split("/").pop());
-    for (let j = 0; j < files.length; j++) {
-      content += `<text x="${x + 12}" y="${y + 48 + j * 13}" font-size="8" fill="#333">${esc(files[j])}</text>`;
-    }
-    if (c.files.length > 4) content += `<text x="${x + 12}" y="${y + 48 + 4 * 13}" font-size="8" fill="#666">+${c.files.length - 4} more files</text>`;
-  }
-
-  return `<svg class="cluster-svg" viewBox="0 0 ${svgWidth} ${acc}" xmlns="http://www.w3.org/2000/svg">
-  ${content}
-</svg>`;
 }
 
 function renderCodeRefs(refs, ctx, warnings, where, cls = "code-refs") {
@@ -605,7 +599,11 @@ function renderCodeRefs(refs, ctx, warnings, where, cls = "code-refs") {
       warnings.push(`${where}: ${r.title} (${JSON.stringify(ref)})`);
       return `<span class="code-ref code-ref-unresolved" title="${esc(r.title)}">${esc(r.label)}</span>`;
     }
-    return `<a class="code-ref code-ref-${r.target}" href="${esc(r.url)}" target="_blank" rel="noopener" title="${esc(r.title)}">${esc(r.label)}</a>`;
+    const at = ctx.locate ? ctx.locate(ref) : null;
+    const mapChip = at
+      ? ` <a class="code-ref map-ref" href="#map=${encodeURIComponent(at.view)}:${encodeURIComponent(at.node)}" title="Show ${esc(r.label)} in the change map">map</a>`
+      : "";
+    return `<a class="code-ref code-ref-${r.target}" href="${esc(r.url)}" target="_blank" rel="noopener" title="${esc(r.title)}">${esc(r.label)}</a>${mapChip}`;
   }).join(" ");
   return `<div class="${cls}">${chips}</div>`;
 }
@@ -622,7 +620,7 @@ function renderGuidedWalk(walk, ctx, warnings) {
           `<li>${q.text}${renderCodeRefs(q.refs, ctx, warnings, `${where}.questions[${j}]`)}</li>`).join("\n      ")}\n    </ul>`
       : "";
     const alsoSee = renderCodeRefs(step.refs, ctx, warnings, `${where}.refs`, "code-refs walk-refs");
-    return `<div class="card ${cls}">
+    return `<div class="card ${cls}" id="walk-${i + 1}">
     <h3><span class="walk-number">${i + 1}</span> ${step.title}${badge}</h3>
     ${intro}
     ${questions}
@@ -667,7 +665,7 @@ function renderFunctionalTest(ft) {
 function renderFindings(findings, ctx, warnings) {
   const cards = findings.map((f, i) => {
     const snippet = f.snippet ? `\n    <pre><code>${esc(f.snippet)}</code></pre>` : "";
-    return `<div class="card finding">
+    return `<div class="card finding" id="finding-${i + 1}">
     <p class="finding-title">${i + 1}. ${esc(f.title)}</p>${snippet}
     ${f.body}${renderCodeRefs(f.refs, ctx, warnings, `findings[${i}].refs`)}
   </div>`;
@@ -679,7 +677,7 @@ function renderOpenQuestions(questions, ctx, warnings) {
   const cards = questions.map((q, i) => {
     const meta = q.meta ? `\n    <p class="discovery-meta">${esc(q.meta)}</p>` : "";
     const refs = renderCodeRefs(q.refs, ctx, warnings, `openQuestions[${i}].refs`);
-    return `<div class="card">\n    <h3>${esc(q.title)}</h3>\n    ${q.body}${refs}${meta}\n  </div>`;
+    return `<div class="card" id="question-${i + 1}">\n    <h3>${esc(q.title)}</h3>\n    ${q.body}${refs}${meta}\n  </div>`;
   }).join("\n  ");
   return `<section id="open-questions">\n  <h2>Open Questions</h2>\n  ${cards}\n</section>`;
 }
@@ -772,8 +770,17 @@ function renderAppendixStructural(checks, graphStats, communityNames, beads) {
     <tbody>\n      ${hierarchyRows}\n    </tbody>
   </table>`;
 
-  return `<section id="appendix-structural">
-  <h2>Appendix: Structural Data</h2>
+  const beadsHtml = renderBeadsAppendix(beads);
+  // what this part holds, for the Appendix's always-visible summary
+  const holds = ["structural hotspots", "blast radius"];
+  if (hierarchyHtml) holds.push("type hierarchy impact");
+  if (communitiesHtml) holds.push("community membership");
+  if (beadsHtml) holds.push("the PR's beads");
+  if (confidenceHtml) holds.push("signal confidence");
+  holds.push("graph statistics");
+
+  const html = `<section id="appendix-structural" class="appendix-part">
+  <h3 class="appendix-part-title">Structural Data</h3>
 
   <h3>Structural Hotspots</h3>
   <p class="section-intro">Functions with the most incoming/outgoing call edges among changed code. Inherently-central methods (equals, toString) included only when modified by this PR.</p>
@@ -790,7 +797,7 @@ function renderAppendixStructural(checks, graphStats, communityNames, beads) {
   </table>
 ${hierarchyHtml}
 ${communitiesHtml}
-${renderBeadsAppendix(beads)}
+${beadsHtml}
 ${confidenceHtml}
   <h3>Graph Statistics</h3>
   <div class="stats-grid">
@@ -802,11 +809,12 @@ ${confidenceHtml}
     <div class="stat-box"><div class="value">${bd.tests || 0}</div><div class="label">Tests</div></div>
   </div>
 </section>`;
+  return { html: demote(html), holds: andList(holds) };
 }
 
 function renderAppendixFunctional(af) {
-  return `<section id="appendix-functional">
-  <h2>Appendix: Functional Test Details</h2>
+  return `<section id="appendix-functional" class="appendix-part">
+  <h3 class="appendix-part-title">Functional Test Details</h3>
 
   <h3>Execution Environment</h3>
   <div class="card">\n    ${af.environment}\n  </div>
@@ -834,10 +842,10 @@ const BLIND_OUTCOMES = {
  * which objections the beads already answered.
  */
 function renderAppendixBlindDesign(bd) {
-  const title = "Appendix: Blind Design Pass";
+  const title = "Blind Design Pass";
   if (bd.skipped) {
-    return `<section id="appendix-blind-design">
-  <h2>${title}</h2>
+    return `<section id="appendix-blind-design" class="appendix-part">
+  <h3 class="appendix-part-title">${title}</h3>
   <p class="section-intro">Skipped.</p>
   <div class="card">\n    ${bd.skipped}\n  </div>
 </section>`;
@@ -851,8 +859,8 @@ function renderAppendixBlindDesign(bd) {
     return `<tr><td><code>${esc(o.id)}</code></td><td><code>${esc(o.surface)}</code></td><td>${esc(o.type)}</td>` +
       `<td>${esc(o.claim)}</td><td><span class="badge ${out.badge}">${esc(out.text)}</span></td><td>${o.note || ""}</td></tr>`;
   }).join("\n");
-  return `<section id="appendix-blind-design">
-  <h2>${title}</h2>
+  return `<section id="appendix-blind-design" class="appendix-part">
+  <h3 class="appendix-part-title">${title}</h3>
   <p class="section-intro">A subagent that saw neither the beads nor the PR description reviewed each high-impact surface. Each of its objections was reconciled against the beads; findings and open questions it raised name the objection id.</p>
 
   <h3>Surfaces</h3>
@@ -867,6 +875,50 @@ ${surfaceRows}
 ${objectionRows}
   </table>`}
 </section>`;
+}
+
+/**
+ * The Appendix: one section, collapsed by default, holding the structural data,
+ * the functional test details and the blind design pass. Its summary stays
+ * visible when collapsed and names what each part holds, so a reader knows what
+ * is there without opening it.
+ */
+function renderAppendix({ checks, graphStats, communityNames, beads, appendixFunctional, appendixBlindDesign }) {
+  const structural = renderAppendixStructural(checks, graphStats, communityNames, beads);
+  const holds = [`the structural data behind the report's readings (${structural.holds})`];
+  if (appendixFunctional) holds.push("the functional test's environment, complete code and full output");
+  if (appendixBlindDesign) {
+    holds.push(appendixBlindDesign.skipped ? "why the blind design pass was skipped" : "the blind design pass's surfaces and every objection with its outcome");
+  }
+  const functional = appendixFunctional
+    ? demote(renderAppendixFunctional(appendixFunctional))
+    : notProvidedPart("appendix-functional", "Functional Test Details");
+  const blind = appendixBlindDesign
+    ? demote(renderAppendixBlindDesign(appendixBlindDesign))
+    : notProvidedPart("appendix-blind-design", "Blind Design Pass");
+  const description = `Holds ${andList(holds)}.`;
+  return `<section id="appendix">
+  <details class="appendix">
+  <summary><h2>Appendix</h2><span class="appendix-description">${esc(description)}</span></summary>
+${structural.html}
+${functional}
+${blind}
+  </details>
+</section>`;
+}
+
+function notProvidedPart(sectionId, title) {
+  return `<section id="${sectionId}" class="appendix-part">\n  <h3 class="appendix-part-title">${esc(title)}</h3>\n  <p class="section-intro" style="color: var(--danger);">Section not provided.</p>\n</section>`;
+}
+
+/** Inside the Appendix a part's own subheadings sit one level below its title. */
+function demote(html) {
+  return html.replace(/<h3>([\s\S]*?)<\/h3>/g, "<h4>$1</h4>");
+}
+
+/** "a", "a and b", "a, b and c". */
+function andList(items) {
+  return items.length > 1 ? `${items.slice(0, -1).join(", ")} and ${items[items.length - 1]}` : (items[0] || "");
 }
 
 // CLI: node render.js <input.json> [output.html]

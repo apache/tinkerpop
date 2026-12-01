@@ -134,3 +134,62 @@ test("Python: body change grades BEHAVIORAL", async () => {
   const r = await gradeFileChange("calc.py", "python", PY_BASE, head);
   assert.equal(r.functions.find((f) => f.name === "add").changeLevel, "BEHAVIORAL");
 });
+
+// === Added and removed members ===
+
+test("Java: a new method is added, a signature change is not, a dropped method is removed", async () => {
+  const base =
+    "package x;\npublic class Calc {\n  public int add(int a, int b) {\n    return a + b;\n  }\n  public int gone(int a) {\n    return a;\n  }\n}\n";
+  const head =
+    "package x;\npublic class Calc {\n  public int add(int a, int b, int c) {\n    return a + b + c;\n  }\n  public int fresh(int a) {\n    return a;\n  }\n}\n";
+  const r = await gradeFileChange("Calc.java", "java", base, head);
+  const add = r.functions.find((f) => f.name === "add");
+  const fresh = r.functions.find((f) => f.name === "fresh");
+  assert.equal(add.changeLevel, "STRUCTURAL");
+  assert.equal(add.added, false, "a signature change pairs with its base member");
+  assert.equal(fresh.added, true);
+  assert.equal(r.types.find((t) => t.name === "Calc").added, false);
+  assert.deepEqual(r.removed.map((m) => [m.kind, m.name, m.typeName]), [["function", "gone", "Calc"]]);
+  const gone = r.removed[0];
+  assert.equal(gone.baseLinesStart, 6);
+  assert.equal(gone.baseLinesEnd, 8);
+});
+
+test("Java: each base overload pairs with at most one head member", async () => {
+  const base =
+    "package x;\npublic class Calc {\n  public int f(int a) {\n    return a;\n  }\n}\n";
+  const head =
+    "package x;\npublic class Calc {\n  public int f(int a) {\n    return a;\n  }\n  public int f(int a, int b) {\n    return a + b;\n  }\n}\n";
+  const r = await gradeFileChange("Calc.java", "java", base, head);
+  const [one, two] = r.functions.filter((f) => f.name === "f");
+  assert.equal(one.changeLevel, "NONE");
+  assert.equal(one.added, false);
+  assert.equal(two.changeLevel, "STRUCTURAL");
+  assert.equal(two.added, true, "the new overload does not reuse the base member the first one claimed");
+  assert.equal(r.removed.length, 0);
+});
+
+test("a file the PR added marks every member added; an untouched file marks none", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "tinker-fp-"));
+  try {
+    await writeFile(join(dir, "New.java"), "package x;\npublic class New {\n  void a() {}\n}\n");
+    const r = await extract(dir, "java", { changedFiles: ["New.java"], baseContents: {}, expandHierarchy: false });
+    assert.ok(r.functions.every((f) => f.added === true));
+    assert.ok(r.types.every((t) => t.added === true));
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test("a deleted file lists all of its base members as removed", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "tinker-fp-"));
+  try {
+    const base = "package x;\npublic class Old {\n  void a() {}\n  void b() {}\n}\n";
+    const r = await extract(dir, "java", { changedFiles: ["Old.java"], baseContents: { "Old.java": base }, expandHierarchy: false });
+    assert.equal(r.files.length, 0, "no head file to record");
+    assert.deepEqual(r.removed.map((m) => [m.kind, m.name, m.typeName ?? null]).sort(),
+      [["function", "a", "Old"], ["function", "b", "Old"], ["type", "Old", null]]);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});

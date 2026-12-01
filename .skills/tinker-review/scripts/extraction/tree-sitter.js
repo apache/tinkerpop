@@ -747,24 +747,83 @@ function importSetKey(imports) {
 }
 
 // Grade each head member against the base version, matching by name and
-// disambiguating overloads by signature. Returns levels aligned to `headMembers`.
+// disambiguating overloads by signature. Each base member matches at most one
+// head member: exact signatures pair first, then a head member whose name has
+// exactly one unclaimed base member pairs with it, so a signature change grades
+// STRUCTURAL as a change rather than an addition. An overload set that moved with
+// no such pairing leaves the head member unmatched — added, STRUCTURAL.
+//
+// Returns `levels` and `added` aligned to `headMembers`, and `removed`: the base
+// members no head member matched.
 function gradeMembersAgainstBase(headMembers, baseMembers) {
   const baseByName = new Map();
   for (const b of baseMembers) {
     if (!baseByName.has(b.name)) baseByName.set(b.name, []);
     baseByName.get(b.name).push(b);
   }
-  return headMembers.map((h) => {
-    const candidates = baseByName.get(h.name);
-    if (!candidates || candidates.length === 0) return CHANGE_LEVEL.STRUCTURAL;
-    // Prefer an exact-signature match; if the name is unique fall back to it so a
-    // signature change grades STRUCTURAL rather than "added". An ambiguous
-    // overload with no signature match means the overload set moved — STRUCTURAL.
-    let base = candidates.find((b) => b.signature === h.signature);
-    if (!base) base = candidates.length === 1 ? candidates[0] : null;
-    if (!base) return CHANGE_LEVEL.STRUCTURAL;
-    return gradeMember(base, h);
+  const claimed = new Set();
+  const matched = headMembers.map((h) => {
+    const base = (baseByName.get(h.name) || []).find((b) => !claimed.has(b) && b.signature === h.signature);
+    if (base) claimed.add(base);
+    return base || null;
   });
+  headMembers.forEach((h, i) => {
+    if (matched[i]) return;
+    const open = (baseByName.get(h.name) || []).filter((b) => !claimed.has(b));
+    if (open.length === 1) {
+      matched[i] = open[0];
+      claimed.add(open[0]);
+    }
+  });
+  return {
+    levels: headMembers.map((h, i) => (matched[i] ? gradeMember(matched[i], h) : CHANGE_LEVEL.STRUCTURAL)),
+    added: matched.map((b) => b === null),
+    removed: baseMembers.filter((b) => !claimed.has(b)),
+  };
+}
+
+// The innermost type each function sits in, keyed by the function record, for
+// naming the owner of a removed member. Matches on name and start line so
+// overloads keep their own owner.
+function ownerTypes(tree, filePath, language) {
+  const owners = new Map();
+  (function visit(node, enclosingType) {
+    let currentType = enclosingType;
+    if (isTypeNode(node, language)) {
+      currentType = extractTypeName(node, language) || enclosingType;
+    } else if (isFunctionNode(node, language) && enclosingType) {
+      const fname = extractFunctionName(node, language);
+      if (fname) owners.set(`${fname}@${node.startPosition.row + 1}`, enclosingType);
+    }
+    for (let i = 0; i < node.childCount; i++) visit(node.child(i), currentType);
+  })(tree.rootNode, null);
+  return owners;
+}
+
+// A base-only member as the change map consumes it. Its lines are on the base
+// side, so a link to it must pin the base commit.
+function removedRecord(member, kind, owners) {
+  const rec = {
+    kind,
+    name: member.name,
+    signature: member.signature,
+    filePath: member.filePath,
+    language: member.language,
+    baseLinesStart: member.linesStart,
+    baseLinesEnd: member.linesEnd,
+  };
+  if (kind === "function") rec.typeName = owners.get(`${member.name}@${member.linesStart}`) || null;
+  return rec;
+}
+
+// Every member of a deleted file, from its base version, as removed records.
+function removedFromDeletedFile(parser, file, language, result, baseContent) {
+  const baseTree = parser.parse(baseContent);
+  if (!baseTree) return;
+  const owners = ownerTypes(baseTree, file.path, language);
+  for (const t of extractTypesFromTree(baseTree, file.path, language)) result.removed.push(removedRecord(t, "type", owners));
+  for (const f of extractFunctionsFromTree(baseTree, file.path, language)) result.removed.push(removedRecord(f, "function", owners));
+  baseTree.delete();
 }
 
 // Parse one source file and append everything it yields to `result`, stamping a
@@ -779,8 +838,13 @@ function parseSourceFile(parser, file, language, result, baseContents = {}) {
     content = readFileSync(file.fullPath, "utf-8");
   } catch (err) {
     // A file in the PR's changed set that isn't on disk was deleted by the PR —
-    // there's no source to extract, so skip it rather than crash.
-    if (err.code === "ENOENT") return;
+    // there's no head source to extract, so record its base members as removed.
+    if (err.code === "ENOENT") {
+      if (file.changed && Object.prototype.hasOwnProperty.call(baseContents, file.path)) {
+        removedFromDeletedFile(parser, file, language, result, baseContents[file.path]);
+      }
+      return;
+    }
     throw err;
   }
   const tree = parser.parse(content);
@@ -793,30 +857,33 @@ function parseSourceFile(parser, file, language, result, baseContents = {}) {
   let fileLevel;
   if (!file.changed) {
     fileLevel = CHANGE_LEVEL.NONE;
-    for (const fn of fileFunctions) fn.changeLevel = CHANGE_LEVEL.NONE;
-    for (const t of fileTypes) t.changeLevel = CHANGE_LEVEL.NONE;
+    for (const fn of fileFunctions) { fn.changeLevel = CHANGE_LEVEL.NONE; fn.added = false; }
+    for (const t of fileTypes) { t.changeLevel = CHANGE_LEVEL.NONE; t.added = false; }
   } else if (Object.prototype.hasOwnProperty.call(baseContents, file.path)) {
     const baseContent = baseContents[file.path];
     const baseTree = parser.parse(baseContent);
     const baseFunctions = baseTree ? extractFunctionsFromTree(baseTree, file.path, language) : [];
     const baseTypes = baseTree ? extractTypesFromTree(baseTree, file.path, language) : [];
     const baseImports = baseTree ? extractImportsFromTree(baseTree, file.path, language) : [];
+    const baseOwners = baseTree ? ownerTypes(baseTree, file.path, language) : new Map();
     if (baseTree) baseTree.delete();
 
-    const fnLevels = gradeMembersAgainstBase(fileFunctions, baseFunctions);
-    fileFunctions.forEach((fn, i) => { fn.changeLevel = fnLevels[i]; });
-    const typeLevels = gradeMembersAgainstBase(fileTypes, baseTypes);
-    fileTypes.forEach((t, i) => { t.changeLevel = typeLevels[i]; });
+    const fnGrades = gradeMembersAgainstBase(fileFunctions, baseFunctions);
+    fileFunctions.forEach((fn, i) => { fn.changeLevel = fnGrades.levels[i]; fn.added = fnGrades.added[i]; });
+    const typeGrades = gradeMembersAgainstBase(fileTypes, baseTypes);
+    fileTypes.forEach((t, i) => { t.changeLevel = typeGrades.levels[i]; t.added = typeGrades.added[i]; });
+    for (const t of typeGrades.removed) result.removed.push(removedRecord(t, "type", baseOwners));
+    for (const f of fnGrades.removed) result.removed.push(removedRecord(f, "function", baseOwners));
 
     fileLevel = gradeFile({
-      memberLevels: [...fnLevels, ...typeLevels],
+      memberLevels: [...fnGrades.levels, ...typeGrades.levels],
       importExportChanged: importSetKey(fileImports) !== importSetKey(baseImports),
       rawFileChanged: sha256(content) !== sha256(baseContent),
     });
   } else {
     fileLevel = CHANGE_LEVEL.STRUCTURAL;
-    for (const fn of fileFunctions) fn.changeLevel = CHANGE_LEVEL.STRUCTURAL;
-    for (const t of fileTypes) t.changeLevel = CHANGE_LEVEL.STRUCTURAL;
+    for (const fn of fileFunctions) { fn.changeLevel = CHANGE_LEVEL.STRUCTURAL; fn.added = true; }
+    for (const t of fileTypes) { t.changeLevel = CHANGE_LEVEL.STRUCTURAL; t.added = true; }
   }
 
   result.files.push({ path: file.path, language, changeLevel: fileLevel });
@@ -991,6 +1058,7 @@ export async function extract(directory, language, options = {}) {
     tests: [],
     declares: [],
     fields: [],
+    removed: [],
   };
 
   for (const file of sourceFiles) {
@@ -1034,7 +1102,7 @@ export async function extract(directory, language, options = {}) {
 export async function extractMulti(directory, languages, options = {}) {
   const merged = {
     languages: [],
-    files: [], functions: [], types: [], calls: [], imports: [], tests: [], declares: [], fields: [],
+    files: [], functions: [], types: [], calls: [], imports: [], tests: [], declares: [], fields: [], removed: [],
     hierarchyNeighborhood: { files: 0, truncated: false },
   };
 
@@ -1042,7 +1110,7 @@ export async function extractMulti(directory, languages, options = {}) {
     if (!LANGUAGE_EXTENSIONS[language]) continue;
     const one = await extract(directory, language, options);
     merged.languages.push(language);
-    for (const key of ["files", "functions", "types", "calls", "imports", "tests", "declares", "fields"]) {
+    for (const key of ["files", "functions", "types", "calls", "imports", "tests", "declares", "fields", "removed"]) {
       // Not push(...one[key]): spreading a large array exceeds the call stack.
       for (const item of one[key]) merged[key].push(item);
     }

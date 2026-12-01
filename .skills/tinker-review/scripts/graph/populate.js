@@ -140,6 +140,7 @@ export async function populate(g, extraction, options = {}) {
       .property("lines_start", fn.linesStart)
       .property("lines_end", fn.linesEnd)
       .property("changeLevel", fn.changeLevel)
+      .property("added", fn.added === true)
       .next();
     counts.vertices++;
     counts.breakdown.functions++;
@@ -153,6 +154,7 @@ export async function populate(g, extraction, options = {}) {
       .property("filePath", type.filePath)
       .property("language", type.language || "")
       .property("changeLevel", type.changeLevel || "NONE")
+      .property("added", type.added === true)
       .next();
     counts.vertices++;
     counts.breakdown.types++;

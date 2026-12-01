@@ -73,11 +73,12 @@ has already exited.
 | `scripts/extraction/tree-sitter.js` | source → structural extraction |
 | `scripts/discovery/{discussions,beads}.js` | Phase 1 context discovery — JIRA, dev list, proposals and PR comments over HTTP (`discussions.js`); the PR's beads through the local `bd`, read-only (`beads.js`) |
 | `scripts/graph/*.js` | populate the graph; `confidence.js` / `externals.js` / `references.js` hold the data-model vocabularies and shared edge helpers |
-| `scripts/patterns/*.js` | one structural check per file; each defines its own result `@typedef` |
+| `scripts/patterns/*.js` | one structural check per file; each defines its own result `@typedef`. `change-map.js` is the odd one out: not a check but the drill-down views (concerns → types → members) the report's Change Map draws, built from the communities, the code edges and the removed members extraction lists |
 | `scripts/enrichment/{api,cli}.js` | Phase 2 read/write commands over the live graph |
 | `scripts/functional/{setup,cli}.js` | Phase 2 functional test — build the PR, launch a server from its artifacts (mechanical half of step 4) |
 | `scripts/infrastructure/{docker,net}.js` | Phase 1 stock-image server (`docker.js`); shared port/readiness helpers (`net.js`) |
 | `scripts/renderer/{render.js,template.html}` | `report.json` → HTML |
+| `scripts/renderer/{change-map.js,change-map-client.js}` | the Change Map: `change-map.js` lays out each view with dagre in Node and draws it as SVG; `change-map-client.js` is plain browser JavaScript, inlined verbatim, that switches views, keeps the breadcrumb and URL fragment, and fills the side panel. No layout library reaches the report |
 | `playbooks/*.md` | domain review guidance — prompt scaffolds, not code |
 | `references/{schema,interfaces}.md` | the graph schema and the evidence composite |
 
@@ -92,7 +93,11 @@ has already exited.
   it means and how to weigh it, not just its type — that is what the Interpret
   sections and the reviewer consume.
 - **Plain JS + JSDoc, no build step.** The skill runs under `node` directly.
-  Don't add TypeScript, a bundler, or a compile step.
+  Don't add TypeScript, a bundler, or a compile step. The report's scripts —
+  `change-map-client.js`, inlined verbatim, and the few lines in `template.html`
+  that open the collapsed Appendix when a link points into it — are written for
+  the browser as-is; anything that can be computed at render time (layout,
+  links) is, so the report stays a single file of coordinates and markup.
 - **Edges obey the data model.** Every edge carries a `confidence`
   (`EXTRACTED | INFERRED | AMBIGUOUS`); an edge whose endpoint may fall outside
   the changed set is created find-or-create against a marker vertex so it can't
