@@ -511,6 +511,9 @@ single thread each, while the gremlin pool size shown is not a fixed value.  Whe
 configuration, Gremlin Server sizes this pool to the number of processors available to the JVM, so the value reported
 varies from one machine to another unless `gremlinPool` is assigned an explicit value in the YAML configuration.
 
+Once the server reports that the channel has started, it is ready to accept requests, and the
+<<connecting-via-http,Connecting via HTTP>> section shows how to send a first request with cURL.
+
 [[server-auto-traversal-sources]]
 ==== Auto-Created TraversalSources
 
@@ -519,6 +522,11 @@ that does not have an explicit `traversalSources` list.  The naming convention i
 
 * A graph named `graph` gets a `TraversalSource` named `g`
 * All other graphs get `g_<name>` (e.g. a graph named `modern` gets `g_modern`)
+
+A graph is skipped when a `TraversalSource` with its conventional name already exists, for example because another
+graph declares a `TraversalSource` named `g` in its `traversalSources` list or an initialization script already
+bound that name.  In that case no `TraversalSource` is created for the skipped graph and no message is logged, so a
+server log that lacks the "auto-bound" line for a graph is the sign that this has happened.
 
 This means a minimal configuration like the following is fully functional:
 
@@ -550,18 +558,26 @@ Each entry supports:
 * `language` (optional) — which `ScriptEngine` to use for expression evaluation; defaults to `gremlin-lang`, or the
   sole configured engine if only one is present
 
-Graphs with explicit `traversalSources` entries are excluded from auto-creation.
+Graphs with explicit `traversalSources` entries are excluded from auto-creation.  As a result, a list that omits
+`{name: g}` leaves the graph without a `TraversalSource` named `g`, and requests that rely on the default `g` alias
+fail with an error stating that `g` is not in the global bindings.  Include `{name: g}` in the list whenever the
+unmodified `TraversalSource` should remain available.
 
 NOTE: A client does not write a query directly against these names — for example, `gReadOnly.V()` will not
 work, because a `gremlin-lang` traversal must begin with `g`.  Instead, a client chooses which named
 `TraversalSource` to run against through the request-level `g` alias and still writes the traversal as
 `g.V()...`.  The drivers expose this alias as the traversal source argument supplied when creating a remote
 connection (see <<connecting-via-drivers>>): supplying `gReadOnly` in place of `g` routes the request to the
-read-only source declared above, while the query itself remains unchanged.
+read-only source declared above, while the query itself remains unchanged.  In Java, that connection is
+`DriverRemoteConnection.using("localhost",8182,"gReadOnly")`.  Over HTTP, the alias is the `g` field of the request
+body, as in `{"gremlin":"g.V().count()","g":"gReadOnly"}`.  A mutating traversal such as `g.addV('person')` sent
+to `gReadOnly` is rejected with the error "The provided traversal has a mutating step and thus is not read only".
 
 TIP: A server configuration that declares only `graphs` (with or without explicit `traversalSources`) is
-valid on its own.  The remaining server settings — such as host, port, thread pools, and serializers — fall
-back to sensible defaults when they are omitted.
+valid on its own.  The remaining server settings fall back to the defaults listed in the
+<<server-configuring,Configuring>> section when they are omitted.  Note that the default `host` of `localhost`
+accepts connections from the local machine only, so `host` must be set (for example to `0.0.0.0`) for the server to
+accept remote connections.
 
 [[server-lifecycle-hooks]]
 ==== LifeCycleHooks
