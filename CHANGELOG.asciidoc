@@ -257,6 +257,11 @@ image::https://raw.githubusercontent.com/apache/tinkerpop/master/docs/static/ima
 
 image::https://raw.githubusercontent.com/apache/tinkerpop/master/docs/static/images/gremlin-67.png[width=185]
 
+[[release-3-8-4]]
+=== TinkerPop 3.8.4 (Release Date: NOT OFFICIALLY RELEASED YET)
+
+This release also includes changes from prior 3.7.x releases.
+
 [[release-3-8-3]]
 === TinkerPop 3.8.3 (Release Date: November 23, 2026)
 
@@ -538,6 +543,9 @@ This release also includes changes from <<release-3-7-5, 3.7.5>>.
 == TinkerPop 3.7.0 (Gremfir Master of the Pan Flute)
 
 image::https://raw.githubusercontent.com/apache/tinkerpop/master/docs/static/images/gremlin-zamfir.png[width=185]
+
+[[release-3-7-9]]
+=== TinkerPop 3.7.9 (Release Date: NOT OFFICIALLY RELEASED YET)
 
 [[release-3-7-8]]
 === TinkerPop 3.7.8 (Release Date: November 23, 2026)
