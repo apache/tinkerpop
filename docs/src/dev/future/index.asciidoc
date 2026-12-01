@@ -53,7 +53,7 @@ completely when it is no longer maintained.
 == TinkerPop 4.x
 TinkerPop 4 marks the beginning of the move into semantic versioning, as discussed in the link:https://lists.apache.org/thread/g85tbsocmpv5oksq0xs425cgrw8xkdnn[DISCUSS thread].
 Development has begun with the switch from WebSocket to HTTP/1.1 for the underlying transport of Gremlin Server, with
-two 4.0.0 beta versions already published for user preview, along with new features that have been proposed. Here is a
+four 4.0.0 beta versions already published for user preview, along with new features that have been proposed. Here is a
 rough outline of where each feature is expected to land, with major breaking features lined for 4.0, and additional
 features lined up for minor versions. Additional details on each feature can be found in the Appendix.
 

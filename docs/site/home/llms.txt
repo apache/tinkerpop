@@ -27,8 +27,8 @@ Every version's index covers the same body of documentation, pinned to that vers
 
 ## Documentation indices
 
-- [Apache TinkerPop 3.8.2](https://tinkerpop.apache.org/docs/3.8.2/llms.txt): The page-level documentation index for release 3.8.2, the most recent release of the current 3.8 line.
-- [Apache TinkerPop 3.7.7](https://tinkerpop.apache.org/docs/3.7.7/llms.txt): The page-level documentation index for release 3.7.7, the most recent release of the 3.7 maintenance line.
+- [Apache TinkerPop 3.8.3](https://tinkerpop.apache.org/docs/3.8.3/llms.txt): The page-level documentation index for release 3.8.3, the most recent release of the current 3.8 line.
+- [Apache TinkerPop 3.7.8](https://tinkerpop.apache.org/docs/3.7.8/llms.txt): The page-level documentation index for release 3.7.8, the most recent release of the 3.7 maintenance line.
 
 ## Examples
 
@@ -51,7 +51,7 @@ Runnable projects for each Gremlin language variant, built against the published
 
 ## Optional
 
-- [Java API documentation](https://tinkerpop.apache.org/javadocs/3.8.2/full/): Generated Javadoc for the full Java API, published as HTML only. Any release is available at `https://tinkerpop.apache.org/javadocs/<version>/full/`, and the subset covering the public API at `https://tinkerpop.apache.org/javadocs/<version>/core/`.
-- [JavaScript API documentation](https://tinkerpop.apache.org/jsdocs/3.8.2/): Generated documentation for gremlin-javascript, published as HTML only. Any release is available at `https://tinkerpop.apache.org/jsdocs/<version>/`.
-- [.NET API documentation](https://tinkerpop.apache.org/dotnetdocs/3.8.2/): Generated documentation for Gremlin.Net, published as HTML only. Any release is available at `https://tinkerpop.apache.org/dotnetdocs/<version>/`.
+- [Java API documentation](https://tinkerpop.apache.org/javadocs/3.8.3/full/): Generated Javadoc for the full Java API, published as HTML only. Any release is available at `https://tinkerpop.apache.org/javadocs/<version>/full/`, and the subset covering the public API at `https://tinkerpop.apache.org/javadocs/<version>/core/`.
+- [JavaScript API documentation](https://tinkerpop.apache.org/jsdocs/3.8.3/): Generated documentation for gremlin-javascript, published as HTML only. Any release is available at `https://tinkerpop.apache.org/jsdocs/<version>/`.
+- [.NET API documentation](https://tinkerpop.apache.org/dotnetdocs/3.8.3/): Generated documentation for Gremlin.Net, published as HTML only. Any release is available at `https://tinkerpop.apache.org/dotnetdocs/<version>/`.
 - [Documentation archive](https://tinkerpop.apache.org/docs/): Every published documentation version back to 3.0.0. Releases before 3.7.7 and 3.8.2 are published as HTML only and carry no index of this form.
