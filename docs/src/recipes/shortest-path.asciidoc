@@ -24,10 +24,13 @@ image:shortest-path.png[width=300]
 
 When working with a graph, it is often necessary to identify the
 link:https://en.wikipedia.org/wiki/Shortest_path_problem[shortest path] between two identified vertices. The following
-is a simple example that identifies the shortest path between vertex "1" and vertex "5" while traversing over out edges:
+is a simple example that identifies the shortest path between vertex "1" and vertex "5" while traversing over out edges.
+It begins by creating an empty in-memory TinkerGraph and the traversal source `g` used to build and query it:
 
 [gremlin-groovy]
 ----
+graph = TinkerGraph.open()
+g = traversal().with(graph)
 g.addV().property(id, 1).as('1').
   addV().property(id, 2).as('2').
   addV().property(id, 3).as('3').
@@ -46,13 +49,20 @@ g.V(1).repeat(out().simplePath()).until(hasId(5)).path().
 
 <1> The traversal starts at vertex with the identifier of "1" and repeatedly traverses on out edges "until" it finds a
 vertex with an identifier of "5". The inclusion of `simplePath` within the `repeat` is present to filter out repeated
-paths. The traversal terminates with `limit` in this case as the first path returned will be the shortest one. Of
-course, it is possible for there to be more than one path in the graph of the same length (i.e. two or more paths of
-length three), but this example is not considering that.
+paths. The traversal terminates with `limit` in this case as the first path returned will be the shortest one. That
+holds because the `repeat()`-step queues each traverser that has not yet satisfied `until()` behind the traversers
+already waiting to go through the loop again. Although OLTP traversals generally execute depth-first, the loop is
+therefore explored one step of path length at a time, and a path that reaches vertex "5" in fewer steps is returned
+before any longer one. Of course, it is possible for there to be more than one path in the graph of the same length
+(i.e. two or more paths of length three), but this example is not considering that.
 <2> It might be interesting to know the path lengths for all paths between vertex "1" and "5".
 <3> Alternatively, one might wish to do a path length distribution over all the paths.
 
-The following code block demonstrates how the shortest path from `v[1]` to `v[5]` can be queried in OLAP, using the `shortestPath()` step.
+The following code block demonstrates how the shortest path from `v[1]` to `v[5]` can be queried in OLAP, using the
+link:https://tinkerpop.apache.org/docs/x.y.z/reference/#shortestpath-step[`shortestPath()`]-step against the same graph.
+The `shortestPath()`-step requires a graph that supports OLAP, so `g` is replaced with a traversal source created by
+`withComputer()`. By default, the step follows edges in both directions because `ShortestPath.edges` defaults to
+`Direction.BOTH`. The example sets it to `Direction.OUT` to match the previous traversal.
 
 [gremlin-groovy,existing]
 ----
@@ -64,10 +74,14 @@ g.V(1).shortestPath().
 
 The previous example defines the length of the path by the number of vertices in the path, but the "path" might also
 be measured by data within the graph itself. The following example use the same graph structure as the previous example,
-but includes a "weight" on the edges, that will be used to help determine the "cost" of a particular path:
+but includes a "weight" on the edges, that will be used to help determine the "cost" of a particular path. As `g` was
+replaced by an OLAP traversal source in the previous example, the graph is created again from an empty TinkerGraph with
+a new `g`:
 
 [gremlin-groovy]
 ----
+graph = TinkerGraph.open()
+g = traversal().with(graph)
 g.addV().property(id, 1).as('1').
   addV().property(id, 2).as('2').
   addV().property(id, 3).as('3').
@@ -108,7 +122,8 @@ calculated cost. With some slight modifications given the use of `select` it bec
 the output. Note that the path with the lowest "cost" actually has a longer path length as determined by the graph
 structure.
 
-The next code block demonstrates how the `shortestPath()` step can be used in OLAP to determine the shortest weighted path.
+The next code block demonstrates how the `shortestPath()` step can be used in OLAP to determine the shortest weighted
+path in the same graph.
 
 [gremlin-groovy,existing]
 ----
@@ -120,7 +135,8 @@ g.V(1).shortestPath().
 ----
 
 The following query illustrates how `select(<traversal>)` can be used to find all shortest weighted undirected paths
-in the modern toy graph.
+in the link:https://tinkerpop.apache.org/docs/x.y.z/data/#modern[modern toy graph], which is created with
+`TinkerFactory.createModern()`.
 
 [gremlin-groovy,modern]
 ----
