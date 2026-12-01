@@ -21,12 +21,17 @@ under the License.
 == Cycle Detection
 
 A cycle occurs in a graph where a path loops back on itself to the originating vertex. For example, in the graph
-depicted below Gremlin could be use to detect the cycle among vertices `A-B-C`.
+depicted below Gremlin could be used to detect the cycle among vertices `A-B-C`.
 
 image:graph-cycle.png[width=250]
 
+Each example below that builds its own graph starts from a new, empty in-memory TinkerGraph, created with
+`TinkerGraph.open()`, and its traversal source `g`:
+
 [gremlin-groovy]
 ----
+graph = TinkerGraph.open()
+g = traversal().with(graph)
 g.addV().property(id,'a').as('a').
   addV().property(id,'b').as('b').
   addV().property(id,'c').as('c').
@@ -43,22 +48,26 @@ g.V().as('a').repeat(out().simplePath()).times(2).
   dedup().by(unfold().order().by(id).dedup().fold())   <2>
 ----
 
-<1> Gremlin starts its traversal from a vertex labeled "a" and traverses `out()` from each vertex filtering on the
-`simplePath`, which removes paths with repeated objects. The steps going `out()` are repeated twice as in this case
+<1> Gremlin starts a traversal from every vertex, giving each one the step label "a" with `as()`, and traverses
+`out()` from each vertex filtering on the `simplePath`, which removes paths with repeated objects. The steps going
+`out()` are repeated twice as in this case
 the length of the cycle is known to be three and there is no need to exceed that. The traversal filters with a
-`where()` to see only return paths that end with where it started at "a".
+`where()` to only return paths that end with an edge back to the vertex labeled "a", where the path started.
 <2> The previous query returned the `A-B-C` cycle, but it returned three paths which were all technically the same
 cycle. It returned three, because there was one for each vertex that started the cycle (i.e. one for `A`, one for `B`
-and one for `C`). This next line introduce deduplication to only return unique cycles.
+and one for `C`). This next line introduces deduplication to only return unique cycles.
 
 The above case assumed that the need was to only detect cycles over a path length of three.
 It also respected the directionality of the edges by only considering outgoing ones.
 
 Also note that the traversal above won't detect self-loops (vertices directly connected to
-themselves). To do so, you would need to `.emit()` a Traverser before the repeat()-loop.
+themselves). Detecting them requires an `emit()` before the `repeat()`-loop. The following example adds a self-loop
+on `A` to a new copy of the same graph:
 
 [gremlin-groovy]
 ----
+graph = TinkerGraph.open()
+g = traversal().with(graph)
 g.addV().property(id,'a').as('a').
   addV().property(id,'b').as('b').
   addV().property(id,'c').as('c').
@@ -89,17 +98,19 @@ g.V().as('a').repeat(both().simplePath()).emit(loops().is(gt(1))).
   dedup().by(unfold().order().by(id).dedup().fold())
 ----
 
-An interesting type of cycle is known as the Eulerian circuit which is a path taken in a graph where each edge is
-visited once and the path starts and ends with the same vertex. Consider the following graph, representative of an
-imaginary but geographically similar link:https://en.wikipedia.org/wiki/Seven_Bridges_of_K%C3%B6nigsberg[Königsberg]
+A related problem is finding an Eulerian path (also called an Eulerian trail), which is a path taken in a graph where
+each edge is visited exactly once. An Eulerian path that starts and ends with the same vertex is an Eulerian circuit,
+which is a cycle. Consider the following graph, representative of an imaginary but geographically similar link:https://en.wikipedia.org/wiki/Seven_Bridges_of_K%C3%B6nigsberg[Königsberg]
 that happens to have an eighth bridge (the diagram depicts edge direction but direction won't be considered in the traversal):
 
 image:eulerian-circuit.png[width=500]
 
-Gremlin can detect if such a cycle exists with:
+Gremlin can detect if an Eulerian path exists with:
 
 [gremlin-groovy]
 ----
+graph = TinkerGraph.open()
+g = traversal().with(graph)
 g.addV().property(id, 'blue').as('b').
   addV().property(id, 'orange').as('o').
   addV().property(id, 'red').as('r').
@@ -127,10 +138,11 @@ g.V().sideEffect(outE("bridge").aggregate("bridges")).barrier().    <1>
 <3> In continually traversing over both incoming and outgoing edges, this path is only worth continuing if the edges
 traversed thus far are only traversed once. That set of edges is maintained in "e".
 <4> The traversal should repeat until the number of edges traversed in "e" is equal to the total number gathered in
-the first step above, which would mean that the complete circuit has been made.
+the first step above, which would mean that every bridge has been crossed exactly once.
 
-Unlike Königsberg, with just seven bridges, a Eulerian circuit exists in the case with an eighth bridge. The first
-detected circuit can be displayed with:
+In Königsberg, with just seven bridges, every land mass touches an odd number of bridges and no Eulerian path exists.
+With the eighth bridge, only "blue" and "orange" touch an odd number of bridges, so an Eulerian path exists, but it
+must start at one of those two vertices and end at the other. The first detected path can be displayed with:
 
 [gremlin-groovy,existing]
 ----
@@ -142,4 +154,18 @@ g.V().sideEffect(outE("bridge").aggregate("bridges")).barrier().
           select("bridges").count(local).where(eq("c"))).limit(1).
   path().by(id).by(constant(" -> ")).
   map {String.join("", it.get().objects())}
+----
+
+Because the path cannot return to its starting vertex, this graph has no Eulerian circuit. Requiring a circuit means
+labeling the starting vertex and keeping only the paths that end on it:
+
+[gremlin-groovy,existing]
+----
+g.V().as('start').sideEffect(outE("bridge").aggregate("bridges")).barrier().
+  repeat(bothE().or(__.not(select('e')),
+                    __.not(filter(__.as('x').select(all, 'e').unfold().
+                           where(eq('x'))))).as('e').otherV()).
+    until(select(all, 'e').count(local).as("c").
+          select("bridges").count(local).where(eq("c"))).
+  where(eq('start')).hasNext()
 ----
