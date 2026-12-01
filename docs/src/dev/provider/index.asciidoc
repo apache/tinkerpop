@@ -804,6 +804,11 @@ intermediate vertices.
 * The group list holds the walk's edges in pattern order, from left to right. When `isAnchoredAtPatternTarget()` is
 `true` the walk runs right to left, so the edges are listed in reverse of the order in which the walk traverses them.
 
+`DefaultGqlExecutor` holds one open `Vertex.edges()` iterator for each hop of a walk until that hop is backtracked,
+so the number of provider iterators open at once grows with the depth of the walk. For the unbounded forms `+` and
+`{m,}` that depth depends on the data rather than on the query. A provider whose `edges()` iterators hold cursors,
+connections or locks should account for this, or supply its own `GqlExecutor`.
+
 A `GqlRow` is an immutable value addressed by variable index. Each index matches a position in
 `GqlMatchPlan.getVariables()`, with the seed variable at index 0, and `GqlMatchPlan.getIndex(String)` resolves
 a variable name to its index. Each index holds at most one kind of binding. A scalar binding is a single

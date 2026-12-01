@@ -55,8 +55,11 @@ import java.util.Set;
  *       tiebreakers.</li>
  *   <li><strong>Lazy delivery</strong>: {@link #execute} returns an {@code Iterator} that runs the
  *       DFS only until the next complete match, so each {@code hasNext()}/{@code next()} pair
- *       does the work for one row and nothing is buffered. Stack depth is bounded by heap, not
- *       by the thread stack, so long variable-length walks do not overflow.</li>
+ *       does the work for one row and nothing is buffered. The stack lives on the heap rather
+ *       than the thread stack, so long variable-length walks do not overflow it, but each frame
+ *       holds an open provider edge iterator from {@link Vertex#edges} until it is popped. A walk
+ *       therefore holds one open iterator per hop, and for unbounded quantifiers its depth
+ *       depends on the data.</li>
  * </ol>
  *
  * <p>The search checks {@link Thread#interrupted()} as it iterates and throws
