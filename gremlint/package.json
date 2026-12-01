@@ -1,6 +1,6 @@
 {
   "name": "gremlint",
-  "version": "3.7.8",
+  "version": "3.7.9-alpha1",
   "description": "Linter/code formatter for Gremlin",
   "main": "lib/index.js",
   "types": "lib/index.d.ts",

@@ -2,7 +2,7 @@
 Thanks for contributing! Reminders:
 + TARGET the earliest branch where you want the change
     3.6-dev -> 3.6.9 (bugs only)
-    3.7-dev -> 3.7.8 (non-breaking)
+    3.7-dev -> 3.7.9 (non-breaking)
     3.8-dev -> 3.8.3
     master  -> 4.0.0
 + Committers will MERGE the PR forward to newer versions
