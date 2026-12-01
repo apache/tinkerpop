@@ -1,1 +1,1 @@
-../target/apache-tinkerpop-gremlin-console-3.8.3-standalone/bin/gremlin.sh
+../target/apache-tinkerpop-gremlin-console-3.8.4-SNAPSHOT-standalone/bin/gremlin.sh
