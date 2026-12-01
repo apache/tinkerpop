@@ -205,8 +205,8 @@ supports the following two implementations.
 Spark map/reduce/join operations on in-memory and disk-cached data (average speed traversals).
 
 TIP: image:gremlin-sugar.png[width=50,float=left] For those wanting to use the <<sugar-plugin,SugarPlugin>> with
-their submitted traversal, do `:remote config useSugar true` as well as `:plugin use tinkerpop.sugar` at the start of
-the Gremlin Console session if it is not already activated.
+their traversals, do `:plugin use tinkerpop.sugar` at the start of the Gremlin Console session if it is not already
+activated.
 
 [source,text]
 ----
