@@ -40,16 +40,7 @@ that require a connection. The graph is created with `TinkerFactory.createAirRou
 
 [source,gql]
 ----
--- node types
-(:airport => { code :: STRING NOT NULL, icao :: STRING, desc :: STRING, type :: STRING, city :: STRING, region :: STRING, country :: STRING, runways :: INT, longest :: INT, elev :: INT, lat :: DOUBLE, lon :: DOUBLE }),
-(:country => { code :: STRING, desc :: STRING, type :: STRING }),
-(:continent => { code :: STRING, desc :: STRING, type :: STRING }),
-(:version => { code :: STRING, desc :: STRING, type :: STRING, author :: STRING, date :: STRING }),
-
--- edge types
-(:airport)-[:route { dist :: INT }]->(:airport),
-(:continent)-[:contains]->(:airport),
-(:country)-[:contains]->(:airport)
+include::../../../gremlin-test/src/main/resources/org/apache/tinkerpop/gremlin/test/schemas/airroutes.gql[tags=schema]
 ----
 
 An `airport` is identified in traversals by its three-letter IATA `code`, such as `IAD` for

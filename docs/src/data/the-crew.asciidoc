@@ -44,14 +44,7 @@ image::the-crew-graph.png[width=685]
 
 [source,gql]
 ----
--- node types
-(:person => { name :: STRING NOT NULL, location :: LIST<STRING> }),
-(:software => { name :: STRING NOT NULL }),
-
--- edge types
-(:person)-[:develops { since :: INT }]->(:software),
-(:person)-[:uses { skill :: INT }]->(:software),
-(:software)-[:traverses]->(:software)
+include::../../../gremlin-test/src/main/resources/org/apache/tinkerpop/gremlin/test/schemas/crew.gql[tags=schema]
 ----
 
 GQL Graph Types describes the shape of vertices and edges but does not model every TinkerPop

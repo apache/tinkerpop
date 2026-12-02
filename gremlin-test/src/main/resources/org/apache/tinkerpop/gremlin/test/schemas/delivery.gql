@@ -1,0 +1,40 @@
+/*
+ * Licensed to the Apache Software Foundation (ASF) under one
+ * or more contributor license agreements.  See the NOTICE file
+ * distributed with this work for additional information
+ * regarding copyright ownership.  The ASF licenses this file
+ * to you under the Apache License, Version 2.0 (the
+ * "License"); you may not use this file except in compliance
+ * with the License.  You may obtain a copy of the License at
+ *
+ *   http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing,
+ * software distributed under the License is distributed on an
+ * "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY
+ * KIND, either express or implied.  See the License for the
+ * specific language governing permissions and limitations
+ * under the License.
+ */
+/* tag::schema[] */
+-- node types
+(:hub => { name :: STRING NOT NULL, country :: STRING, loc :: ANY }),
+(:zone => { name :: STRING NOT NULL, loc :: ANY }),
+(:waterway => { name :: STRING NOT NULL, loc :: ANY }),
+(:event => { name :: STRING NOT NULL, loc :: ANY }),
+(:customer => { name :: STRING NOT NULL, loc :: ANY,
+                coords :: RECORD { lon :: DOUBLE, lat :: DOUBLE } /* MAP with the keys lon and lat */,
+                raw :: STRING }),
+(:room => { name :: STRING NOT NULL, loc :: ANY }),
+(:picker => { name :: STRING NOT NULL, loc :: ANY }),
+
+-- edge types
+(:hub)-[:serves]->(:zone) /* containment */,
+(:customer)-[:orderedFrom]->(:hub),
+(:hub)-[:delivered { path :: ANY }]->(:customer),
+(:hub)-[:shipsTo { path :: ANY, km :: DOUBLE }]->(:hub) /* acyclic */,
+(:hub)-[:hasRoom]->(:room) /* containment */,
+(:picker)-[:worksIn]->(:room),
+(:event)-[:near]->(:hub),
+(:hub)-[:proposes]->(:zone)
+/* end::schema[] */

@@ -42,13 +42,7 @@ image::tinkerpop-modern.png[width=500]
 
 [source,gql]
 ----
--- node types
-(:person => { name :: STRING NOT NULL, age :: INT }),
-(:software => { name :: STRING NOT NULL, lang :: STRING }),
-
--- edge types
-(:person)-[:knows { weight :: DOUBLE }]->(:person),
-(:person)-[:created { weight :: DOUBLE }]->(:software)
+include::../../../gremlin-test/src/main/resources/org/apache/tinkerpop/gremlin/test/schemas/modern.gql[tags=schema]
 ----
 
 The `weight` property on both edge labels is a double-precision floating point value. This is one

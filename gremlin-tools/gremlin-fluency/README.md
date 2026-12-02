@@ -98,8 +98,11 @@ scenario, the runner:
 4. **Checks the passes.** A traversal can pass by coincidence. For example, `both()` gives the same answer as `out()`
    for a vertex that has no incoming edges. The *differential* pass adds seeded random vertices and edges to the
    graph, using the graph's own labels, keys and values, then runs the original and the agent's traversal side by side
-   and compares what they return and how they leave the graph. On a graph with a domain schema, the additions follow
-   the schema, so they never add data it rules out, such as a second manager for an employee. A pass is then `AGREES`, `COINCIDENTAL`,
+   and compares what they return and how they leave the graph. An added element always gets each key that every
+   element of its label has, such as an airport's elevation, and may lack a key that only some of them have, so a
+   traversal is not marked down for data the graph never holds. Every graph has a schema, the preloaded graphs as well
+   as the domain schemas, and the additions follow it, so they never add data it rules out, such as a second manager
+   for an employee or a cycle in modern's `knows` edges. A pass is then `AGREES`, `COINCIDENTAL`,
    `STATE_MISMATCH` or `NOT_CHECKED`, for scenarios where there is nothing to compare, such as one that only counts. A
    pass is *verified* unless it was found coincidental or left the graph in a different state.
 5. **Summarises the run.** Each run ends with a snapshot and an HTML report. Together they give each setup's raw and

@@ -46,17 +46,7 @@ image::the-zoo-graph.png[width=685]
 
 [source,gql]
 ----
--- node types
-(:animal => { name :: STRING NOT NULL, species :: STRING, weight :: DOUBLE, age :: INT, captiveBorn :: BOOLEAN, venomous :: BOOLEAN, diet :: LIST<STRING> }),
-(:habitat => { name :: STRING NOT NULL, biome :: STRING, capacity :: INT, openAir :: BOOLEAN }),
-(:person => { name :: STRING NOT NULL, since :: INT, specialties :: LIST<STRING> }),
-
--- edge types
-(:animal)-[:livesIn { since :: INT }]->(:habitat),
-(:person)-[:careFor { specialty :: STRING }]->(:animal),
-(:animal)-[:friendsWith { since :: INT }]->(:animal),
-(:animal)-[:eats]->(:animal),
-(:animal)-[:avoids]->(:animal)
+include::../../../gremlin-test/src/main/resources/org/apache/tinkerpop/gremlin/test/schemas/zoo.gql[tags=schema]
 ----
 
 The three node types above are the base labels that anchor each vertex and carry its properties.

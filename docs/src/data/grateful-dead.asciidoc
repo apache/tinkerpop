@@ -38,14 +38,7 @@ ships as `data/grateful-dead.*`. It is too large to depict as a single diagram.
 
 [source,gql]
 ----
--- node types
-(:song => { name :: STRING NOT NULL, songType :: STRING, performances :: INT }),
-(:artist => { name :: STRING NOT NULL }),
-
--- edge types
-(:song)-[:followedBy { weight :: INT }]->(:song),
-(:song)-[:sungBy]->(:artist),
-(:song)-[:writtenBy]->(:artist)
+include::../../../gremlin-test/src/main/resources/org/apache/tinkerpop/gremlin/test/schemas/grateful.gql[tags=schema]
 ----
 
 A `song` records the number of times it was played in its `performances` property and whether it is

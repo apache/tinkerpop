@@ -25,7 +25,13 @@ import org.apache.tinkerpop.gremlin.tinkergraph.structure.TinkerFactory;
 import org.apache.tinkerpop.gremlin.util.iterator.IteratorUtils;
 import org.junit.Test;
 
+import java.util.Arrays;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.function.Supplier;
 
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.empty;
@@ -52,9 +58,9 @@ public class PerturberTest {
         final AbstractTinkerGraph first = Perturber.copy(modern);
         final AbstractTinkerGraph second = Perturber.copy(modern);
         final AbstractTinkerGraph other = Perturber.copy(modern);
-        Perturber.perturb(first, 7);
-        Perturber.perturb(second, 7);
-        Perturber.perturb(other, 8);
+        Perturber.perturb(first, "modern", 7);
+        Perturber.perturb(second, "modern", 7);
+        Perturber.perturb(other, "modern", 8);
 
         // anchoring on the perturbed graph writes every element by id, so equal states mean equal ids too
         assertThat(state(second, first), is(state(first, first)));
@@ -65,7 +71,7 @@ public class PerturberTest {
     public void shouldOnlyAddToTheGraph() {
         final AbstractTinkerGraph modern = TinkerFactory.createModern();
         final AbstractTinkerGraph perturbed = Perturber.copy(modern);
-        Perturber.perturb(perturbed, 1);
+        Perturber.perturb(perturbed, "modern", 1);
 
         assertThat(IteratorUtils.count(perturbed.vertices()), is(6L + Perturber.MIN_VERTICES));
         assertThat(IteratorUtils.count(perturbed.edges()), is(6L + Perturber.MIN_EDGES));
@@ -76,9 +82,81 @@ public class PerturberTest {
     public void shouldNeverConnectAVertexToItself() {
         for (long seed = 1; seed <= 50; seed++) {
             final AbstractTinkerGraph perturbed = Perturber.copy(TinkerFactory.createModern());
-            Perturber.perturb(perturbed, seed);
+            Perturber.perturb(perturbed, "modern", seed);
             perturbed.edges().forEachRemaining(e ->
                     assertThat(e.toString(), e.outVertex().id().equals(e.inVertex().id()), is(false)));
+        }
+    }
+
+    @Test
+    public void shouldAlwaysGiveAnAddedElementTheKeysEveryElementOfItsLabelCarries() {
+        for (long seed = 1; seed <= 50; seed++) {
+            final AbstractTinkerGraph perturbed = Perturber.copy(TinkerFactory.createModern());
+            Perturber.perturb(perturbed, "modern", seed);
+            perturbed.vertices().forEachRemaining(v -> assertThat(v.toString(), v.keys(),
+                    is(v.label().equals("person") ? Set.of("name", "age") : Set.of("name", "lang"))));
+            perturbed.edges().forEachRemaining(e -> assertThat(e.toString(), e.keys(), is(Set.of("weight"))));
+        }
+    }
+
+    @Test
+    public void shouldSometimesLeaveOutAKeyOnlySomeElementsOfALabelCarry() {
+        final Set<Boolean> hasNote = new HashSet<>();
+        for (long seed = 1; seed <= 50; seed++) {
+            final AbstractTinkerGraph graph = FluencyWorld.emptyGraph();
+            graph.addVertex(T.label, "thing", "name", "a", "note", "x");
+            graph.addVertex(T.label, "thing", "name", "b");
+            final Set<Object> original = new HashSet<>();
+            graph.vertices().forEachRemaining(v -> original.add(v.id()));
+
+            Perturber.perturb(graph, "empty", seed);
+            graph.vertices().forEachRemaining(v -> {
+                if (original.contains(v.id())) return;
+                assertThat(v.toString(), v.keys().contains("name"), is(true));
+                hasNote.add(v.keys().contains("note"));
+            });
+            graph.close();
+        }
+        assertThat(hasNote, is(Set.of(true, false)));
+    }
+
+    @Test
+    public void shouldKeepEveryLabelOfAVertexInACopy() {
+        final AbstractTinkerGraph zoo = TinkerFactory.createTheZoo();
+        final AbstractTinkerGraph copy = Perturber.copy(zoo);
+        zoo.vertices().forEachRemaining(v ->
+                assertThat(v.toString(), copy.vertices(v.id()).next().labels(), is(v.labels())));
+    }
+
+    @Test
+    public void shouldKeepEveryPreloadedGraphToItsSchema() {
+        final Map<String, Supplier<AbstractTinkerGraph>> graphs = new LinkedHashMap<>();
+        graphs.put("classic", TinkerFactory::createClassic);
+        graphs.put("modern", TinkerFactory::createModern);
+        graphs.put("crew", TinkerFactory::createTheCrew);
+        graphs.put("sink", TinkerFactory::createKitchenSink);
+        graphs.put("zoo", TinkerFactory::createTheZoo);
+        graphs.put("delivery", TinkerFactory::createTheDelivery);
+        // perturb() throws when its additions break the schema, as a cycle through acyclic edges would
+        graphs.forEach((name, graph) -> {
+            final AbstractTinkerGraph source = graph.get();
+            for (long seed = 1; seed <= 100; seed++) {
+                final AbstractTinkerGraph perturbed = Perturber.copy(source);
+                Perturber.perturb(perturbed, name, seed);
+                perturbed.close();
+            }
+        });
+    }
+
+    @Test
+    public void shouldKeepTheLargePreloadedGraphsToTheirSchemas() {
+        for (String name : Arrays.asList("grateful", "airroutes")) {
+            final AbstractTinkerGraph source = FluencyWorld.graph(name);
+            for (long seed = 1; seed <= 3; seed++) {
+                final AbstractTinkerGraph perturbed = Perturber.copy(source);
+                Perturber.perturb(perturbed, name, seed);
+                perturbed.close();
+            }
         }
     }
 
@@ -94,7 +172,7 @@ public class PerturberTest {
             manager.addEdge("reportsTo", ceo);
             engineer.addEdge("reportsTo", manager);
 
-            Perturber.perturb(graph, seed);
+            Perturber.perturb(graph, "empty", seed);
             assertThat(organization.violations(graph).toString(), organization.violations(graph), is(empty()));
             graph.close();
         }
@@ -106,7 +184,7 @@ public class PerturberTest {
         DomainSchemaTest.domainScenarios().keySet().forEach(scenario -> {
             for (long seed = 1; seed <= 3; seed++) {
                 final AbstractTinkerGraph graph = DomainSchemaTest.initialGraph(scenario);
-                Perturber.perturb(graph, seed);
+                Perturber.perturb(graph, "empty", seed);
                 graph.close();
             }
         });
@@ -115,7 +193,7 @@ public class PerturberTest {
     @Test
     public void shouldLeaveAnEmptyGraphAlone() {
         final AbstractTinkerGraph empty = FluencyWorld.emptyGraph();
-        Perturber.perturb(empty, 1);
+        Perturber.perturb(empty, "empty", 1);
         assertThat(IteratorUtils.count(empty.vertices()), is(0L));
     }
 }

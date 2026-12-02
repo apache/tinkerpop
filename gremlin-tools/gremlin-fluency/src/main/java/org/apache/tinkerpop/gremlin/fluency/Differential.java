@@ -160,7 +160,7 @@ public final class Differential {
                     steps.usingTheSideEffectXDefinedAsX(sideEffect.group(1), unescape(sideEffect.group(2)));
                 else if (text.equals("the traversal of")) {
                     // parameters are resolved above, before the additions, so a duplicated name cannot change them
-                    Perturber.perturb(graph, seed);
+                    Perturber.perturb(graph, graphName, seed);
                     canonical = new Canonical(graph);
                     if (reference) before = canonical.state(graph);
                     steps.theTraversalOf(traversal);

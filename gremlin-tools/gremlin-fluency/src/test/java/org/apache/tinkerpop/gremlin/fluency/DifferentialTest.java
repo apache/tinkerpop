@@ -24,6 +24,7 @@ import java.time.Duration;
 import java.util.Arrays;
 import java.util.List;
 import java.util.stream.Collectors;
+import java.util.stream.LongStream;
 
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.is;
@@ -33,8 +34,12 @@ public class DifferentialTest {
     private static final List<Long> SEEDS = Arrays.asList(1L, 2L, 3L);
 
     private static ScoredAttempt check(final String scenarioName, final String traversal) {
+        return check(scenarioName, traversal, SEEDS);
+    }
+
+    private static ScoredAttempt check(final String scenarioName, final String traversal, final List<Long> seeds) {
         final IntentScenario scenario = CorpusTest.find(scenarioName);
-        return new Differential(SEEDS, Duration.ofSeconds(30)).check(
+        return new Differential(seeds, Duration.ofSeconds(30)).check(
                 new ScoredAttempt(new Candidate(scenario, scenarioName + "#test", traversal), Outcome.PASS, null));
     }
 
@@ -63,8 +68,10 @@ public class DifferentialTest {
 
     @Test
     public void shouldCatchAPassThatDependsOnTheData() {
-        // marko has no incoming edges in modern, so both() returns what out() does until one is added
-        final ScoredAttempt attempt = check("g_VX1X_out", "g.V(vid1).both()");
+        // marko has no incoming edges in modern, so both() returns what out() does until one is added. Only a person
+        // marko cannot reach may know him, as knows is acyclic, so it takes more than the usual seeds to add one
+        final ScoredAttempt attempt = check("g_VX1X_out", "g.V(vid1).both()",
+                LongStream.rangeClosed(1, 10).boxed().collect(Collectors.toList()));
         assertThat(attempt.toString(), attempt.getDifferential(), is(DifferentialOutcome.COINCIDENTAL));
     }
 

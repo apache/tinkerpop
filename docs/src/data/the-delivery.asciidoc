@@ -46,24 +46,7 @@ image::the-delivery-graph.png[width=685]
 
 [source,gql]
 ----
--- node types
-(:hub => { name :: STRING NOT NULL, country :: STRING, loc :: ANY }),
-(:zone => { name :: STRING NOT NULL, loc :: ANY }),
-(:waterway => { name :: STRING NOT NULL, loc :: ANY }),
-(:event => { name :: STRING NOT NULL, loc :: ANY }),
-(:customer => { name :: STRING NOT NULL, loc :: ANY, coords :: RECORD { lon :: DOUBLE, lat :: DOUBLE }, raw :: STRING }),
-(:room => { name :: STRING NOT NULL, loc :: ANY }),
-(:picker => { name :: STRING NOT NULL, loc :: ANY }),
-
--- edge types
-(:hub)-[:serves]->(:zone),
-(:customer)-[:orderedFrom]->(:hub),
-(:hub)-[:delivered { path :: ANY }]->(:customer),
-(:hub)-[:shipsTo { path :: ANY, km :: DOUBLE }]->(:hub),
-(:hub)-[:hasRoom]->(:room),
-(:picker)-[:worksIn]->(:room),
-(:event)-[:near]->(:hub),
-(:hub)-[:proposes]->(:zone)
+include::../../../gremlin-test/src/main/resources/org/apache/tinkerpop/gremlin/test/schemas/delivery.gql[tags=schema]
 ----
 
 GQL Graph Types has no geometry type, so every `loc` and `path` above is typed `ANY` and the

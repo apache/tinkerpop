@@ -1150,15 +1150,32 @@ The schemas are written in the notation of
 link:https://learn.microsoft.com/en-us/fabric/graph/gql-graph-types[GQL Graph Types] used throughout the reference
 documentation. Where the GQL type does not name the TinkerPop type precisely, a comment gives the `GType`. Each schema
 is kept in its own file under `gremlin-test/src/main/resources/org/apache/tinkerpop/gremlin/test/schemas`, which is
-the copy that tools such as gremlin-fluency read.
+the copy that tools such as gremlin-fluency read. Every preloaded graph has its schema there as well, in a file named
+after the graph as the feature files name it, such as `modern.gql` or `airroutes.gql`, and the data pages of the
+reference documentation include those files rather than keeping their own copy. A schema that changes in one place
+therefore changes everywhere it is shown and everywhere it is checked.
 
-A schema also carries what is understood about its data in the real world, even where GQL has no syntax for it. No
-edge connects a vertex to itself, as a person does not report to themselves and a device does not send through
-itself. An edge type marked with a `hierarchy` comment gives each vertex at most one outgoing edge of that label and
-never leads back to where it started, so following it from any vertex ends at a root. An edge type marked with a
-`containment` comment gives each vertex at most one incoming edge of that label, as a reading is recorded by a single
-sensor. Edge types without a mark, such as `transfer`, may form cycles and connect a vertex to any number of others.
-Data written for a scenario follows these conventions, and a traversal written against the schema may rely on them.
+A schema also carries what is understood about its data in the real world, even where GQL has no syntax for it. An
+edge type is identified by its label together with the types of its two vertices, so the `contains` edges from a
+`country` and from a `continent` in air-routes are separate types, each with its own mark. The marks are comments
+after the edge type:
+
+* `hierarchy` - Each vertex has at most one outgoing edge of the type, and following them never leads back to where
+it started, so following it from any vertex ends at a root, as an employee reports to one manager.
+* `containment` - Each vertex has at most one incoming edge of the type, as a reading is recorded by a single sensor
+or an airport lies in one country.
+* `one` - Each vertex has at most one outgoing edge of the type, as an animal lives in one habitat, with no rule about
+cycles.
+* `acyclic` - A vertex may have any number of edges of the type, but no path through edges of the types marked
+`acyclic` leads back to where it started, as nothing an animal eats in the zoo eats it in turn, directly or through
+others.
+* `loops` - An edge of the type may connect a vertex to itself. No other edge does, as a person does not report to
+themselves and a device does not send through itself. It can be given together with one of the marks above.
+
+Edge types without a mark, such as `transfer` or the `route` between airports, may form cycles and connect a vertex
+to any number of others. Data written for a scenario follows these conventions, and a traversal written against the
+schema may rely on them. A vertex may carry labels besides the one that names its type, as the animals of the zoo do,
+and its type is the one of its labels that the schema defines.
 
 *ledger* - Accounts that transfer money to each other and pay merchants.
 
