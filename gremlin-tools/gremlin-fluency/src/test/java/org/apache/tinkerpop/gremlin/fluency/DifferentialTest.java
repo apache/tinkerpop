@@ -61,6 +61,25 @@ public class DifferentialTest {
     }
 
     @Test
+    public void shouldTellTraversalsThatCannotWriteFromOnesThatMight() {
+        assertThat(Differential.readsOnly("g.V(vid1).out(\"knows\").values(\"name\")"), is(true));
+        assertThat(Differential.readsOnly("g.E().hasLabel(\"route\").order().by(\"dist\",Order.desc).limit(1)"), is(true));
+        assertThat(Differential.readsOnly("g.addV(\"person\")"), is(false));
+        assertThat(Differential.readsOnly("g.V().has(\"name\",\"marko\").property(\"age\",30)"), is(false));
+        assertThat(Differential.readsOnly("g.V().local(__.out().sideEffect(__.drop()))"), is(false));
+        assertThat(Differential.readsOnly("g.mergeV([name: \"marko\"])"), is(false));
+        assertThat(Differential.readsOnly("g.call(\"tinker.search\")"), is(false));
+        assertThat(Differential.readsOnly("g.V().out("), is(false));
+    }
+
+    @Test
+    public void shouldCatchAWriteWhereTheReferenceOnlyReads() {
+        // the same vertices come back, but the candidate also changes them
+        final ScoredAttempt attempt = check("g_VX1X_out", "g.V(vid1).out().property(\"seen\",true)");
+        assertThat(attempt.toString(), attempt.getDifferential(), is(DifferentialOutcome.STATE_MISMATCH));
+    }
+
+    @Test
     public void shouldAgreeWithAnEquivalentTraversal() {
         final ScoredAttempt attempt = check("g_VX1X_out", "g.V(vid1).outE().inV()");
         assertThat(attempt.toString(), attempt.getDifferential(), is(DifferentialOutcome.AGREES));
