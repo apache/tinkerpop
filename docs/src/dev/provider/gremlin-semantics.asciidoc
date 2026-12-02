@@ -1149,12 +1149,16 @@ If no type token is provided, the incoming number remains unchanged. A `DATE` in
 
 When no type token is provided and the incoming traverser is a `STRING`, the string is parsed according to its numeric value. A string that represents an integer value is parsed to the smallest of `INT`, `LONG`, or `BIGINT` that can represent it. A string containing a decimal point or an exponent is parsed to `FLOAT` when the value is representable as such, and otherwise to a wider floating-point type (`DOUBLE`, then `BIGDECIMAL`).
 
+Surrounding whitespace is ignored and the string may start with a `+` or `-` sign. A case-insensitive suffix of `L`, `F`, or `D` selects `LONG`, `FLOAT`, or `DOUBLE` respectively. A `0x`, `0X`, or `#` prefix denotes a hexadecimal integer, and an integer with a leading `0` is read as octal, so `"010"` is parsed to `8` and `"08"` is not a valid number.
+
+When a type token is provided, the value is converted to that type. A floating-point value converted to an integral type is truncated toward zero.
+
 *Exceptions:*
 
-* If any overflow occurs during narrowing of types, an `Arithmetic Error` is raised.
+* If any overflow occurs during narrowing of types, or a `NaN` or infinite value is converted to an integral type, an `Arithmetic Error` is raised.
 * If the incoming string cannot be parsed into a valid number format, an `Argument Error` is raised.
 * If the incoming traverser is a non-`STRING`/`NUMBER`/`DATE` value then an `Argument Error` is raised.
-* If the supplied type token is not a number type, then an `Argument Error` is raised.
+* If the supplied type token is not one of `BYTE`, `SHORT`, `INT`, `LONG`, `BIGINT`, `FLOAT`, `DOUBLE`, or `BIGDECIMAL`, then an `Argument Error` is raised. This includes the general `NUMBER` type token.
 
 See: link:https://github.com/apache/tinkerpop/tree/x.y.z/gremlin-core/src/main/java/org/apache/tinkerpop/gremlin/process/traversal/step/map/AsNumberStep.java[source],
 link:https://tinkerpop.apache.org/docs/x.y.z/reference/#asNumber-step[reference]
