@@ -157,7 +157,7 @@ limitations under the License.
         <commons.io.version>2.22.0</commons.io.version>
         <commons.lang3.version>3.21.0</commons.lang3.version>
         <commons.text.version>1.15.0</commons.text.version>
-        <cucumber.version>7.21.1</cucumber.version>
+        <cucumber.version>8.1.0</cucumber.version>
         <exp4j.version>0.4.8</exp4j.version>
         <groovy.version>6.0.0</groovy.version>
         <!--
