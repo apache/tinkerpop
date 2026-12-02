@@ -330,6 +330,12 @@ launched with `npx` as follows:
 $ npx @modelcontextprotocol/inspector node gremlin-js/gremlin-mcp/dist/server.js -e GREMLIN_MCP_ENDPOINT=localhost:8182/g -e GREMLIN_MCP_LOG_LEVEL=info
 ----
 
+The `gremlin-mcp` build bundles the Markdown documentation of the current checkout for the `search_gremlin_docs` and
+`get_gremlin_doc_page` tools, but only when `bin/process-docs.sh` has already generated it under `target/docs/markdown`.
+Without it, the build prints a warning and the server starts without those tools. Run `bin/process-docs.sh` before
+building `gremlin-mcp`, or run it afterward and then run `npm run bundle-docs` in `gremlin-js/gremlin-mcp` to add the
+documentation to the existing build.
+
 IMPORTANT: Beware of unexpected or unwanted changes on `package-lock.json` files when committing and merging.
 
 TIP: For those who do not have a full Maven environment, please see <<docker-integration,this section>> for how Docker
