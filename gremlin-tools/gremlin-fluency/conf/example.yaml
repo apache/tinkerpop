@@ -41,7 +41,8 @@ setups:
       command: [../src/main/bin/claude-code.sh]
       env: {MODEL: claude-sonnet-5-5}
   # the runner starts Gremlin Server and points the agent's gremlin-mcp at the scenario's graph. Set
-  # GREMLIN_MCP_PACKAGE in env to pin gremlin-mcp to a published version or a local build (see claude-code.sh)
+  # GREMLIN_MCP_PACKAGE in env to pin gremlin-mcp to a published version or a local build (see claude-code.sh), and
+# use --mcp-tools in place of --mcp to give the agent only some of its tools, such as [--mcp-tools, docs]
   - name: sonnet-mcp
     model: claude-sonnet-5-5
     harness: claude-code

@@ -223,6 +223,36 @@ the web or read files, and with `--mcp` it adds `gremlin-mcp` pointed at the run
 to an npm package spec or the absolute path of a local build to choose which `gremlin-mcp` runs. Otherwise the
 unpinned package is used, and its version can change between runs.
 
+`--mcp-tools` gives the agent only some of `gremlin-mcp`'s tools, so that setups can compare parts of it. It takes a
+comma-separated list of groups and implies `--mcp`:
+
+| Group | Tools |
+|---|---|
+| `query` | `run_gremlin_query`, `get_graph_status` |
+| `schema` | `get_graph_schema`, `refresh_schema_cache` |
+| `docs` | `search_gremlin_docs`, `get_gremlin_doc_page` |
+| `translate` | `format_gremlin_query`, `translate_gremlin_query` |
+
+```yaml
+  - name: sonnet-mcp-docs
+    model: claude-sonnet-5-5
+    harness: claude-code
+    context: [gremlin-mcp-docs]
+    server: true
+    driver:
+      command: [../src/main/bin/claude-code.sh, --mcp-tools, docs]
+      env: {MODEL: claude-sonnet-5-5}
+```
+
+Tools outside the groups are hidden from the agent, and a tool that belongs to no group, such as one added to
+`gremlin-mcp` after the driver was written, is denied. The groups chosen are recorded with the harness version. The
+`docs` tools are only there when the `gremlin-mcp` that runs has docs, which a published package bundles. A local
+build has them only if its build bundled them.
+
+The driver passes `--bare` when the agent authenticates with `ANTHROPIC_API_KEY` or through Bedrock, Vertex or
+Foundry, so the agent loads none of the user's settings, hooks or `CLAUDE.md`. `--bare` cannot use a claude.ai
+sign-in, so with one those still load, and the user's hooks and instructions can change what the agent answers.
+
 ## What TinkerPop uses it for
 
 The questions Gremlin Fluency is meant to answer are about what TinkerPop provides, more than about any one model:
