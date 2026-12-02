@@ -135,7 +135,7 @@ Feature: Step - filter()
     Given the modern graph
     And the intent
       """
-      Who knows josh? Return their names.
+      Who knows josh? Return the name of each of them once.
       """
     And the traversal of
       """
