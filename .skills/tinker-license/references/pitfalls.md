@@ -9,12 +9,12 @@ record one-off results here.
 Each shade configuration excludes the dependencies' own files with
 `DontIncludeResourceTransformer` entries such as `<resource>LICENSE</resource>`. That transformer
 matches on the end of the path, so it drops every file whose name ends in `LICENSE` or `NOTICE`,
-not just the top-level ones. `jackson-core` 2.15 and later bundles
+not just the top-level ones. `jackson-core` 2.15 bundles
 FastDoubleParser (MIT, itself containing fast_float under MIT, fast_double_parser under Boost 1.0
 and bigint under BSD-2) and Schubfach (MIT), and declares them in
 `META-INF/FastDoubleParser-LICENSE`, `FastDoubleParser-ThirdParty-LICENSE` and
 `Schubfach-LICENSE`. None of those reached `gremlin-shaded`, so every artifact built on it
-bundled MIT and Boost code with no LICENSE entry.
+bundled MIT and BSD code with no LICENSE entry.
 
 Check: the inventory's "sub-licenses ... not carried into this jar" line, and the relocated
 packages under `*/shaded/*`. The line compares text, so it goes quiet once the verbatim license is
@@ -73,10 +73,19 @@ bundled, and the entry was what was missing.
 
 ## Upstream NOTICE text can be wrong
 
-TinkerPop copied Jackson's NOTICE, which calls fast_float and fast_double_parser "Apache 2.0" and
-points fast_double_parser at the fast_float repository. FastDoubleParser's own license files say
-fast_float is MIT and fast_double_parser is Boost 1.0. When an upstream NOTICE and the license
-files of the code it describes disagree, follow the license files and correct the propagated text.
+jackson-core 2.15 and 2.16 bundled `META-INF/FastDoubleParser-NOTICE`, which calls fast_float and
+fast_double_parser "Apache 2.0" and points fast_double_parser at the fast_float repository.
+FastDoubleParser's own license files say fast_float is MIT and fast_double_parser is Boost 1.0.
+TinkerPop copied that text, and a later review edited it to match the license files. Both were
+judgements an agent should not make. When an upstream NOTICE and the license files of the code it
+describes disagree, do not edit the NOTICE text. Make sure LICENSE meets the real licenses, and
+flag the discrepancy in the report as needing a human decision, so someone can raise it upstream.
+
+Also note that FastDoubleParser-NOTICE was a sub-component's NOTICE, not Jackson's own, and
+jackson-core 2.18 no longer ships it. Which NOTICE text is owed is itself a human decision (see
+the NOTICE rules in asf-rules.md).
+
+Check: the inventory's "NOTICE of ..." and "NOTICE section ..." leads.
 
 ## Decided: fast_double_parser is not declared
 
@@ -89,12 +98,12 @@ is expected. It needs attention only if it names a file other than those two.
 
 ## Boilerplate NOTICEs are not owed
 
-Every bundled Apache Commons jar (beanutils, collections, configuration2, io, lang3, text,
-logging) and httpclient/httpcore carry boilerplate-only NOTICEs. They need nothing in TinkerPop's
-NOTICE, and adding their lines goes against the guide. The ASF jars whose NOTICE does carry
-content are Groovy (ANTLR 4 attribution), Ivy (Jayasoft grant, JSch, ganymed) and commons-codec
-(the Beider-Morse port, Console only). A NOTICE section can mention code that is not itself
-bundled, as Ivy's does for JSch. That is propagated text, not a LICENSE obligation.
+A bundled ASF jar whose NOTICE is boilerplate only needs nothing in TinkerPop's NOTICE, and adding
+its lines goes against the guide. Which jars those are changes from release to release: an update
+can add content to a NOTICE that was boilerplate before. Check every bundled ASF jar's NOTICE on
+every review, from the inventory's "NOTICE:" line, rather than relying on an earlier review.
+A NOTICE section can also mention code that is not itself bundled, as Ivy's does for JSch. That
+is propagated text, not a LICENSE obligation.
 
 ## Versions drift
 

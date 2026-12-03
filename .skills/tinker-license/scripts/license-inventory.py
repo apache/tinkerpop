@@ -291,6 +291,127 @@ def class_roots(z):
     return roots
 
 
+TOP_NOTICE = re.compile(r"META-INF/NOTICE(\.txt|\.md)?$", re.IGNORECASE)
+RULE = re.compile(r"^\s*[-=#*]{4,}\s*$")
+# Lines of the standard Apache license header, which some NOTICE files carry.
+HEADER = re.compile(
+    r"Licensed under the Apache License|you may not use this file except|You may obtain a copy"
+    r"|^\s*https?://www\.apache\.org/licenses/LICENSE-2\.0\s*$|Unless required by applicable"
+    r"|distributed under the License is|WITHOUT WARRANTIES OR CONDITIONS|See the License for the"
+    r"|limitations under the License", re.IGNORECASE)
+
+
+def _norm(line):
+    """A NOTICE line without markup or layout, so rewrapped or re-bulleted text still matches."""
+    return re.sub(r"\s+", " ", re.sub(r"^[\s#*>-]+", "", line)).strip()
+
+
+def _content(lines):
+    return [l for l in lines if l.strip() and not BOILERPLATE.search(l) and not RULE.match(l)
+            and not HEADER.search(l)]
+
+
+def bundled_notices(z, path):
+    """(gav, top-level NOTICE lines, [other NOTICE files]) for each bundled Apache-licensed jar.
+    Shaded jars drop their dependencies' NOTICE files, so those are read from the original jars in
+    the local Maven repository. A zip still carries each jar, so they are read from the zip."""
+    out = []
+    def collect(gav, dep):
+        names = dep.namelist()
+        top = next((n for n in names if TOP_NOTICE.fullmatch(n)), None)
+        lines = dep.read(top).decode("utf-8", "replace").replace("\r", "").splitlines() if top else []
+        others = [n for n in names if re.search(r"NOTICE", n.rsplit("/", 1)[-1], re.IGNORECASE)
+                  and n != top and not n.endswith(".class")]
+        out.append((gav, lines, others))
+    def from_m2(jar):
+        for g, a, ver, lic in pom_info(jar, ""):
+            if g == TP_GROUP or not m2_jar(g, a, ver):
+                continue
+            with zipfile.ZipFile(m2_jar(g, a, ver)) as dep:
+                if "apache" in " ".join(lic or sniffed_license(dep)).lower():
+                    collect("%s:%s:%s" % (g, a, ver), dep)
+    if path.endswith(".zip"):
+        for n in sorted(z.namelist()):
+            if not n.endswith(".jar"):
+                continue
+            inner = zipfile.ZipFile(io.BytesIO(z.read(n)))
+            if n.rsplit("/", 1)[-1].startswith(("gremlin-", "tinkergraph-")):
+                from_m2(inner)
+                continue
+            poms = pom_info(inner, n) or ([m2_lookup(n.rsplit("/", 1)[-1])] if m2_lookup(n.rsplit("/", 1)[-1]) else [])
+            lic = " ".join(l for *_, ls in poms for l in ls) or " ".join(sniffed_license(inner))
+            if "apache" in lic.lower():
+                gav = "%s:%s:%s" % poms[0][:3] if poms else n.rsplit("/", 1)[-1]
+                collect(gav, inner)
+    else:
+        from_m2(z)
+    seen, unique = set(), []
+    for gav, lines, others in out:
+        key = (gav.rsplit(":", 1)[0], tuple(lines))
+        if key not in seen:
+            seen.add(key)
+            unique.append((gav, lines, others))
+    return unique
+
+
+def titled_notice(title):
+    """The NOTICE of a jar a section title names, as in "Objenesis 3.3 - shaded in ...", for a
+    dependency merged into a shaded jar without its pom. None when no such jar is in ~/.m2."""
+    m = re.match(r"([A-Za-z][\w.-]*?)[\s-]+(\d[\w.-]*)", title)
+    if not m:
+        return None
+    found = m2_lookup("%s-%s.jar" % (m.group(1).lower(), m.group(2)))
+    if not found:
+        return None
+    with zipfile.ZipFile(m2_jar(*found[:3])) as dep:
+        top = next((n for n in dep.namelist() if TOP_NOTICE.fullmatch(n)), None)
+        return dep.read(top).decode("utf-8", "replace").splitlines() if top else None
+
+
+def check_notice(static, notices, reverse=True):
+    """Leads only: an Apache dependency's NOTICE should appear in TinkerPop's NOTICE as upstream
+    wrote it, and every section TinkerPop writes should trace back to a bundled NOTICE."""
+    ours = read(os.path.join(static, "NOTICE")).splitlines()
+    ours_norm = " ".join(_norm(l) for l in ours)
+    groups = {}
+    for gav, lines, others in notices:
+        content = _content(lines)
+        missing = tuple(l.strip() for l in content if _norm(l) and _norm(l) not in ours_norm)
+        if missing:
+            groups.setdefault((missing, len(content)), []).append(gav)
+    for (missing, total), gavs in groups.items():
+        leads.append("NOTICE of " + ", ".join(gavs))
+        print("  NOTICE of %s: %d of %d line(s) not in TinkerPop's NOTICE as written, e.g.:"
+              % (", ".join(gavs), len(missing), total))
+        for l in missing[:4]:
+            print("    " + l[:140])
+    for gav, lines, others in notices:
+        for o in others:
+            leads.append("sub-component NOTICE in " + gav)
+            print("  %s carries %s, a sub-component's NOTICE: human decision whether it propagates"
+                  % (gav, o))
+    if not reverse:
+        return
+    upstream = " ".join(_norm(l) for _, lines, _ in notices for l in lines)
+    # Sections are a title between two rule lines, then the body up to the next title.
+    sections = []
+    for i, l in enumerate(ours):
+        if 0 < i < len(ours) - 1 and RULE.match(ours[i - 1]) and RULE.match(ours[i + 1]) and l.strip():
+            sections.append((l.strip(), []))
+        elif sections and not RULE.match(l):
+            sections[-1][1].append(l)
+    for title, body in sections:
+        extra = " ".join(_norm(l) for l in (titled_notice(title) or []))
+        untraced = [l.strip() for l in _content(body)
+                    if _norm(l) and _norm(l) not in upstream and _norm(l) not in extra]
+        if untraced:
+            leads.append("NOTICE section " + title)
+            print("  NOTICE section \"%s\": %d line(s) found in no bundled NOTICE, e.g.:"
+                  % (title[:70], len(untraced)))
+            for l in untraced[:3]:
+                print("    " + l[:140])
+
+
 def check_packed(z, prefix, static):
     for f in ("LICENSE", "NOTICE"):
         name = prefix + f
@@ -619,6 +740,9 @@ def main():
             check_packed(z, prefix, static)
             bundled = report_zip(z, static) if path.endswith(".zip") else report_jar(key, z, static)
             check_entries(static, bundled, None if path.endswith(".zip") else z)
+            # The uber jar merges Groovy and Ivy without their poms, so its upstream list is
+            # incomplete; the console zip, which shares its NOTICE, checks the reverse direction.
+            check_notice(static, bundled_notices(z, path), reverse=key != "console-uber")
             free = coordinate_free_entries(static)
             if free:
                 print("  LICENSE entries without Maven coordinates (confirm each is in this artifact):")

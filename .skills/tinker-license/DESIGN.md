@@ -22,6 +22,11 @@ judgment from its license and what is inside it, so it stays in `SKILL.md` and t
   each pom declares. `--strict` fails only on mechanical mismatches: a packed file that differs
   from its source, a reference with no file or a file with no reference, or a coordinate entry
   that names something not bundled at that version.
+- **Agents apply only established handling.** The table in `references/asf-rules.md` lists the
+  licenses with a settled treatment. Any other license, and any exception read from a license's
+  text, is flagged to the operator with a recommendation and never decided by the agent. An
+  operator's decision on a new license becomes a row in that table. The NOTICE comparison follows
+  the same rule: its findings are leads, never `--strict` failures.
 - **Every review is of a fresh build.** The script runs `mvn clean package` for the reviewed
   modules before any check and rejects an artifact older than that build, so stale `target/`
   output is never reviewed. `--skip-build` is the one exception, for re-running checks against
@@ -45,5 +50,5 @@ judgment from its license and what is inside it, so it stays in `SKILL.md` and t
 - **A new kind of gap** → a check in the script if it can be decided from the artifact alone;
   otherwise a pattern in `references/pitfalls.md` and, if it changes the procedure, a line in
   step 3 of `SKILL.md`.
-- **A policy change** in the developer docs or at the ASF → `references/asf-rules.md` first, then
-  any step in `SKILL.md` that applies it.
+- **A policy change** in the developer docs or at the ASF, or an operator's decision on a new
+  license → `references/asf-rules.md` first, then any step in `SKILL.md` that applies it.
