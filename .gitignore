@@ -66,3 +66,4 @@ gremlin-js/node/
 /gremlint/
 # bd writes a migration-gate lock beside .beads/ and never deletes it
 *.gate.lock*
+docker-compose.override.yaml
