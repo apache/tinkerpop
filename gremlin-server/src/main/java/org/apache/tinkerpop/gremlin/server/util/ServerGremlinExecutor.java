@@ -270,10 +270,18 @@ public class ServerGremlinExecutor {
                 continue;
 
             final String tsName = graphName.equals("graph") ? "g" : "g_" + graphName;
-            if (this.graphManager.getTraversalSource(tsName) != null)
-                continue;
-
             final Graph graph = this.graphManager.getGraph(graphName);
+            final TraversalSource existing = this.graphManager.getTraversalSource(tsName);
+            if (existing != null) {
+                // a binding over this same graph (e.g. from an init script) already serves the purpose, but one
+                // over another graph leaves this graph without a TraversalSource, which should be visible at startup
+                if (existing.getGraph() != graph)
+                    logger.warn("A TraversalSource was not auto-created for graph [{}] because [{}] is already bound " +
+                                "to a different graph - declare traversalSources for [{}] to make it reachable",
+                                graphName, tsName, graphName);
+                continue;
+            }
+
             final TraversalSource ts = graph.traversal();
             this.graphManager.putTraversalSource(tsName, ts);
             logger.info("A {} is now auto-bound to [{}] for graph [{}]",

@@ -25,6 +25,8 @@ image::https://raw.githubusercontent.com/apache/tinkerpop/master/docs/static/ima
 [[release-4-0-0]]
 === TinkerPop 4.0.0 (Release Date: NOT OFFICIALLY RELEASED YET)
 
+* Added a Gremlin Server startup warning when a graph gets no auto-created `TraversalSource` because its conventional name is already bound to another graph.
+
 [[release-4-0-0-beta-4]]
 === TinkerPop 4.0.0-beta.4 (November 23, 2026)
 

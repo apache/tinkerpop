@@ -511,6 +511,9 @@ single thread each, while the gremlin pool size shown is not a fixed value.  Whe
 configuration, Gremlin Server sizes this pool to the number of processors available to the JVM, so the value reported
 varies from one machine to another unless `gremlinPool` is assigned an explicit value in the YAML configuration.
 
+Once the server reports that the channel has started, it is ready to accept requests, and the
+<<connecting-via-http,Connecting via HTTP>> section shows how to send a first request with cURL.
+
 [[server-auto-traversal-sources]]
 ==== Auto-Created TraversalSources
 

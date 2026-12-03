@@ -18,6 +18,7 @@
  */
 package org.apache.tinkerpop.gremlin.server.util;
 
+import nl.altindag.log.LogCaptor;
 import org.apache.tinkerpop.gremlin.server.Settings;
 import org.apache.tinkerpop.gremlin.util.TestSupport;
 import org.junit.After;
@@ -29,6 +30,9 @@ import java.util.LinkedHashMap;
 import java.util.List;
 
 import static org.hamcrest.MatcherAssert.assertThat;
+import static org.hamcrest.Matchers.containsString;
+import static org.hamcrest.Matchers.empty;
+import static org.hamcrest.Matchers.hasItem;
 import static org.hamcrest.Matchers.is;
 import static org.hamcrest.Matchers.notNullValue;
 import static org.hamcrest.Matchers.nullValue;
@@ -91,6 +95,39 @@ public class ServerGremlinExecutorTest {
 
         assertThat(serverGremlinExecutor.getGraphManager().getTraversalSource("g"), is(notNullValue()));
         assertThat(serverGremlinExecutor.getGraphManager().getTraversalSource("g_graph"), is(nullValue()));
+    }
+
+    @Test
+    public void shouldWarnWhenAutoCreatedTraversalSourceIsSkippedForAnotherGraphsBinding() {
+        // "other" explicitly claims "g", so "graph" cannot get its conventional auto-created "g"
+        final Settings settings = baseSettings();
+        final Settings.GraphSettings gs = new Settings.GraphSettings();
+        gs.configuration = TINKERGRAPH_PROPERTIES;
+        final Settings.TraversalSourceSettings tsSettings = new Settings.TraversalSourceSettings();
+        tsSettings.name = "g";
+        gs.traversalSources.add(tsSettings);
+        settings.graphs.put("other", gs);
+
+        try (final LogCaptor logCaptor = LogCaptor.forClass(ServerGremlinExecutor.class)) {
+            serverGremlinExecutor = new ServerGremlinExecutor(settings, null, null);
+
+            assertThat(serverGremlinExecutor.getGraphManager().getTraversalSource("g").getGraph(),
+                    is(serverGremlinExecutor.getGraphManager().getGraph("other")));
+            assertThat(logCaptor.getWarnLogs(), hasItem(containsString(
+                    "not auto-created for graph [graph] because [g] is already bound to a different graph")));
+        }
+    }
+
+    @Test
+    public void shouldNotWarnWhenTraversalSourcesAreAutoCreated() {
+        final Settings settings = baseSettings();
+        settings.graphs.put("myGraph", TINKERGRAPH_PROPERTIES);
+
+        try (final LogCaptor logCaptor = LogCaptor.forClass(ServerGremlinExecutor.class)) {
+            serverGremlinExecutor = new ServerGremlinExecutor(settings, null, null);
+
+            assertThat(logCaptor.getWarnLogs(), is(empty()));
+        }
     }
 
     @Test
