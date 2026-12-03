@@ -5,5 +5,10 @@
     "gremlin-javascript",
     "gremlin-mcp",
     "gremlint"
-  ]
+  ],
+  "overrides": {
+    "mocha": {
+      "glob": "^14.0.7"
+    }
+  }
 }
