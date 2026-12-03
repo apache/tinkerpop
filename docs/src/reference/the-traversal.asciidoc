@@ -7338,40 +7338,43 @@ afterward. `ProviderGValueReductionStrategy` is offered for such purposes.
 
 === EdgeLabelVerificationStrategy
 
-`EdgeLabelVerificationStrategy` prevents traversals from writing traversals that do not explicitly specify and edge
-label when using steps like `out()`, 'in()', 'both()' and their related `E` oriented steps, providing the
-option to throw an exception, log a warning or do both when one of these keys is encountered in a mutating step.
+`EdgeLabelVerificationStrategy` prevents traversals from writing traversals that do not explicitly specify an edge
+label when using steps like `out()`, `in()`, `both()` and their related `E` oriented steps, providing the option to
+throw an exception, log a warning or do both when one of these steps is encountered without a label. The
+`throwException` and `logWarning` options both default to `false`, so the strategy has no effect unless at least one
+of them is enabled.
 
 [source,java,tab]
 ----
-EdgeLabelVerificationStrategy verificationStrategy = EdgeLabelVerificationStrategy.build()
-                                                                                  .throwException().create()
+import org.apache.tinkerpop.gremlin.process.traversal.strategy.verification.EdgeLabelVerificationStrategy;
+
 // results in VerificationException - as out() does not have a label specified
-g.withStrategies(verificationStrategy).V(1).out().iterate();
+g.withStrategies(EdgeLabelVerificationStrategy.build().throwException().create()).
+  V(1).out().iterate();
 ----
 [source,groovy]
 ----
 // results in VerificationException - as out() does not have a label specified
-g.withStrategies(new EdgeLabelVerificationStrategy(throwException: true))
-     .V(1).out().iterate()
+g.withStrategies(new EdgeLabelVerificationStrategy(throwException: true)).
+  V(1).out().iterate()
 ----
 [source,csharp]
 ----
-// results in VerificationException - as out() does not have a label specified
+// results in ResponseException - as Out() does not have a label specified
 g.WithStrategies(new EdgeLabelVerificationStrategy(throwException: true))
      .V(1).Out().Iterate();
 ----
 [source,javascript]
 ----
-// results in Error - as out() does not have a label specified
-g.withStrategies(new EdgeLabelVerificationStrategy(throwException: true))
+// results in ResponseError - as out() does not have a label specified
+g.withStrategies(new EdgeLabelVerificationStrategy({ throwException: true }))
      .V(1).out().iterate();
 ----
 [source,python]
 ----
-// results in Error - as out() does not have a label specified
-g.withStrategies(EdgeLabelVerificationStrategy(throwException=true))
-     .V(1).out().iterate()
+# results in GremlinServerError - as out() does not have a label specified
+(g.with_strategies(EdgeLabelVerificationStrategy(throw_exception=True))
+  .V(1).out().iterate())
 ----
 
 === ElementIdStrategy
@@ -7574,7 +7577,7 @@ to merge those multiple graphs (i.e. join partitions).
 ----
 ReadOnlyStrategy verificationStrategy = ReadOnlyStrategy.instance();
 // results in VerificationException
-g.withStrategies(verificationStrategy).addV('person').iterate();
+g.withStrategies(verificationStrategy).addV("person").iterate();
 ----
 [source,groovy]
 ----
@@ -7583,8 +7586,8 @@ g.withStrategies(ReadOnlyStrategy).addV('person').iterate();
 ----
 [source,csharp]
 ----
-// results in VerificationException
-g.WithStrategies(new ReadOnlyStrategy()).addV("person").Iterate();
+// results in ResponseException
+g.WithStrategies(new ReadOnlyStrategy()).AddV("person").Iterate();
 ----
 [source,javascript]
 ----
@@ -7593,51 +7596,118 @@ g.withStrategies(new ReadOnlyStrategy()).addV("person").iterate();
 ----
 [source,python]
 ----
-// results in GremlinServerError
-g.withStrategies(ReadOnlyStrategy).addV("person").iterate()
+# results in GremlinServerError
+g.with_strategies(ReadOnlyStrategy()).add_v('person').iterate()
 ----
 
 === ReservedKeysVerificationStrategy
 
 `ReservedKeysVerificationStrategy` prevents traversals from adding property keys that are protected, providing the
-option to throw an exception, log a warning or do both when one of these keys is encountered in a mutating step. By
-default "id" and "label" are considered "reserved" but the default can be changed by building with the
-`reservedKeys()` options and supply a `Set` of keys to trigger the `VerificationException`.
+option to throw an exception, log a warning or do both when one of these keys is encountered in a mutating step. The
+`throwException` option controls the exception and the `logWarning` option controls the warning. Both options default
+to `false`, so the strategy has no effect unless at least one of them is enabled. The warning is written to the log of
+the process that executes the traversal, which for a remote traversal is Gremlin Server rather than the client.
+
+By default "id" and "label" are considered "reserved". The `keys` option, or `reservedKeys()` on the Java builder,
+supplies a different set of keys. That set replaces the defaults rather than adding to them, so "id" and "label" must
+be included in it if they are to remain reserved.
+
+The option names follow the conventions of each language. Java uses the `throwException()`, `logWarning()` and
+`reservedKeys()` builder methods, Groovy and C# use `throwException`, `logWarning` and `keys`, and Python uses
+`throw_exception`, `log_warning` and `keys`. When the traversal is sent to Gremlin Server, the client receives the
+server error type of its driver in place of the `VerificationException`.
 
 [source,java,tab]
 ----
-ReservedKeysVerificationStrategy verificationStrategy = ReservedKeysVerificationStrategy.build()
-                                                                                        .throwException().create()
+import java.util.Set;
+import org.apache.tinkerpop.gremlin.process.traversal.strategy.verification.ReservedKeysVerificationStrategy;
+
 // results in VerificationException
-g.withStrategies(verificationStrategy).addV('person').property("id",123).iterate();
+g.withStrategies(ReservedKeysVerificationStrategy.build().throwException().create()).
+  addV("person").property("id", 123).iterate();
+
+// logs a warning and adds the vertex
+g.withStrategies(ReservedKeysVerificationStrategy.build().logWarning().create()).
+  addV("person").property("id", 123).iterate();
+
+// logs a warning and then results in VerificationException
+g.withStrategies(ReservedKeysVerificationStrategy.build().logWarning().throwException().create()).
+  addV("person").property("id", 123).iterate();
+
+// "age" replaces the defaults, so this results in VerificationException while "id" is allowed
+g.withStrategies(ReservedKeysVerificationStrategy.build().reservedKeys(Set.of("age")).throwException().create()).
+  addV("person").property("age", 29).iterate();
 ----
 [source,groovy]
 ----
 // results in VerificationException
-g.withStrategies(new ReservedKeysVerificationStrategy(throwException: true))
-     .addV('person').property("id",123).iterate()
+g.withStrategies(new ReservedKeysVerificationStrategy(throwException: true)).
+  addV('person').property('id', 123).iterate()
+
+// logs a warning and adds the vertex
+g.withStrategies(new ReservedKeysVerificationStrategy(logWarning: true)).
+  addV('person').property('id', 123).iterate()
+
+// logs a warning and then results in VerificationException
+g.withStrategies(new ReservedKeysVerificationStrategy(logWarning: true, throwException: true)).
+  addV('person').property('id', 123).iterate()
+
+// "age" replaces the defaults, so this results in VerificationException while "id" is allowed
+g.withStrategies(new ReservedKeysVerificationStrategy(throwException: true, keys: ['age'])).
+  addV('person').property('age', 29).iterate()
 ----
 [source,csharp]
 ----
-// results in VerificationException
+// results in ResponseException
 g.WithStrategies(new ReservedKeysVerificationStrategy(throwException: true))
-     .AddV('person').Property("id",123).Iterate();
+     .AddV("person").Property("id", 123).Iterate();
+
+// logs a warning on the server and adds the vertex
+g.WithStrategies(new ReservedKeysVerificationStrategy(logWarning: true))
+     .AddV("person").Property("id", 123).Iterate();
+
+// logs a warning on the server and then results in ResponseException
+g.WithStrategies(new ReservedKeysVerificationStrategy(logWarning: true, throwException: true))
+     .AddV("person").Property("id", 123).Iterate();
+
+// "age" replaces the defaults, so this results in ResponseException while "id" is allowed
+g.WithStrategies(new ReservedKeysVerificationStrategy(throwException: true, keys: new HashSet<string> { "age" }))
+     .AddV("person").Property("age", 29).Iterate();
 ----
 [source,javascript]
 ----
-// results in Error
-g.withStrategies(new ReservedKeysVerificationStrategy(throwException: true))
-     .addV('person').property("id",123).iterate();
+// results in ResponseError
+g.withStrategies(new ReservedKeysVerificationStrategy({ throwException: true }))
+     .addV("person").property("id", 123).iterate();
+
+// "age" replaces the defaults, so this results in ResponseError while "id" is allowed
+g.withStrategies(new ReservedKeysVerificationStrategy({ throwException: true, keys: ["age"] }))
+     .addV("person").property("age", 29).iterate();
 ----
 [source,python]
 ----
-// results in Error
-g.withStrategies(ReservedKeysVerificationStrategy(throwException=true))
-     .addV('person').property("id",123).iterate()
+# results in GremlinServerError
+(g.with_strategies(ReservedKeysVerificationStrategy(throw_exception=True))
+  .add_v('person').property('id', 123).iterate())
+
+# logs a warning on the server and adds the vertex
+(g.with_strategies(ReservedKeysVerificationStrategy(log_warning=True))
+  .add_v('person').property('id', 123).iterate())
+
+# logs a warning on the server and then results in GremlinServerError
+(g.with_strategies(ReservedKeysVerificationStrategy(log_warning=True, throw_exception=True))
+  .add_v('person').property('id', 123).iterate())
+
+# "age" replaces the defaults, so this results in GremlinServerError while "id" is allowed
+(g.with_strategies(ReservedKeysVerificationStrategy(throw_exception=True, keys=['age']))
+  .add_v('person').property('age', 29).iterate())
 ----
 
-WARNING: This strategy does not work for `MergeV` or `MergeE` as they may determine the keys used for mutations at
-runtime and strategy application happens prior to that.
+WARNING: This strategy inspects the property keys given to `addV()` and `addE()`, including those added by a
+`property()` step that follows them. It does not currently detect a reserved key that `property()` sets on an existing
+element, as in `g.V().property('id', 123)`, or one set within a child traversal, as in
+`addV('person').sideEffect(property('id', 123))`. It also does not work for `mergeV()` or `mergeE()` as they may
+determine the keys used for mutations at runtime and strategy application happens prior to that.
 
 === SeedStrategy
 
