@@ -366,6 +366,10 @@ the help of a PMC member for those steps.
 .. Update version numbers in `gremlin-examples/gremlin-dotnet/*/\*.csproj` to reference the new release version
 .. Update version numbers in `gremlin-examples/gremlin-go/go.mod` to reference the new release version
 .. Test that all root-level examples work correctly with the new published versions
+. Upgrade the `gremlin` dependency of the `tinker-review` skill when the release is newer than the version it uses:
+.. Update the `gremlin` version in `.skills/tinker-review/package.json` and refresh `package-lock.json` with
+`npm install --prefix .skills/tinker-review`.
+.. Run the skill's tests with `npm test --prefix .skills/tinker-review`.
 . Perform beads administration tasks, as described in <<beads,Using Beads>>:
 .. `bd dolt pull` to take in anything other committers have pushed.
 .. `bin/beads-gates.py` to preview, then `bin/beads-gates.py --apply` to resolve the gates on pull requests
