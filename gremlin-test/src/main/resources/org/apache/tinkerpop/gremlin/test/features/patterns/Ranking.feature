@@ -54,7 +54,7 @@ Feature: Step - ranking
       """
     And the traversal of
       """
-      g.E().hasLabel("route").order().by("dist",Order.desc).local(aggregate("d").by("dist")).filter(values("dist").as("cd").select("d").by(limit(Scope.local,1).unfold()).as("md").where("cd",P.eq("md"))).project("from","to","dist").by(outV().values("code")).by(inV().values("code")).by("dist")
+      g.E().hasLabel("route").group().by("dist").unfold().order().by(Column.keys,Order.desc).limit(1).select(Column.values).unfold().project("from","to","dist").by(outV().values("code")).by(inV().values("code")).by("dist")
       """
     When iterated to list
     Then the result should be unordered
