@@ -3858,11 +3858,11 @@ can be passed to the `Client` or `DriverRemoteConnection` instance as keyword ar
 |max_connections |The maximum number of connections used by the pool. |128
 |connect_timeout_millis |Timeout in milliseconds for establishing the connection (TCP connect plus TLS handshake). Also settable as `connect_timeout` (in seconds). |5000
 |read_timeout_millis |Idle-read timeout in milliseconds. Bounds the wait for the initial server response and the idle time between response chunks, resetting per chunk. It is not a whole-request deadline. Maps to aiohttp `sock_read`. Also settable as `read_timeout` (in seconds). |`None`
-|write_timeout |Timeout in seconds for writing a request to the transport. |`None`
+|write_timeout |Timeout in seconds for sending the request and receiving the response headers. |`None`
 |ssl |An `ssl.SSLContext` used for TLS connections. |`None`
 |idle_timeout_millis |How long in milliseconds an idle connection remains in the pool before being closed. Also settable as `idle_timeout` (in seconds). |180000
 |keep_alive_time_millis |TCP keep-alive idle time in milliseconds before probes begin on an otherwise idle connection. Also settable as `keep_alive_time` (in seconds). |30000
-|compression |The wire compression negotiated with the server (`'none'` or `'deflate'`). |`'deflate'`
+|compression |The wire compression negotiated with the server (`+'none'+` or `+'deflate'+`). |`'deflate'`
 |batch_size |The connection-level default batch size used when a request does not specify one. |64
 |proxy |HTTP proxy URL routed through the underlying `ClientSession`. |`None`
 |trust_env |Whether to trust environment variables for proxy and SSL configuration. |False
@@ -3879,31 +3879,56 @@ Transport options such as SSL and timeouts can be passed as keyword arguments to
 [source,python]
 ----
 import ssl
-...
+from gremlin_python.process.anonymous_traversal import traversal
+from gremlin_python.driver.driver_remote_connection import DriverRemoteConnection
+
 g = traversal().with_(
   DriverRemoteConnection('https://localhost:8182/gremlin','g',
                          ssl=ssl.create_default_context(),
                          read_timeout=30))
 ----
 
+A timeout option given in milliseconds and its seconds alias, such as `read_timeout_millis` and `read_timeout`, cannot
+both be supplied, and doing so raises a `ValueError`. Keyword arguments that are not listed in the table above are
+passed through to the aiohttp `ClientSession.post()` call, so a misspelled or unsupported option is not rejected when
+the `Client` or `DriverRemoteConnection` is created. Both mistakes surface on the first request, the unknown option as
+a `TypeError`.
+
+Each timeout raises its own exception. A `connect_timeout` raises `aiohttp.ConnectionTimeoutError` and a
+`write_timeout` raises `TimeoutError`. A `read_timeout` raises `aiohttp.SocketTimeoutError` when it elapses while
+waiting for the response headers, and `gremlin_python.driver.exceptions.ReadTimeoutError` when it elapses while the
+response body is streaming. The first three are raised from the future returned by `submit_async()`, and the last is
+raised while iterating the `ResultSet` or from `ResultSet.all()`. On Python 3.11 and later all of them are subclasses
+of the builtin `TimeoutError` and can be caught as such.
+
 Note that no driver timeout bounds the *total* duration of a request once it is under way. `read_timeout` bounds the
 wait for the initial server response and the gap between response chunks, so a response that keeps producing chunks will not time out no matter how long it
-runs overall, and there is no client-side "overall" request timeout. If you need an absolute deadline, impose it in
-your application. `submit_async()` and `ResultSet.all()` return `concurrent.futures.Future` objects, so pass a
-`timeout` to `result()`:
+runs overall, and there is no client-side "overall" request timeout. An absolute deadline has to be imposed by the
+application. `submit_async()` and `ResultSet.all()` return `concurrent.futures.Future` objects, so compute a single
+deadline and pass the time remaining before it as the `timeout` to each `result()` call:
 
 [source,python]
 ----
+import time
 from concurrent.futures import TimeoutError
+from gremlin_python.driver.client import Client
 
-# bound the entire request (submit plus full result iteration) to 30 seconds
+client = Client('http://localhost:8182/gremlin', 'g')
+
+# bound the request (submit plus full result iteration) to one 30 second deadline
+deadline = time.monotonic() + 30
 try:
-    result_set = client.submit_async("g.V().out().out()").result(timeout=30)
-    results = result_set.all().result(timeout=30)
+    result_set = client.submit_async("g.V().out().out()").result(timeout=deadline - time.monotonic())
+    results = result_set.all().result(timeout=deadline - time.monotonic())
 except TimeoutError:
-    # deadline exceeded; stop waiting on the request
+    # deadline exceeded, so stop waiting on the request
     ...
 ----
+
+The deadline only bounds the waits on the returned futures. Before `submit_async()` returns its future, it blocks
+until a connection in the pool is free, and that wait is not covered by the deadline. A `result()` call that times out
+also does not cancel the request. The request keeps running on the server and keeps its connection out of the pool
+until the response completes.
 
 [[gremlin-python-interceptors]]
 === RequestInterceptor
@@ -4101,7 +4126,8 @@ evaluated the script potentially).  The `ResultSet` is just a holder that is awa
 returns a `concurrent.futures.Future` that resolves to a list when it is complete.
 <3> Block until the the script is evaluated and results are sent back by the server.
 <4> Verify the result.
-<5> Submit the same script to the server but don't block.
+<5> Submit the same script to the server without waiting for the request to be written. The call still blocks until a
+connection in the pool is free, as described in <<gremlin-python-configuration,Configuration>>.
 <6> Wait until request is written to the server and `ResultSet` is constructed.
 <7> Read a single result off the result stream.
 <8> Again, verify the result.
