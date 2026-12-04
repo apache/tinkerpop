@@ -1000,19 +1000,15 @@ link:++https://tinkerpop.apache.org/javadocs/x.y.z/core/org/apache/tinkerpop/gre
 === AsNumber Step
 
 The `asNumber()`-step (*map*) converts the incoming traverser to the nearest parsable type if no argument is provided,
-or to the desired numerical type, based on the type token (`GType`) provided. If a type token entered isn't a numerical type, an `IllegalArgumentException` will be thrown.
+or to the desired numerical type, based on the type token (`GType`) provided. The numerical type tokens are
+`GType.BYTE`, `GType.SHORT`, `GType.INT`, `GType.LONG`, `GType.BIGINT`, `GType.FLOAT`, `GType.DOUBLE` and
+`GType.BIGDECIMAL`. Any other type token, including the general `GType.NUMBER`, results in an
+`IllegalArgumentException`.
 
-Numerical input will pass through unless a type is specified by the number token. `ArithmeticException` will be thrown
-for any overflow during narrowing of types.
-
-String inputs are parsed into numeric values, choosing the smallest type that can represent the value without loss of
-precision. A whole number is parsed as an `Integer`, widening to `Long` or `BigInteger` if it is too large to fit.
-A number with a decimal point is parsed as a `Float`, widening to `Double` or `BigDecimal` when higher precision is
-required. A `NumberFormatException` will be thrown if the string cannot be parsed into a valid number format.
-
-Date inputs are converted to milliseconds since epoch (January 1, 1970, 00:00:00 GMT).
-
-A `null` input passes through as `null`. All other input types will result in `IllegalArgumentException`.
+Numbers pass through unchanged unless a type token is given, strings are parsed to a number and dates are converted to
+milliseconds since epoch. The full set of conversion and string parsing rules, along with the errors that can arise,
+are described in the link:https://tinkerpop.apache.org/docs/x.y.z/dev/provider/#asNumber-step[Gremlin Semantics] of
+the step.
 
 [gremlin-groovy,modern]
 ----
@@ -1020,17 +1016,22 @@ g.inject(1234).asNumber() <1>
 g.inject(1.76d).asNumber() <2>
 g.inject(1.76d).asNumber(GType.INT) <3>
 g.inject("2023-08-02T00:00:00Z").asDate().asNumber() <4>
+g.inject("42", "1.5", "0x1F", "010").asNumber() <5>
+g.inject("1.1").asNumber(GType.DOUBLE) <6>
 ----
 
 <1> An int will be passed through.
 <2> A double will be passed through.
-<3> A double is converted into an int.
+<3> A double is converted into an int by truncating its fractional part.
 <4> A date is converted into milliseconds since epoch.
+<5> Strings are parsed as an int, a float, a hexadecimal int and an octal int.
+<6> A string is parsed and then converted into a double.
 
 *Additional References*
 
 link:++https://tinkerpop.apache.org/javadocs/x.y.z/core/org/apache/tinkerpop/gremlin/process/traversal/dsl/graph/GraphTraversal.html#asNumber()++[`asNumber()`],
-link:++https://tinkerpop.apache.org/javadocs/x.y.z/core/org/apache/tinkerpop/gremlin/process/traversal/dsl/graph/GraphTraversal.html#asNumber(org.apache.tinkerpop.gremlin.process.traversal.GType)++[`asNumber(GType)`]
+link:++https://tinkerpop.apache.org/javadocs/x.y.z/core/org/apache/tinkerpop/gremlin/process/traversal/dsl/graph/GraphTraversal.html#asNumber(org.apache.tinkerpop.gremlin.process.traversal.GType)++[`asNumber(GType)`],
+link:++https://tinkerpop.apache.org/docs/x.y.z/dev/provider/#asNumber-step++[`Semantics`]
 
 [llms-summary="The barrier()-step (barrier) turns the lazy traversal pipeline into a bulk-synchronous pipeline."]
 [[barrier-step]]
