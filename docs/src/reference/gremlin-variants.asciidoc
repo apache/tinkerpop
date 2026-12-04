@@ -422,6 +422,9 @@ re-construction machine-side.
 Gremlin-Go supports remote transactions over HTTP via two entry points: the Traversal API (`g.Tx()`) and the
 Driver API (`client.Transact()`).
 
+Remote transactions require the graph hosted by Gremlin Server to support transactions, as described in
+<<tx-gremlin-server,Transactions with Gremlin Server>>.
+
 ==== Traversal API
 
 [source,go]
@@ -1200,6 +1203,9 @@ Please see the link:https://tinkerpop.apache.org/javadocs/x.y.z/core/org/apache/
 
 Gremlin-Java supports remote transactions over HTTP. There are two ways to create a transaction: the Traversal API
 (`g.tx()`) and the Driver API (`cluster.transact()`).
+
+Remote transactions require the graph hosted by Gremlin Server to support transactions, as described in
+<<tx-gremlin-server,Transactions with Gremlin Server>>.
 
 ==== Traversal API
 
@@ -2430,6 +2436,9 @@ builds on that content by demonstrating the transactional syntax for Javascript.
 Gremlin-Javascript supports remote transactions over HTTP via two entry points: the Traversal API (`g.tx()`) and the
 Driver API (`client.transact()`).
 
+Remote transactions require the graph hosted by Gremlin Server to support transactions, as described in
+<<tx-gremlin-server,Transactions with Gremlin Server>>.
+
 ==== Traversal API
 
 [source,javascript]
@@ -3144,6 +3153,9 @@ encoded in the Gremlin.Net GremlinLang and transmitted to the Gremlin traversal 
 
 Gremlin.Net supports remote transactions over HTTP via two entry points: the Traversal API (`g.Tx()`) and the
 Driver API (`client.Transact()`).
+
+Remote transactions require the graph hosted by Gremlin Server to support transactions, as described in
+<<tx-gremlin-server,Transactions with Gremlin Server>>.
 
 ==== Traversal API
 
@@ -3982,6 +3994,11 @@ re-construction machine-side.
 Gremlin-Python supports remote transactions over HTTP via two entry points: the Traversal API (`g.tx()`) and the
 Driver API (`client.transact()`).
 
+Remote transactions require the graph hosted by Gremlin Server to support transactions, as described in
+<<tx-gremlin-server,Transactions with Gremlin Server>>. The `conf/gremlin-server-modern.yaml` server used by the other
+examples in this chapter does not, so the examples in this section instead assume a server started with
+`bin/gremlin-server.sh conf/gremlin-server-transaction.yaml` or one that hosts another transaction-capable graph.
+
 ==== Traversal API
 
 [source,python]
@@ -4024,6 +4041,8 @@ after the rollback; if the commit fails, a rollback is still attempted and the c
 
 [source,python]
 ----
+from gremlin_python.driver.client import Client
+
 client = Client('http://localhost:8182/gremlin', 'g')
 
 tx = client.transact()
@@ -4044,7 +4063,8 @@ with client.transact() as tx:
 ----
 
 NOTE: Transactions are not thread-safe. All operations must be sequential. The default behavior of `close()` is to
-rollback. Transactions are single-use and cannot be reused after commit or rollback.
+rollback. Transactions are single-use, so calling `begin()` on a transaction that has already been committed or
+rolled back raises an `Exception`. Start a new transaction with another call to `g.tx()` or `client.transact()`.
 
 [[gremlin-python-gvalue]]
 === GValue Parameterization
