@@ -361,7 +361,9 @@ the exact same behaviors and link:https://en.wikipedia.org/wiki/ACID[ACID] guara
 The available capability for transactions with <<gremlin-server,Gremlin Server>> is dependent upon the graph
 configured on the server. The graph must support transactions for `g.tx().begin()` to succeed. If the graph does not
 support transactions (e.g. a basic `TinkerGraph`), the server returns an error. Use `TinkerStorageGraph` or
-another transaction-capable graph implementation.
+another transaction-capable graph implementation. The `conf/gremlin-server-transaction.yaml` configuration packaged
+with Gremlin Server hosts a `TinkerStorageGraph` and can be started with
+`bin/gremlin-server.sh conf/gremlin-server-transaction.yaml`.
 
 The Gremlin Server implements the transactions as part of the HTTP API and it no longer runs on top of sessions.
 
