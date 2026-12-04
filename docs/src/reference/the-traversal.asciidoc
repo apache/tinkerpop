@@ -378,6 +378,7 @@ behaviors. The nature of what a "transaction" means will be dependent on the RGP
 TinkerPop-enabled graph system, so it is important to consult that systems documentation for more details.
 
 [[configuration-steps]]
+[llms-summary="The GraphTraversalSource configuration steps, such as with(), withBulk(), withSack(), withSideEffect() and withStrategies(), that set options on every traversal spawned from the source."]
 == Configuration Steps
 
 Many of the methods on the `GraphTraversalSource` are meant to configure the source for usage. These configuration
@@ -403,8 +404,30 @@ graph system being used to determine if any such configuration options are avail
 === WithBulk Configuration
 
 The `withBulk()` configuration allows for control of bulking operations. This value is `true` by default allowing for
-normal <<barrier-step,bulking>> operations, but when set to `false`, introduces a subtle change in that behavior as
-shown in examples in <<sack-step,sack()-step>>.
+normal <<barrier-step,bulking>> operations. In that case, equivalent traversers that meet at a barrier are merged into
+a single traverser whose bulk is the sum of their bulks, and that traverser still produces one result per unit of
+bulk. When set to `false`, a merged traverser keeps a bulk of one, so it produces a single result and duplicate results
+collapse. Traversers are merged at an explicit `barrier()` as well as at barriers that strategies such as
+`LazyBarrierStrategy` add automatically, so `withBulk(false)` can change the results of a traversal that does not
+contain a `barrier()` of its own.
+
+[gremlin-groovy,modern]
+----
+g.V().both().barrier().count() <1>
+g.withBulk(false).V().both().barrier().count() <2>
+g.V().both().both().count() <3>
+g.withBulk(false).V().both().both().count() <4>
+----
+
+<1> The 12 traversers produced by `both()` are merged into six traversers at the `barrier()`, but their bulks still
+account for all 12 results.
+<2> The six merged traversers each have a bulk of one, so only six results remain.
+<3> `LazyBarrierStrategy` adds a barrier after the first `both()`, and bulking preserves all 30 results.
+<4> At that automatic barrier, the 12 traversers merge into six that each keep a bulk of one, so the second `both()`
+produces 12 results rather than 30.
+
+Traversers that carry a sack are only merged when a merge operator is supplied to `withSack()`, so `withBulk(false)`
+has no effect on them otherwise. The examples in the <<sack-step,sack()-step>> section show both cases.
 
 [[configuration-steps-withcomputer]]
 === WithComputer Configuration
@@ -5271,8 +5294,10 @@ g.withBulk(false).withSack(1.0f).V(1).local(outE('knows').barrier(normSack).inV(
 <4> Like 1, but using barrier internally
 <5> The `local(...barrier(normSack)...)` ensures that all traversers leaving vertex 1 have an evenly distributed amount of the initial 1.0 "energy" (50-50), i.e. the sack is 0.5 on each result
 <6> Like 3, but using `sum` as merge operator leads to the expected 1.0
-<7> There is now a single traverser with bulk of 2 and sack of 1.0 and thus, setting `withBulk(false)`` yields the expected 1.0
-<8> Like 7, but without the `sum` operator
+<7> In 6, the two traversers are merged into a single traverser with a bulk of 2 and a sack of 1.0, which is emitted
+twice. Setting `withBulk(false)` keeps the bulk of that traverser at one, so it is emitted once and yields a single 1.0.
+<8> Like 7, but without the `sum` operator. Traversers with sacks can not be merged without a merge operator, so
+`withBulk(false)` has no effect and the result matches 5.
 
 *Additional References*
 
