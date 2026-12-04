@@ -1,11 +1,20 @@
 name: "CodeQL"
 
+# docs-only changes contain no code for CodeQL to analyze.
 on:
   push:
     branches: [ "master", "3.5-dev", "3.6-dev", "3.7-dev" ]
+    paths-ignore:
+      - 'docs/src/**'
+      - 'CHANGELOG.asciidoc'
+      - '*.md'
   pull_request:
     # The branches below must be a subset of the branches above
     branches: [ "master", "3.5-dev", "3.6-dev", "3.7-dev" ]
+    paths-ignore:
+      - 'docs/src/**'
+      - 'CHANGELOG.asciidoc'
+      - '*.md'
   schedule:
     - cron: '22 8 * * 1'
 

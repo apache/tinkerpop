@@ -1,5 +1,17 @@
 name: build-test
-on: [push, pull_request]
+# docs-only changes are not exercised by any job here. docs-check.yml checks their license headers instead, so keep
+# its paths lists in sync with the paths-ignore lists below.
+on:
+  push:
+    paths-ignore:
+      - 'docs/src/**'
+      - 'CHANGELOG.asciidoc'
+      - '*.md'
+  pull_request:
+    paths-ignore:
+      - 'docs/src/**'
+      - 'CHANGELOG.asciidoc'
+      - '*.md'
 concurrency:
   group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
