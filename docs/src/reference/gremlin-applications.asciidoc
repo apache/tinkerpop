@@ -1350,12 +1350,20 @@ any additional unique user agents will be counted as `user-agent.other`.
 
 ==== As A Service
 
-Gremlin server can be configured to run as a service.
+Gremlin server can be configured to run as a service. Both the init.d and the systemd approaches described below run
+`bin/gremlin-server.sh`, which reads its settings from `bin/gremlin-server.conf`. By default, the script runs Gremlin
+Server as the user that started it, which for a service is `root`.
+
+To run Gremlin Server as a dedicated user, uncomment `RUNAS` in `bin/gremlin-server.conf` and set it to that user. The
+script switches to that user with `su -c`, so it must be started as `root`, and the user must exist and have a valid
+login shell (an account with a shell such as `/sbin/nologin` cannot be used). The user also needs write access to the
+log and PID directories (`LOG_DIR` and `PID_DIR`, which default to `logs/` and `run/` in the installation), or to the
+installation directory itself if those directories do not exist yet, for example with
+`chown -R gremlin:gremlin /path/to/apache-tinkerpop-gremlin-server-x.y.z`.
 
 ===== Init.d (SysV)
 
-Link `bin/gremlin-server.sh` to `init.d`
-Be sure to set RUNAS to the service user in `bin/gremlin-server.conf`
+To install Gremlin Server as an init.d service, link `bin/gremlin-server.sh` to `/etc/init.d`.
 
 [source,bash]
 ----
@@ -1375,8 +1383,10 @@ service gremlin-server start
 
 ===== Systemd
 
-To install, copy the service template below to /etc/systemd/system/gremlin.service
-and update the paths `/path/to/apache-tinkerpop-gremlin-server` with the actual install path of Gremlin Server.
+To install Gremlin Server as a systemd service, copy the service template below to
+`/etc/systemd/system/gremlin-server.service` and replace `/path/to/apache-tinkerpop-gremlin-server-x.y.z` with the actual
+install path of Gremlin Server. The name of the file determines the name of the service, so `gremlin-server.service`
+matches the `systemctl` commands that follow.
 
 [source,bash]
 ----
@@ -1387,19 +1397,39 @@ After=network.target
 
 [Service]
 Type=forking
-ExecStart=/path/to/apache-tinkerpop-gremlin-server/bin/gremlin-server.sh start
-ExecStop=/path/to/apache-tinkerpop-gremlin-server/bin/gremlin-server.sh stop
-PIDFile=/path/to/apache-tinkerpop-gremlin-server/run/gremlin.pid
+ExecStart=/path/to/apache-tinkerpop-gremlin-server-x.y.z/bin/gremlin-server.sh start
+ExecStop=/path/to/apache-tinkerpop-gremlin-server-x.y.z/bin/gremlin-server.sh stop
+PIDFile=/path/to/apache-tinkerpop-gremlin-server-x.y.z/run/gremlin.pid
 
 [Install]
 WantedBy=multi-user.target
 ----
 
+The unit starts and stops the server through `bin/gremlin-server.sh`, so the `RUNAS` setting in
+`bin/gremlin-server.conf` applies to the systemd service as well. Do not set `User=` in the unit when `RUNAS` is set,
+because the script then no longer starts as `root` and the switch to the `RUNAS` user with `su -c` fails. To have
+systemd run the service as a dedicated user with `User=` instead, leave `RUNAS` unset. That user needs the same write
+access to the log and PID directories as a `RUNAS` user.
 
-Enable the service with `systemctl enable gremlin-server`
+After saving the unit file, reload the systemd configuration, then enable and start the service.
 
-Start the service with `systemctl start gremlin-server`
+[source,bash]
+----
+# Load the new unit file
+systemctl daemon-reload
 
+# Start the service at boot
+systemctl enable gremlin-server
+
+# Start
+systemctl start gremlin-server
+
+# Check whether the service is running
+systemctl status gremlin-server
+
+# Stop
+systemctl stop gremlin-server
+----
 
 [[security]]
 [llms-summary="Securing Gremlin Server: authentication (SASL/PLAIN, Kerberos), authorization, TLS/SSL, and sandboxing script execution."]
