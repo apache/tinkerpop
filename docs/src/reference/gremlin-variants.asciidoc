@@ -293,35 +293,55 @@ anchor:go-configuration[]
 [[gremlin-go-configuration]]
 === Configuration
 
-The following table describes the various configuration options for the Gremlin-Go Driver. They
-can be passed to the `NewClient` or `NewDriverRemoteConnection` functions as configuration function arguments:
+The following table describes the various configuration options for the Gremlin-Go Driver. They are fields of the
+`gremlingo.ClientSettings` and `gremlingo.DriverRemoteConnectionSettings` structs and are set by passing configuration
+functions to `NewClient`, which accepts `func(*gremlingo.ClientSettings)`, or to `NewDriverRemoteConnection`, which
+accepts `func(*gremlingo.DriverRemoteConnectionSettings)`. Both structs expose the same options.
 
-[width="100%",cols="3,10,^2",options="header"]
+[width="100%",cols="3,4,10,^2",options="header"]
 |=========================================================
-|Key |Description |Default
-|TraversalSource |Traversal source. |"g"
-|LogVerbosity |Log verbosity.|gremlingo.INFO
-|Logger |Instance of logger. |log
-|Language |Language used for logging messages. |language.English
-|Ssl |TLS configuration. |empty
-|ConnectTimeoutMillis | Timeout in milliseconds for establishing the connection (TCP connect plus TLS handshake). Also settable as `ConnectTimeout` (a `time.Duration`); set only one. |5000
-|MaxConnections | Maximum number of concurrent TCP connections to the server. |128
-|MaxIdleConnections | Maximum number of idle (keep-alive) connections in the pool. |8
-|IdleTimeoutMillis | How long in milliseconds idle connections remain in the pool before being closed. Also settable as `IdleTimeout` (a `time.Duration`); set only one. |180000
-|KeepAliveTimeMillis | Idle time in milliseconds before TCP keep-alive probes begin. Also settable as `KeepAliveTime` (a `time.Duration`); set only one. |30000
-|ReadTimeoutMillis | Idle-read timeout in milliseconds. Bounds the wait for the initial server response and the idle time between response chunks, resetting per chunk. It is not a whole-request deadline. Set to `0` to disable. Also settable as `ReadTimeout` (a `time.Duration`); set only one. |0
-|Compression |The wire compression negotiated with the server (`gremlingo.CompressionNone` or `gremlingo.CompressionDeflate`). |gremlingo.CompressionDeflate
-|BatchSize |The connection-level default batch size used when a request does not specify one. |64
-|BulkResults |Connection-level default for `bulkResults`, applied to every request unless overridden per-request. The `DriverRemoteConnection` traversal path defaults to `true` regardless of this setting. |false
-|MaxResponseHeaderBytes |Limit on the number of response header bytes the client will read. Maps to `http.Transport.MaxResponseHeaderBytes`. |0 (net/http default)
-|Proxy |Function returning the proxy URL to use for a request. When `nil`, uses `http.ProxyFromEnvironment`. |nil
-|EnableUserAgentOnConnect |Enables sending a user agent to the server during connection requests.
+|Key |Type |Description |Default
+|TraversalSource |`string` |Traversal source. |"g"
+|LogVerbosity |`gremlingo.LogVerbosity` |Log verbosity. |gremlingo.Info
+|Logger |`gremlingo.Logger` |Instance of logger. |A logger that writes through the standard library `log` package
+|Language |`language.Tag` (from `golang.org/x/text/language`) |Language used for logging messages. |language.English
+|Ssl |`*tls.Config` |TLS configuration. |empty
+|ConnectTimeoutMillis |`int` | Timeout in milliseconds for establishing the connection (TCP connect plus TLS handshake). Also settable as `ConnectTimeout` (a `time.Duration`); set only one. |5000
+|MaxConnections |`int` | Maximum number of concurrent TCP connections to the server. |128
+|MaxIdleConnections |`int` | Maximum number of idle (keep-alive) connections in the pool. |8
+|IdleTimeoutMillis |`int` | How long in milliseconds idle connections remain in the pool before being closed. Also settable as `IdleTimeout` (a `time.Duration`); set only one. |180000
+|KeepAliveTimeMillis |`int` | Idle time in milliseconds before TCP keep-alive probes begin. Also settable as `KeepAliveTime` (a `time.Duration`); set only one. |30000
+|ReadTimeoutMillis |`int` | Idle-read timeout in milliseconds. Bounds the wait for the initial server response and the idle time between response chunks, resetting per chunk. It is not a whole-request deadline. Set to `0` to disable. Also settable as `ReadTimeout` (a `time.Duration`); set only one. |0
+|Compression |`gremlingo.Compression` |The wire compression negotiated with the server (`gremlingo.CompressionNone` or `gremlingo.CompressionDeflate`). |gremlingo.CompressionDeflate
+|BatchSize |`int` |The connection-level default batch size used when a request does not specify one. |64
+|BulkResults |`bool` |Connection-level default for `bulkResults`, applied to every request unless overridden per-request. The `DriverRemoteConnection` traversal path defaults to `true` regardless of this setting. |false
+|MaxResponseHeaderBytes |`int64` |Limit on the number of response header bytes the client will read. Maps to `http.Transport.MaxResponseHeaderBytes`. |0 (net/http default)
+|Proxy |`func(*http.Request) (*url.URL, error)` |Function returning the proxy URL to use for a request. When `nil`, uses `http.ProxyFromEnvironment`. |nil
+|EnableUserAgentOnConnect |`bool` |Enables sending a user agent to the server during connection requests.
 More details can be found in provider docs
 link:https://tinkerpop.apache.org/docs/x.y.z/dev/provider/#_graph_driver_provider_requirements[here].|true
-|Interceptors |Functions that modify HTTP requests before sending. Used for authentication and custom headers. |empty
-|PDTRegistry |A `*PDTRegistry` for hydrating and dehydrating <<gremlin-go-pdt,Provider Defined Types>>. |`nil`
-|Auth |A single RequestInterceptor for authentication (e.g. `auth.Basic`). Always appended to the end of the interceptor list so it runs last. |nil
+|Interceptors |`[]gremlingo.RequestInterceptor` |Functions that modify HTTP requests before sending. Used for authentication and custom headers. |empty
+|PDTRegistry |`*gremlingo.PDTRegistry` |A registry for hydrating and dehydrating <<gremlin-go-pdt,Provider Defined Types>>. |`nil`
+|Auth |`gremlingo.RequestInterceptor` |A single RequestInterceptor for authentication (e.g. `auth.Basic`). Always appended to the end of the interceptor list so it runs last. |nil
 |=========================================================
+
+For `ConnectTimeoutMillis`, `MaxConnections`, `MaxIdleConnections`, `IdleTimeoutMillis`, `KeepAliveTimeMillis` and
+`BatchSize`, along with their `time.Duration` companions, a value of `0` means the default shown in the table is
+used, so these options cannot be set to zero. `ReadTimeoutMillis` is the exception, as `0` is its default and
+disables the timeout. Setting both the millisecond field and its `time.Duration` companion to non-zero values causes
+`NewClient` or `NewDriverRemoteConnection` to return an error.
+
+The following example creates a `Client` with a larger batch size and a ten second read timeout given as a
+`time.Duration`:
+
+[source,go]
+----
+client, err := gremlingo.NewClient("http://localhost:8182/gremlin",
+  func(settings *gremlingo.ClientSettings) {
+    settings.BatchSize = 100
+    settings.ReadTimeout = 10 * time.Second
+  })
+----
 
 Serialization is not configurable in Gremlin-Go. Requests are always serialized as JSON and responses are always
 deserialized as GraphBinary. A request body encoding other than JSON can only be produced through a
