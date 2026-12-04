@@ -68,7 +68,7 @@
     "@eslint/js": "^10.0.1",
     "@knighted/duel": "^4.1.1",
     "@playwright/test": "^1.63.0",
-    "@tsconfig/node18": "^18.2.2",
+    "@tsconfig/node18": "^18.2.8",
     "@types/deep-equal": "^1.0.4",
     "antlr-ng": "^1.0.10",
     "chai": "^6.2.2",
