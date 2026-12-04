@@ -7503,21 +7503,31 @@ identifiers will perform a linear scan.
 The purpose of the `EventStrategy` is to raise events to one or more `MutationListener` objects as changes to the
 underlying `Graph` occur within a `Traversal`. Such a strategy is useful for logging changes, triggering certain
 actions based on change, or any application that needs notification of some mutating operation during a `Traversal`.
-If the transaction is rolled back, the event queue is reset.
 
-The following events are raised to the `MutationListener`:
+The following events are raised to the `MutationListener`, each through its own method of the interface:
 
-* New vertex
-* New edge
-* Vertex property changed
-* Edge property changed
-* Vertex property removed
-* Edge property removed
-* Vertex removed
-* Edge removed
+* New vertex - `vertexAdded()`
+* New edge - `edgeAdded()`
+* Vertex property changed - `vertexPropertyChanged()`
+* Edge property changed - `edgePropertyChanged()`
+* Vertex property removed - `vertexPropertyRemoved()`
+* Edge property removed - `edgePropertyRemoved()`
+* Meta-property changed - `vertexPropertyPropertyChanged()`
+* Meta-property removed - `vertexPropertyPropertyRemoved()`
+* Vertex removed - `vertexRemoved()`
+* Edge removed - `edgeRemoved()`
+
+The "changed" events are raised both when a property is added and when an existing property value is replaced. They
+receive the old property along with the new value. When the property did not exist before the change, as with a new
+property or an additional value of a `list` cardinality property, the old property carries only the key and its
+`isPresent()` returns `false`.
+
+The Gremlin Console imports `EventStrategy` by default. Outside of the console, import it from
+`org.apache.tinkerpop.gremlin.process.traversal.strategy.decoration.EventStrategy`. The `MutationListener` interface
+and `ConsoleMutationListener` are in the `org.apache.tinkerpop.gremlin.process.traversal.step.util.event` package.
 
 To start processing events from a `Traversal` first implement the `MutationListener` interface. An example of this
-implementation is the `ConsoleMutationListener` which writes output to the console for each event.  The following
+implementation is the `ConsoleMutationListener` which writes output to the console for each event. The following
 console session displays the basic usage:
 
 [gremlin-groovy]
@@ -7538,10 +7548,25 @@ g.E().drop()
 ----
 
 By default, the `EventStrategy` is configured with an `EventQueue` that raises events as they occur within execution
-of a `Step`.  As such, the final line of Gremlin execution that drops all edges shows a bit of an inconsistent count,
-where the removed edge count is accounted for after the event is raised.  The strategy can also be configured with a
+of a `Step`. As such, the final line of Gremlin execution that drops all edges shows a bit of an inconsistent count,
+where the removed edge count is accounted for after the event is raised. The strategy can also be configured with a
 `TransactionalEventQueue` that captures the changes within a transaction and does not allow them to fire until the
-transaction is committed.
+transaction is committed. If the transaction is rolled back, the queued events are discarded and never raised. The
+`TransactionalEventQueue` requires a `Graph` that supports transactions, such as `TinkerStorageGraph`, and its
+construction fails for a non-transactional graph like the one returned by `TinkerGraph.open()`.
+
+[gremlin-groovy]
+----
+import org.apache.tinkerpop.gremlin.process.traversal.step.util.event.*
+graph = TinkerStorageGraph.open()
+l = new ConsoleMutationListener(graph)
+strategy = EventStrategy.build().eventQueue(new EventStrategy.TransactionalEventQueue(graph)).addListener(l).create()
+g = traversal().with(graph).withStrategies(strategy)
+g.addV('person').property('name','stephen').iterate()
+g.tx().commit()
+g.addV('person').property('name','marko').iterate()
+g.tx().rollback()
+----
 
 WARNING: `EventStrategy` is not meant for usage in tracking global mutations across separate processes.  In other
 words, a mutation in one JVM process is not raised as an event in a different JVM process.  In addition, events are
@@ -7550,14 +7575,21 @@ not raised when mutations occur outside of the `Traversal` context.
 Another default configuration for `EventStrategy` revolves around the concept of "detachment". Graph elements are
 detached from the graph as copies when passed to referring mutation events. Therefore, when adding a new `Vertex` in
 TinkerGraph, the event will not contain a `TinkerVertex` but will instead include a `DetachedVertex`. This behavior
-can be modified with the `detach()` method on the `EventStrategy.Builder` which accepts the following inputs: `null`
-meaning no detachment and the return of the original element, `DetachedFactory` which is the same as the default
-behavior, and `ReferenceFactory` which will return "reference" elements only with no properties.
+can be modified with the `detach()` method on the `EventStrategy.Builder`, which accepts one of the following
+`EventStrategy.Detachment` options:
 
-IMPORTANT: If setting the `detach()` configuration to `null`, be aware that transactional graphs will likely create a
-new transaction immediately following the `commit()` that raises the events. The graph elements raised in the events
-may also not behave as "snapshots" at the time of their creation as they are "live" references to actual database
-elements.
+* `DETACHED_WITH_PROPERTIES` - The default, which detaches elements as copies that include their properties.
+* `DETACHED_NO_PROPERTIES` - Detaches elements as copies without their properties.
+* `REFERENCE` - Detaches elements as "reference" elements that carry only their identifier and label.
+* `NONE` - Performs no detachment and passes the original element to the listener.
+
+For example, `EventStrategy.build().addListener(l).detach(EventStrategy.Detachment.REFERENCE).create()` configures
+the strategy to raise reference elements.
+
+IMPORTANT: If setting the `detach()` configuration to `Detachment.NONE`, be aware that transactional graphs will
+likely create a new transaction immediately following the `commit()` that raises the events. The graph elements raised
+in the events may also not behave as "snapshots" at the time of their creation as they are "live" references to
+actual database elements.
 
 === GValueReductionStrategy
 
