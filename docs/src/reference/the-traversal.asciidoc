@@ -7338,11 +7338,21 @@ afterward. `ProviderGValueReductionStrategy` is offered for such purposes.
 
 === EdgeLabelVerificationStrategy
 
-`EdgeLabelVerificationStrategy` prevents traversals from writing traversals that do not explicitly specify an edge
-label when using steps like `out()`, `in()`, `both()` and their related `E` oriented steps, providing the option to
-throw an exception, log a warning or do both when one of these steps is encountered without a label. The
-`throwException` and `logWarning` options both default to `false`, so the strategy has no effect unless at least one
-of them is enabled.
+`EdgeLabelVerificationStrategy` detects steps that move from a vertex to its edges or adjacent vertices without
+specifying an edge label. Such a step considers every incident edge of the vertex, while a label restricts the
+traversal to the paths of interest. The strategy checks `out()`, `in()`, `both()`, `outE()`, `inE()`, `bothE()`,
+`to()` and `toE()`, including those that appear within a child traversal, as in `where(out())` or `repeat(out())`.
+Steps that move from an edge to a vertex, such as `outV()` or `otherV()`, are not checked.
+
+The strategy provides the option to throw an exception, log a warning or do both when one of these steps has no label.
+The `throwException` option controls the exception and the `logWarning` option controls the warning. Both options
+default to `false`, so the strategy has no effect unless at least one of them is enabled. The warning is written to the
+log of the process that executes the traversal, which for a remote traversal is Gremlin Server rather than the client.
+
+The option names follow the conventions of each language. Java uses the `throwException()` and `logWarning()` builder
+methods, Groovy and C# use `throwException` and `logWarning`, and Python uses `throw_exception` and `log_warning`. When
+the traversal is sent to Gremlin Server, the client receives the server error type of its driver in place of the
+`VerificationException`.
 
 [source,java,tab]
 ----
@@ -7351,17 +7361,41 @@ import org.apache.tinkerpop.gremlin.process.traversal.strategy.verification.Edge
 // results in VerificationException - as out() does not have a label specified
 g.withStrategies(EdgeLabelVerificationStrategy.build().throwException().create()).
   V(1).out().iterate();
+
+// logs a warning and returns the adjacent vertices
+g.withStrategies(EdgeLabelVerificationStrategy.build().logWarning().create()).
+  V(1).out().toList();
+
+// logs a warning and then results in VerificationException
+g.withStrategies(EdgeLabelVerificationStrategy.build().logWarning().throwException().create()).
+  V(1).out().iterate();
 ----
 [source,groovy]
 ----
 // results in VerificationException - as out() does not have a label specified
 g.withStrategies(new EdgeLabelVerificationStrategy(throwException: true)).
   V(1).out().iterate()
+
+// logs a warning and returns the adjacent vertices
+g.withStrategies(new EdgeLabelVerificationStrategy(logWarning: true)).
+  V(1).out().toList()
+
+// logs a warning and then results in VerificationException
+g.withStrategies(new EdgeLabelVerificationStrategy(logWarning: true, throwException: true)).
+  V(1).out().iterate()
 ----
 [source,csharp]
 ----
 // results in ResponseException - as Out() does not have a label specified
 g.WithStrategies(new EdgeLabelVerificationStrategy(throwException: true))
+     .V(1).Out().Iterate();
+
+// logs a warning on the server and returns the adjacent vertices
+g.WithStrategies(new EdgeLabelVerificationStrategy(logWarning: true))
+     .V(1).Out().ToList();
+
+// logs a warning on the server and then results in ResponseException
+g.WithStrategies(new EdgeLabelVerificationStrategy(logWarning: true, throwException: true))
      .V(1).Out().Iterate();
 ----
 [source,javascript]
@@ -7374,6 +7408,14 @@ g.withStrategies(new EdgeLabelVerificationStrategy({ throwException: true }))
 ----
 # results in GremlinServerError - as out() does not have a label specified
 (g.with_strategies(EdgeLabelVerificationStrategy(throw_exception=True))
+  .V(1).out().iterate())
+
+# logs a warning on the server and returns the adjacent vertices
+(g.with_strategies(EdgeLabelVerificationStrategy(log_warning=True))
+  .V(1).out().to_list())
+
+# logs a warning on the server and then results in GremlinServerError
+(g.with_strategies(EdgeLabelVerificationStrategy(log_warning=True, throw_exception=True))
   .V(1).out().iterate())
 ----
 
