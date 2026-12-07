@@ -159,6 +159,14 @@ including one that stopped early:
 mvn exec:java -Dexec.mainClass=org.apache.tinkerpop.gremlin.fluency.Snapshot -Dexec.args=<run-directory>
 ```
 
+When the differential pass has changed since a run was made, the run's passes can be checked again without calling
+any agent. The attempts and how they were scored stay as they were, and the result is written as a new run beside the
+original, named after it, with a `recheckOf` entry in its `run.json` that names the original run and its commit:
+
+```bash
+mvn exec:java -Dexec.mainClass=org.apache.tinkerpop.gremlin.fluency.Recheck -Dexec.args=<run-directory>
+```
+
 ### Writing a matrix
 
 ```yaml

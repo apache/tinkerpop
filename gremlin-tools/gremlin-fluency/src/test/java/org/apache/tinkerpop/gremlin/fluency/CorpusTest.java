@@ -128,7 +128,12 @@ public class CorpusTest {
     }
 
     static IntentScenario find(final String name) {
-        return corpus.getScenarios().stream().filter(s -> s.getName().equals(name)).findFirst().
-                orElseThrow(() -> new AssertionError("No scenario " + name));
+        final IntentScenario scenario = findOrNull(name);
+        if (null == scenario) throw new AssertionError("No scenario " + name);
+        return scenario;
+    }
+
+    static IntentScenario findOrNull(final String name) {
+        return corpus.getScenarios().stream().filter(s -> s.getName().equals(name)).findFirst().orElse(null);
     }
 }
