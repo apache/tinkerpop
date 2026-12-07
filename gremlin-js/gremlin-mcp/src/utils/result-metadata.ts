@@ -22,7 +22,6 @@
  */
 
 import { Effect } from 'effect';
-import type { GremlinResultItem } from '../gremlin/models/index.js';
 
 export interface ResultMetadata {
   totalCount: number;
@@ -39,7 +38,7 @@ export interface ResultMetadata {
  * Calculate comprehensive metadata from parsed Gremlin results.
  */
 export const calculateResultMetadata = (
-  results: GremlinResultItem[]
+  results: readonly unknown[]
 ): Effect.Effect<ResultMetadata, never> =>
   Effect.sync(() => {
     let vertexCount = 0;

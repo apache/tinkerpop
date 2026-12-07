@@ -122,8 +122,11 @@ export type GremlinResultItem = z.infer<typeof GremlinResultItemSchema>;
  * Gremlin query result with typed results and status.
  */
 export const GremlinQueryResultSchema = z.object({
-  /** Query results array with typed items */
-  results: z.array(GremlinResultItemSchema),
+  /**
+   * Query results as rendered JSON. They are not checked against GremlinResultItemSchema, which a valid result such as
+   * the elementMap() of a vertex with a "type" property does not match.
+   */
+  results: z.array(z.unknown()),
   /** Status message about the query execution */
   message: z.string(),
 });

@@ -18,208 +18,192 @@
  */
 
 /**
- * @fileoverview Gremlin result parsing with type-safe transformations.
+ * @fileoverview Renders Gremlin driver results as plain JSON.
  *
- * Handles the complex task of converting raw Gremlin driver results into standardized,
- * serializable objects. Manages various result formats from different Gremlin
- * implementations and normalizes them for MCP consumption.
+ * The gremlin-javascript driver deserializes results into JavaScript values: graph elements, paths and trees, but also
+ * Date, Set, Map with keys of any kind, bigint and Buffer. MCP responses are text, so each value is rendered as JSON
+ * that keeps all of its content but not its type. Rendering never fails and never drops content: a value of a kind not
+ * recognized here is rendered as its string form.
  */
 
-import { z } from 'zod';
-import { GremlinResultItemSchema } from '../gremlin/models/index.js';
-import { calculateResultMetadata } from './result-metadata.js';
 import { Effect } from 'effect';
+import { calculateResultMetadata } from './result-metadata.js';
 import { Errors } from '../errors.js';
 
-/**
- * Type guard for objects with specific constructor names.
- *
- * @param obj - Object to check
- * @param name - Expected constructor name
- * @returns True if object has the specified constructor name
- *
- * Critical for identifying native Gremlin driver types (Vertex, Edge, etc.)
- * which need special handling during result transformation.
- */
-function hasConstructorName(
-  obj: unknown,
-  name: 'Vertex' | 'Edge' | 'Path' | 'Property' | 'VertexProperty'
-): boolean {
+type Rendered = null | boolean | number | string | Rendered[] | { [key: string]: Rendered };
+
+function constructorName(value: object): string | undefined {
+  const ctor = (value as { constructor?: { name?: unknown } }).constructor;
+  return ctor && typeof ctor.name === 'string' ? ctor.name : undefined;
+}
+
+function isEnumValue(value: object): value is { typeName: string; elementName: string } {
+  const v = value as { typeName?: unknown; elementName?: unknown };
   return (
-    obj !== null &&
-    typeof obj === 'object' &&
-    'constructor' in obj &&
-    typeof obj.constructor === 'function' &&
-    obj.constructor.name === name
+    constructorName(value) === 'EnumValue' &&
+    typeof v.typeName === 'string' &&
+    typeof v.elementName === 'string'
+  );
+}
+
+function isTree(
+  value: object
+): value is { rootNodes(): unknown[]; childAt(key: unknown): unknown } {
+  const v = value as { rootNodes?: unknown; childAt?: unknown };
+  return (
+    constructorName(value) === 'Tree' &&
+    typeof v.rootNodes === 'function' &&
+    typeof v.childAt === 'function'
   );
 }
 
 /**
- * Type guard and interface for raw vertex objects
+ * The text a map key is written as. A graph element is written as its id, an enum such as T.id as its name and any
+ * other value as its string form.
  */
-interface RawVertex {
-  id: unknown;
-  label: string;
-  properties?: unknown;
-}
-
-function isRawVertex(obj: unknown): obj is RawVertex {
-  return (
-    obj !== null &&
-    typeof obj === 'object' &&
-    'id' in obj &&
-    'label' in obj &&
-    typeof obj.label === 'string'
-  );
-}
-
-/**
- * Type guard and interface for raw edge objects
- */
-interface RawEdge {
-  id: unknown;
-  label: string;
-  inV?: unknown;
-  outV?: unknown;
-  properties?: unknown;
-}
-
-function isRawEdge(obj: unknown): obj is RawEdge {
-  return (
-    obj !== null &&
-    typeof obj === 'object' &&
-    'id' in obj &&
-    'label' in obj &&
-    typeof obj.label === 'string'
-  );
-}
-
-/**
- * Type guard and interface for raw path objects
- */
-interface RawPath {
-  labels?: unknown;
-  objects?: unknown;
-}
-
-function isRawPath(obj: unknown): obj is RawPath {
-  return obj !== null && typeof obj === 'object';
-}
-
-/**
- * Type guard and interface for raw property objects
- */
-interface RawProperty {
-  key?: string;
-  label?: string;
-  value: unknown;
-}
-
-function isRawProperty(obj: unknown): obj is RawProperty {
-  return obj !== null && typeof obj === 'object' && 'value' in obj;
-}
-
-/**
- * Zod schema with preprocessing for raw Gremlin results.
- *
- * @description Transforms native Gremlin driver types into standardized objects before validation.
- *
- * Preprocessing pipeline:
- * 1. Detects and transforms native driver types (Vertex, Edge, Path, Property)
- * 2. Converts ES6 Maps to plain objects
- * 3. Adds type discriminators for schema validation
- * 4. Handles various result formats from different Gremlin implementations
- *
- * Critical for cross-driver compatibility - different Gremlin servers return
- * results in slightly different formats.
- */
-const GremlinPreprocessedResultSchema = z.preprocess((arg: unknown) => {
-  // Pass through primitives and null/undefined, which Zod can handle directly.
-  if (arg === null || typeof arg !== 'object') {
-    return arg;
-  }
-
-  // Handle native Gremlin structure types by checking their constructor name
-  // and transforming them into plain objects with a 'type' discriminator.
-  if (hasConstructorName(arg, 'Vertex') && isRawVertex(arg)) {
-    return { ...arg, type: 'vertex' };
-  }
-
-  if (hasConstructorName(arg, 'Edge') && isRawEdge(arg)) {
-    return { ...arg, type: 'edge' };
-  }
-
-  if (hasConstructorName(arg, 'Path') && isRawPath(arg)) {
-    return {
-      labels: Array.isArray(arg.labels) ? arg.labels.map(String) : [],
-      objects: arg.objects,
-      type: 'path',
-    };
-  }
-
-  if (
-    (hasConstructorName(arg, 'Property') || hasConstructorName(arg, 'VertexProperty')) &&
-    isRawProperty(arg)
-  ) {
-    return {
-      key: arg.key || arg.label || '',
-      value: arg.value,
-      type: 'property',
-    };
-  }
-
-  // Convert ES6 Maps to plain objects so Zod can parse them.
-  if (arg instanceof Map) {
-    return Object.fromEntries(arg.entries());
-  }
-
-  // If a generic object looks like a vertex or edge (e.g., from a different driver
-  // or a simple JSON response), add the 'type' discriminator to help Zod parse it.
-  if ('id' in arg && 'label' in arg) {
-    if ('properties' in arg && !('inV' in arg) && !('outV' in arg) && isRawVertex(arg)) {
-      return { ...arg, type: 'vertex' };
+function keyText(key: unknown): string {
+  if (typeof key === 'string') return key;
+  if (key !== null && typeof key === 'object') {
+    const name = constructorName(key);
+    if (name === 'Vertex' || name === 'Edge' || name === 'VertexProperty') {
+      return String(renderValue((key as { id: unknown }).id));
     }
-    if ('inV' in arg && 'outV' in arg && isRawEdge(arg)) {
-      return { ...arg, type: 'edge' };
-    }
+    if (isEnumValue(key)) return key.elementName;
+  }
+  return String(key);
+}
+
+function renderNumber(value: number): Rendered {
+  // JSON has no NaN or Infinity, and JSON.stringify would turn them into null
+  return Number.isFinite(value) ? value : String(value);
+}
+
+function renderProperties(properties: unknown): Rendered | undefined {
+  if (properties === undefined || properties === null) return undefined;
+  if (Array.isArray(properties))
+    return properties.length === 0 ? undefined : properties.map(renderValue);
+  return renderValue(properties);
+}
+
+function renderElement(value: object, type: 'vertex' | 'edge'): Rendered {
+  const element = value as {
+    id: unknown;
+    label: unknown;
+    labels?: unknown;
+    properties?: unknown;
+    inV?: unknown;
+    outV?: unknown;
+  };
+  const rendered: { [key: string]: Rendered } = {
+    id: renderValue(element.id),
+    label: renderValue(element.label),
+  };
+  // label is only the first of a multi-label element's labels
+  if (element.labels instanceof Set && element.labels.size > 1)
+    rendered['labels'] = renderValue(element.labels);
+  if (type === 'edge') {
+    rendered['inV'] = renderValue(element.inV);
+    rendered['outV'] = renderValue(element.outV);
+  }
+  const properties = renderProperties(element.properties);
+  if (properties !== undefined) rendered['properties'] = properties;
+  rendered['type'] = type;
+  return rendered;
+}
+
+function renderMap(map: Map<unknown, unknown>): Rendered {
+  const keys = [...map.keys()].map(keyText);
+  // a map becomes an object only when no two of its keys would be written the same way
+  if (new Set(keys).size === keys.length) {
+    const rendered: { [key: string]: Rendered } = {};
+    let i = 0;
+    for (const value of map.values()) rendered[keys[i++] as string] = renderValue(value);
+    return rendered;
+  }
+  return [...map.entries()].map(([key, value]) => ({
+    key: renderValue(key),
+    value: renderValue(value),
+  }));
+}
+
+function renderTree(tree: { rootNodes(): unknown[]; childAt(key: unknown): unknown }): Rendered {
+  return tree
+    .rootNodes()
+    .map(node => ({ key: renderValue(node), children: renderValue(tree.childAt(node)) }));
+}
+
+/**
+ * Renders one value from the driver as JSON, keeping all of its content but not its type.
+ */
+export function renderValue(value: unknown): Rendered {
+  if (value === null || value === undefined) return null;
+  switch (typeof value) {
+    case 'string':
+    case 'boolean':
+      return value;
+    case 'number':
+      return renderNumber(value);
+    case 'bigint':
+      // a decimal string, as a JSON number could not hold it exactly
+      return value.toString();
+    case 'object':
+      break;
+    default:
+      return String(value);
   }
 
-  // Let arrays and other plain objects pass through for Zod to handle.
-  return arg;
-}, GremlinResultItemSchema);
+  if (Array.isArray(value)) return value.map(renderValue);
+  if (value instanceof Set) return [...value].map(renderValue);
+  if (value instanceof Map) return renderMap(value);
+  if (value instanceof Date)
+    return Number.isNaN(value.getTime()) ? String(value) : value.toISOString();
+  if (value instanceof Uint8Array) return Buffer.from(value).toString('base64');
+
+  switch (constructorName(value)) {
+    case 'Vertex':
+      return renderElement(value, 'vertex');
+    case 'Edge':
+      return renderElement(value, 'edge');
+    case 'VertexProperty':
+    case 'Property': {
+      const property = value as { key?: unknown; label?: unknown; value: unknown };
+      return {
+        key: renderValue(property.key ?? property.label ?? ''),
+        value: renderValue(property.value),
+        type: 'property',
+      };
+    }
+    case 'Path': {
+      const path = value as { labels?: unknown; objects?: unknown };
+      return {
+        labels: Array.isArray(path.labels) ? path.labels.map(renderValue) : [],
+        objects: renderValue(path.objects ?? []),
+        type: 'path',
+      };
+    }
+    default:
+      break;
+  }
+  if (isTree(value)) return renderTree(value);
+  if (isEnumValue(value)) return value.toString();
+
+  if (Object.getPrototypeOf(value) === Object.prototype || Object.getPrototypeOf(value) === null) {
+    const rendered: { [key: string]: Rendered } = {};
+    for (const [key, entry] of Object.entries(value)) rendered[key] = renderValue(entry);
+    return rendered;
+  }
+  return String(value);
+}
 
 /**
- * Parses a single raw Gremlin result into a typed, serializable object.
- *
- * @param rawResult - Raw result item from Gremlin query
- * @returns Validated and typed result item
- *
- * Uses the preprocessing schema to handle driver-specific transformations.
- */
-export const parseGremlinResultItem = (rawResult: unknown) =>
-  Effect.try({
-    try: () => GremlinPreprocessedResultSchema.parse(rawResult),
-    catch: error => Errors.parse('Failed to parse Gremlin result item', rawResult, error),
-  });
-
-/**
- * Parses an array of raw Gremlin results into typed objects.
- */
-export const parseGremlinResults = (rawResults: unknown[]) =>
-  Effect.all(rawResults.map(parseGremlinResultItem));
-
-/**
- * Enhanced result parser with comprehensive metadata generation.
- *
- * @param rawResults - Array of raw Gremlin query results
- * @returns Parsed results with detailed type and structure metadata
- *
- * Provides additional context about result composition, useful for
- * understanding query output patterns and debugging.
+ * Renders each result from the driver and describes what kinds of results they are.
  */
 export const parseGremlinResultsWithMetadata = (rawResults: unknown[]) =>
   Effect.gen(function* () {
-    const results = yield* parseGremlinResults(rawResults);
-    const metadata = calculateResultMetadata(results);
+    const results = yield* Effect.try({
+      try: () => rawResults.map(renderValue),
+      catch: error => Errors.parse('Failed to render Gremlin results', rawResults, error),
+    });
+    const metadata = yield* calculateResultMetadata(results);
     return { results, metadata };
   });
