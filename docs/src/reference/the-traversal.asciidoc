@@ -3406,32 +3406,33 @@ The following `MATCH` patterns are supported:
 |`(n {key: 'value'})` |Inline property filter — matches vertices where property `key` equals the literal value
 |`(n:Label {key: 'value'})` |Named, labeled, and filtered node — combines a label constraint with a property filter
 |`(n {key: $param})` |Parameter reference — value is resolved from the params map supplied to `match(String, Map)` at execution time
-|`-[]->`  |Anonymous directed edge
-|`-[e]->` |Named directed edge — binds the edge to variable `e`
-|`-[:Label]->` |Labeled directed edge
-|`-[e:Label]->` |Named and labeled directed edge
-|`-[e:Label {key: 'value'}]->` |Named, labeled directed edge with an inline property filter
-|`-[e:Label {key: $param}]->` |Named, labeled directed edge with a parameter reference
-|`<-[]-`  |Anonymous reverse directed edge
-|`<-[e]-` |Named reverse directed edge
-|`<-[:Label]-` |Labeled reverse directed edge
-|`<-[e:Label]-` |Named and labeled reverse directed edge
-|`<-[e:Label {key: 'value'}]-` |Named, labeled reverse directed edge with an inline property filter
+|`+-[]->+`  |Anonymous directed edge
+|`+-[e]->+` |Named directed edge — binds the edge to variable `e`
+|`+-[:Label]->+` |Labeled directed edge
+|`+-[e:Label]->+` |Named and labeled directed edge
+|`+-[e:Label {key: 'value'}]->+` |Named, labeled directed edge with an inline property filter
+|`+-[e:Label {key: $param}]->+` |Named, labeled directed edge with a parameter reference
+|`+<-[]-+`  |Anonymous reverse directed edge
+|`+<-[e]-+` |Named reverse directed edge
+|`+<-[:Label]-+` |Labeled reverse directed edge
+|`+<-[e:Label]-+` |Named and labeled reverse directed edge
+|`+<-[e:Label {key: 'value'}]-+` |Named, labeled reverse directed edge with an inline property filter
 |`-[]-`   |Anonymous undirected edge — matches edges in either direction
 |`-[e]-`  |Named undirected edge
 |`-[:Label]-` |Labeled undirected edge
 |`-[e:Label]-` |Named and labeled undirected edge
 |`-[e:Label {key: 'value'}]-` |Named, labeled undirected edge with an inline property filter
-|`-[e:Label]->{m,n}` |Quantified edge that matches a walk of `m` to `n` edges
-|`-[e:Label]->{m}` |Quantified edge that matches a walk of exactly `m` edges
-|`-[e:Label]->{m,}` |Quantified edge that matches a walk of `m` or more edges
-|`-[e:Label]->+` |Quantified edge that matches a walk of one or more edges, equivalent to `{1,}`
+|`+-[e:Label]->{m,n}+` |Quantified edge that matches a walk of `m` to `n` edges
+|`+-[e:Label]->{m}+` |Quantified edge that matches a walk of exactly `m` edges
+|`+-[e:Label]->{m,}+` |Quantified edge that matches a walk of `m` or more edges
+|`+-[e:Label]->++` |Quantified edge that matches a walk of one or more edges, equivalent to `{1,}`
 |`-[e:Label]-{m,n}` |Quantified undirected edge that matches a walk of `m` to `n` edges, each followed in either direction
 |`-[e:Label]-+` |Quantified undirected edge that matches a walk of one or more edges, each followed in either direction
 |=========================================================
 
-Multiple comma-separated path patterns are supported in a single `MATCH` clause. Patterns that share a variable
-name are joined on that variable, which must resolve to the same element across all patterns. There is no `RETURN`
+Multiple comma-separated path patterns are supported in a single `MATCH` clause. Patterns that share a node variable
+are joined on that variable, which must resolve to the same vertex across all patterns (see
+<<tinkergql-variable-reuse>>). There is no `RETURN`
 clause — `match()` always returns the full binding `Map` and any projection is performed with Gremlin steps like
 `select()`. An undirected edge pattern, quantified or not, matches a self-loop once, unlike `bothE()`, which returns
 it once for each of its ends.
@@ -3473,7 +3474,7 @@ g.match("MATCH (a:person {name: 'marko'})-[r]-{3}(a)").
 <2> `dedup()` reduces the result to distinct endpoints.
 <3> The marko, josh and lop triangle is walked once in each direction.
 
-A plain anonymous edge such as `-[]->` produces at most one row for each vertex it reaches, while a named edge or any
+A plain anonymous edge such as `+-[]->+` produces at most one row for each vertex it reaches, while a named edge or any
 quantified edge, including `{1}`, produces one row per edge. The difference appears where parallel edges join two
 vertices:
 
@@ -3571,11 +3572,15 @@ contain spaces, hyphens, or non-ASCII Unicode characters cannot currently be ref
 For example, `MATCH (n:my-label)` and `MATCH (n {my-key: 1})` are not parseable; use simple alphanumeric
 identifiers instead. This is a known limitation of the grammar and may be addressed in a future release.
 
+[[tinkergql-variable-reuse]]
 ===== Variable Reuse and Multi-Pattern Joins
 
 When the same variable appears in multiple comma-separated patterns, it acts as a join key where every element
-bound to that variable must be the same graph element across all patterns. Variable names must be unique within
-a single element role — a name that refers to a node in one pattern cannot refer to an edge in another:
+bound to that variable must be the same graph element across all patterns. Every comma-separated pattern must
+connect to the others through at least one shared node variable. A shared edge variable does not join two
+patterns, so a `MATCH` whose patterns are not all linked by node variables is rejected as having disconnected
+components. Variable names must be unique within a single element role, so a name that refers to a node in one
+pattern cannot refer to an edge in another:
 
 [source,text]
 ----
@@ -3590,6 +3595,12 @@ MATCH (n:Person)-[:KNOWS]->(m), (n:Animal)
 
 // Invalid: 'r' is used as an edge variable in one pattern and a node variable in another
 MATCH (a)-[r:KNOWS]->(b), (r:person)
+
+// Invalid: the two patterns share no node variable, and the shared edge variable 'e' does not join them
+MATCH (a)-[e]->(b), (c)-[e]->(d)
+
+// Invalid: the two patterns share no variable at all
+MATCH (a:person), (b:software)
 ----
 
 When a variable reappears without a label, any label already assigned in an earlier pattern is preserved.
@@ -3622,11 +3633,11 @@ The right-hand side of each predicate can be a literal value or a parameter refe
 [width="100%",cols="2,4",options="header"]
 |=========================================================
 |Value form |Description
-|`'text'` / `"text"` |String literal (single- or double-quoted; Java escape sequences supported: `\n`, `\t`, `\\`, etc.)
+|`+'text'+` / `+"text"+` |String literal (single- or double-quoted; Java escape sequences supported: `\n`, `\t`, `\\`, etc.)
 |`42`       |Integer literal — defaults to `Integer` if the value fits, otherwise `Long`. Type suffixes: `29i` (Integer), `30l` (Long), `5b` (Byte), `1000s` (Short), `999n` (BigInteger).
 |`3.14`     |Floating-point literal — defaults to `Double`. Type suffixes: `3.14f` (Float), `1.5d` (Double), `1.99m` (BigDecimal).
 |`true` / `false` |Boolean literal (case-insensitive)
-|`null`     |Matches elements where the property is absent
+|`null`     |Matches elements where the property is absent (lowercase only, so `NULL` and `Null` are parse errors)
 |`NaN` / `Infinity` / `+Infinity` / `-Infinity` |Special floating-point values
 |`$name`    |Parameter reference — resolved from the params map supplied to `match(String, Map)` at execution time
 |=========================================================
@@ -3694,11 +3705,11 @@ TinkerGQL is a minimal subset of ISO GQL. The following ISO GQL `MATCH` features
 |Inequality / range predicates |Only equality tests (`{key: value}`) are supported. Expressions like `n.age > 30` are not part of the grammar.
 |Zero-length quantifiers |`*`, `{0,n}`, and `{,n}` would match a path of no edges and are rejected. The minimum bound of a quantifier must be at least 1.
 |Pattern-wide edge uniqueness |Edge uniqueness is enforced within each quantified walk rather than across the whole pattern, so two walks in one match may share an edge.
-|Quantified edge variable reuse |A quantified edge variable, such as `r` in `-[r]->{1,3}`, cannot appear more than once in a `MATCH` clause.
+|Quantified edge variable reuse |A quantified edge variable, such as `r` in `+-[r]->{1,3}+`, cannot appear more than once in a `MATCH` clause.
 |Multiple labels per element |`(n:Person:Employee)` — more than one label per node pattern — is not supported.
 |`OPTIONAL MATCH` |Optional pattern matching (outer joins) is not supported.
 |Aggregation functions |`COUNT`, `SUM`, `AVG`, and similar functions are not part of the grammar.
-|OLAP / GraphComputer mode |`match(String)` does not execute in OLAP (GraphComputer) mode. `GqlDeclarativeMatchStrategy` detects a graph-computer traversal context and exits without replacing the placeholder step, resulting in an `UnsupportedOperationException` at execution time.
+|OLAP / GraphComputer mode |`match(String)` does not execute in OLAP (GraphComputer) mode. `GqlDeclarativeMatchStrategy` detects a graph-computer traversal context and exits without replacing the placeholder step, so the traversal fails at execution time. On TinkerGraph the error surfaces as an `IllegalStateException` whose root cause is an `UnsupportedOperationException` with the message "No match execution engine registered for this graph".
 |=========================================================
 
 Equivalent behaviour for `WHERE` and `RETURN` can be expressed using the standard Gremlin step vocabulary
