@@ -175,7 +175,7 @@ corpus:
 attempts: 3                        # tries per scenario per setup
 parallelism: 4                     # attempts in flight at once; 1 if left out
 timeouts: {driver: 120s, traversal: 30s}
-differential: {seeds: [1, 2, 3]}   # the perturbed graphs passes are checked on; [] turns the check off
+differential: {seeds: [1, 2, 3, 4, 5, 6, 7, 8, 9]}   # the perturbed graphs passes are checked on, the default; [] turns the check off
 setups:
   - name: reference
     driver: {builtin: reference}

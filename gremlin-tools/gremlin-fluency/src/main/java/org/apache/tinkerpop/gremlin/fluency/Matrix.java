@@ -44,7 +44,7 @@ import java.util.stream.Collectors;
  * attempts: 3                         # each scenario is tried this many times per setup
  * parallelism: 4                      # attempts in flight at once, defaults to 1
  * timeouts: {driver: 120s, traversal: 30s}
- * differential: {seeds: [1, 2, 3]}    # perturbed graphs passing attempts are checked on, [] turns the check off
+ * differential: {seeds: [1, 2, 3, 4, 5, 6, 7, 8, 9]}    # perturbed graphs passes are checked on, the default; [] turns it off
  * setups:
  *   - name: sonnet-none
  *     model: claude-sonnet-5-5
@@ -57,6 +57,7 @@ import java.util.stream.Collectors;
  */
 public final class Matrix {
     private static final Pattern DURATION = Pattern.compile("(\\d+)(ms|s|m)");
+    private static final List<Integer> DEFAULT_SEEDS = Arrays.asList(1, 2, 3, 4, 5, 6, 7, 8, 9);
 
     private final List<String> graphs;
     private final int attempts;
@@ -137,7 +138,8 @@ public final class Matrix {
         final Duration traversalTimeout = duration(timeouts.getOrDefault("traversal", "30s"));
 
         final Map<String, Object> differential = (Map<String, Object>) map.getOrDefault("differential", Collections.emptyMap());
-        final List<Long> seeds = ((List<Number>) differential.getOrDefault("seeds", Arrays.asList(1, 2, 3))).stream().
+        // each seed is one more perturbed graph to check passes on, which costs no agent calls
+        final List<Long> seeds = ((List<Number>) differential.getOrDefault("seeds", DEFAULT_SEEDS)).stream().
                 map(Number::longValue).collect(Collectors.toList());
 
         final List<Setup> setups = new ArrayList<>();
