@@ -2061,8 +2061,9 @@ property entries specified by propertyKeys. If the list is empty, then all prope
 *Considerations:*
 
 The label format in the map is controlled by source-level `with("multilabel")` and `with("singlelabel")` options, not
-by the number of labels the graph permits per element. When `"multilabel"` is present, the element's full label set is emitted under a `labels` key as a
-`SET<STRING>`. When `"singlelabel"` is present, a single `label` key is emitted as a `STRING`. The two options are mutually exclusive. Configuring both
+by the number of labels the graph permits per element. When `"multilabel"` is present, the element's full label set is emitted under a `T.labels` key as a
+`SET<STRING>`; because this is uniform across element types, an edge (always single-label) reports its one label as a
+one-element `SET` under `T.labels`. When `"singlelabel"` is present, a single `T.label` key is emitted as a `STRING`. The two options are mutually exclusive. Configuring both
 `"multilabel"` and `"singlelabel"` on the same source is rejected with a `State Error`. Note that it is a
 provider choice whether an unconfigured `GraphTraversal` defaults to `multilabel` or `singlelabel` semantics. The
 reference implementation defaults to `singlelabel` semantics.
@@ -2284,8 +2285,7 @@ None
 
 * `has(key)` filters to elements that have the specified property (existence check).
 * `has(T.label, value)` is equivalent to `hasLabel(value)`. `has(T.id, value)` is equivalent to `hasId(value)`.
-* `has(T.labels, value)` is equivalent to `has(T.label, value)` and `hasLabel(value)`, matching when any of the
-  element's labels satisfies the comparison.
+* `has(T.labels, value)` is equivalent to `has(T.label, value)` and `hasLabel(value)`.
 * When the domain is a `Property` (e.g., from `properties()`), `T.key` and `T.value` accessors are used to filter
   by property key or property value respectively.
 * When the predicate value for `T.id` is a `STRING`, the element's `id().toString()` is used for comparison.
@@ -2861,7 +2861,7 @@ or else another `MAP` used to search for that `Vertex`
 
 The `searchCreate` and `onCreate` `MAP` instances must consist of any combination of:
 
-* `T` - `id`, `label` (or its multi-label form `labels`)
+* `T` - `id`, `label`
 * `Direction` - `IN` or `to`, `OUT` or `from`
 * Arbitrary `STRING` keys (which are assumed to be vertex properties).
 
@@ -2903,16 +2903,9 @@ with `mergeV` via a `select` operation.
 *Exceptions:*
 
 * `MAP` arguments are validated for their keys resulting in exception if they do not meet requirements defined above.
-* Use of `T.label` or `T.labels` should have a value that is a `STRING` or a `SET<STRING>` holding at most one label,
-  as an edge always has exactly one label. An empty `SET` is treated as if the label were omitted,
-  so it does not constrain the search and a created edge gets the default label. `T.label` and `T.labels` may not
-  both appear in the same `MAP`.
-* A `T.label` or `T.labels` key in `onMatch` results in exception, as the label of an existing edge cannot change. A
-  constant `onMatch` `MAP` is rejected when the option is given; one produced by a traversal is rejected when an edge
-  is matched.
+* Use of `T.label` should always have a value that is a `STRING`. The multi-label `T.labels` token is a vertex token
+  and is not accepted by `mergeE()`, as edges carry a single label.
 * If `T.id`, `T.label`, and/or `Direction.IN/OUT` are specified in `searchCreate`, they cannot be overridden in `onCreate`.
-  Labels are compared as label sets whether given with `T.label` or `T.labels`, and an empty label `SET` on either side
-  counts as no label.
 * Each of `onCreate`, `onMatch`, `outV` and `inV` may be specified with `option()` at most once. A repeated option
 results in exception at traversal construction rather than the later value silently replacing the earlier one.
 * For late binding of the from and to vertices, `Direction.OUT` must be set to `Merge.outV` and `Direction.IN` must
@@ -3723,8 +3716,9 @@ keys, the resulting map entry contains a `LIST` of the values. An `Edge` and a `
 value per key and the value is returned directly.
 
 The label format in the map is controlled by source-level `with("multilabel")` and `with("singlelabel")` options, not
-by the number of labels the graph permits per element. When `"multilabel"` is present, the element's full label set is emitted under a `labels` key as a
-`SET<STRING>`. When `"singlelabel"` is present, a single `label` key is emitted as a `STRING`. The two options are mutually exclusive. Configuring both
+by the number of labels the graph permits per element. When `"multilabel"` is present, the element's full label set is emitted under a `T.labels` key as a
+`SET<STRING>`; because this is uniform across element types, an edge (always single-label) reports its one label as a
+one-element `SET` under `T.labels`. When `"singlelabel"` is present, a single `T.label` key is emitted as a `STRING`. The two options are mutually exclusive. Configuring both
 `"multilabel"` and `"singlelabel"` on the same source is rejected with a `State Error`. Note that it is a
 provider choice whether an unconfigured `GraphTraversal` defaults to `multilabel` or `singlelabel` semantics. The
 reference implementation defaults to `singlelabel` semantics.

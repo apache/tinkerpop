@@ -346,6 +346,28 @@ public class LabelMutationStepTest {
         g.addV("person").property(T.labels, new LinkedHashSet<>(Arrays.asList("employee"))).iterate();
     }
 
+    // --- parameterized (GValue) multi-label addV ---
+
+    @Test
+    public void shouldCreateMultiLabelVertexFromParameterizedLabelSet() {
+        // a GValue-wrapped label set (as produced by a parameterized gremlin-lang addV) resolves and executes,
+        // creating a multi-label vertex - start-step form (g.addV())
+        final Vertex v = g.addV().property(T.labels,
+                org.apache.tinkerpop.gremlin.process.traversal.step.GValue.of("l",
+                        new LinkedHashSet<>(Arrays.asList("person", "employee")))).next();
+        assertThat(v.labels(), containsInAnyOrder("person", "employee"));
+    }
+
+    @Test
+    public void shouldCreateMultiLabelVertexFromParameterizedLabelSetMidTraversal() {
+        // same parameterized multi-label addV, but the mid-traversal form (AddVertexStep, not the start step),
+        // so the twin asConcreteStep GValue-collection branch is exercised at execution too
+        final Vertex v = g.inject(1).addV().property(T.labels,
+                org.apache.tinkerpop.gremlin.process.traversal.step.GValue.of("l",
+                        new LinkedHashSet<>(Arrays.asList("person", "employee")))).next();
+        assertThat(v.labels(), containsInAnyOrder("person", "employee"));
+    }
+
     // --- GraphTraversalSource multi-label addV test ---
 
     @Test
@@ -392,59 +414,6 @@ public class LabelMutationStepTest {
         assertThat(g.V().hasLabel("person").hasLabel("employee").toList(), hasSize(1));
         // hasLabel("person").hasLabel("nonexistent") is AND  - vertex doesn't have "nonexistent"
         assertThat(g.V().hasLabel("person").hasLabel("nonexistent").toList(), hasSize(0));
-    }
-
-    // --- edges: T.labels is accepted with at most one label ---
-
-    @Test
-    public void shouldCreateEdgeWithSingleLabelSetViaAddE() {
-        final Vertex v = g.addV("person").next();
-        // addE("edge") gives the default label, which property(T.labels) may still replace
-        final Edge e = g.V(v).addE(Edge.DEFAULT_LABEL).to(v).property(T.labels, Set.of("knows")).next();
-        assertThat(e.labels(), is(Set.of("knows")));
-    }
-
-    @Test
-    public void shouldKeepDefaultEdgeLabelForEmptyLabelsViaAddE() {
-        final Vertex v = g.addV("person").next();
-        final Edge e = g.V(v).addE(Edge.DEFAULT_LABEL).to(v).property(T.labels, Set.of()).next();
-        assertThat(e.labels(), is(Set.of(Edge.DEFAULT_LABEL)));
-    }
-
-    @Test
-    public void shouldRoundTripEdgeElementMapThroughMergeE() {
-        final Vertex v = g.addV("person").next();
-        g.V(v).addE("knows").to(v).iterate();
-        final Map<Object, Object> m = g.with("multilabel").E().elementMap().next();
-        final Map<Object, Object> merge = new LinkedHashMap<>();
-        merge.put(T.labels, m.get(T.labels));
-        merge.put(Direction.OUT, ((Map<?, ?>) m.get(Direction.OUT)).get(T.id));
-        merge.put(Direction.IN, ((Map<?, ?>) m.get(Direction.IN)).get(T.id));
-        g.mergeE(merge).iterate();
-        assertThat(g.E().toList(), hasSize(1));
-    }
-
-    @Test(expected = UnsupportedOperationException.class)
-    public void shouldRejectLabelChangeOnMatchViaMergeE() {
-        final Vertex v = g.addV("person").next();
-        g.V(v).addE("knows").to(v).iterate();
-        final Map<Object, Object> merge = new LinkedHashMap<>();
-        merge.put(T.label, "knows");
-        merge.put(Direction.OUT, v.id());
-        merge.put(Direction.IN, v.id());
-        g.mergeE(merge).option(Merge.onMatch, Map.of(T.labels, "likes")).iterate();
-    }
-
-    @Test
-    public void shouldLetOnCreateLabelThroughEmptySearchLabelsViaMergeE() {
-        // mergeE normalizes its maps on its own path, so the mergeV feature scenario does not cover it
-        final Vertex v = g.addV("person").next();
-        final Map<Object, Object> merge = new LinkedHashMap<>();
-        merge.put(T.labels, Set.of());
-        merge.put(Direction.OUT, v.id());
-        merge.put(Direction.IN, v.id());
-        final Edge e = g.mergeE(merge).option(Merge.onCreate, Map.of(T.labels, "knows")).next();
-        assertThat(e.label(), is("knows"));
     }
 
     // --- index consistency: add → drop → re-add cycle ---

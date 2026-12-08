@@ -94,7 +94,9 @@ public enum T implements Function<Element, Object> {
         }
     },
     /**
-     * Labels (representing Element.labels()). Declared last so that the ordinals of the pre-existing tokens are
+     * Labels (representing Element.labels()). The singular {@link #label} token is intentionally retained and not
+     * deprecated, even though {@link Element#label()} is: it remains the single-label accessor and the creation
+     * token, and edges always carry exactly one label. Declared last so that the ordinals of the pre-existing tokens are
      * unchanged, as ordinal-based serializers such as Gryo depend on them.
      *
      * @since 4.0.0

@@ -96,8 +96,11 @@ public class HasContainer implements Serializable, Cloneable, Predicate<Element>
     }
 
     protected boolean testLabel(final Element element) {
-        // Test against all labels for multi-label support.
-        // For single-label elements this is equivalent to testing element.label().
+        // Test the predicate against each label (any-match / membership), for multi-label support; for single-label
+        // elements this is equivalent to testing element.label(). has(T.labels, P) deliberately carries no
+        // set-equality meaning: the predicate is applied per label, so a collection value (e.g. has(T.labels, [a,b]))
+        // matches no single label. Use within(...) to match any of several labels, or by(T.labels) to compare the
+        // whole set.
         for (final String label : element.labels()) {
             if (this.predicate.test(label)) {
                 return true;

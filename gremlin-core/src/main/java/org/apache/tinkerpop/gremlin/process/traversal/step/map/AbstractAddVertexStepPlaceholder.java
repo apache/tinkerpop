@@ -22,6 +22,7 @@ import org.apache.tinkerpop.gremlin.process.traversal.Traversal;
 import org.apache.tinkerpop.gremlin.process.traversal.step.GValue;
 import org.apache.tinkerpop.gremlin.process.traversal.step.GValueHolder;
 import org.apache.tinkerpop.gremlin.process.traversal.step.util.event.Event;
+import org.apache.tinkerpop.gremlin.structure.T;
 import org.apache.tinkerpop.gremlin.structure.Vertex;
 
 import java.util.Collection;
@@ -55,15 +56,28 @@ public abstract class AbstractAddVertexStepPlaceholder<S> extends AbstractAddEle
 
     @Override
     public void setLabel(Object label) {
-        // An explicit empty label collection means "no label provided": leave the label unset so vertex
-        // creation applies the graph's LabelCardinality default (no labels under ZERO_OR_MORE), matching the
-        // concrete step and graph.addVertex(). Flipping userProvidedLabel here would instead materialize the
-        // default label.
+        // An explicit empty label collection means "no label provided": reset to the unset/default state,
+        // overriding any label already set, so the outcome is deterministic regardless of how many times
+        // setLabel() is called. Vertex creation then applies the graph's LabelCardinality default (no labels
+        // under ZERO_OR_MORE), matching the concrete step and graph.addVertex().
         if (label instanceof Collection && ((Collection<?>) label).isEmpty()) {
+            this.label = getDefaultLabel();
+            userProvidedLabel = false;
             return;
         }
         super.setLabel(label);
         userProvidedLabel = true;
+    }
+
+    @Override
+    public void addProperty(final Object key, final Object value) {
+        // T.labels is accepted as a synonym for T.label on vertex creation (multi-label support); edges are
+        // single-label and do not take T.labels.
+        if (key == T.labels) {
+            setLabel(value);
+            return;
+        }
+        super.addProperty(key, value);
     }
 
     @Override

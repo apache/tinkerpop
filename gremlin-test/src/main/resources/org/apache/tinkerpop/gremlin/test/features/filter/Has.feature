@@ -1131,3 +1131,31 @@ Feature: Step - has()
       | lagoon |
       | canopy |
       | dr_gremlin |
+
+  Scenario: g_V_hasXT_labels_personX_valuesXnameX
+    Given the modern graph
+    And the traversal of
+      """
+      g.V().has(T.labels, "person").values("name")
+      """
+    When iterated to list
+    Then the result should be unordered
+      | result |
+      | marko |
+      | vadas |
+      | josh |
+      | peter |
+
+  @MultiLabel
+  Scenario: g_withXmultilabelX_V_hasXT_labels_withinXbird_reptileXX_valuesXnameX
+    Given the zoo graph
+    And the traversal of
+      """
+      g.with("multilabel").V().has(T.labels, P.within("bird", "reptile")).values("name")
+      """
+    When iterated to list
+    Then the result should be unordered
+      | result |
+      | tux |
+      | atlas |
+      | monty |

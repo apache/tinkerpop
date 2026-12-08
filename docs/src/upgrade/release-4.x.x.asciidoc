@@ -555,9 +555,9 @@ link:https://tinkerpop.apache.org/docs/4.0.0-beta.4/dev/provider/#gremlin-semant
 The `T` enum gains a `labels` token as the token-level analogue of the `labels()` step and
 `Element.labels()`, completing the multi-label API. `T.labels` projects an element's full label set as a
 `Set<String>` and is accepted wherever the existing tokens are, including `by()`, `has()`, `mergeV()`,
-`addV()`, and as a map key. Because an edge always has exactly one label, `mergeE()` and `addE()` accept `T.labels`
-with at most one label, where an empty set is treated as an omitted label. It complements `T.label`, which
-continues to produce a single label through the deprecated `Element.label()`.
+`addV()`, and as a map key. It is a vertex token: edges carry a single label, so `addE()` and `mergeE()` continue to
+take the edge label under `T.label` only. It complements `T.label`, which continues to produce a single label through
+the deprecated `Element.label()`.
 
 [source,groovy]
 ----

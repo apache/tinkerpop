@@ -283,17 +283,19 @@ public class AddVertexStartStep extends AbstractStep<Vertex, Vertex> implements 
             userProvidedLabel = false;
             return;
         }
+        // An explicit empty label collection means "no label provided": reset to no-label, overriding any
+        // label already set, so the outcome is deterministic regardless of call order.
+        if (label instanceof Collection && ((Collection<?>) label).isEmpty()) {
+            this.label = null;
+            userProvidedLabel = false;
+            return;
+        }
         if (userProvidedLabel) {
             throw new IllegalArgumentException(String.format("Vertex T.label has already been set to [%s] and cannot be overridden with [%s]",
                     this.label, label));
         }
         if (label instanceof Collection) {
             final Collection<?> labels = (Collection<?>) label;
-            if (labels.isEmpty()) {
-                this.label = null;
-                userProvidedLabel = false;
-                return;
-            }
             this.label = new LinkedHashSet<>(labels);
             for (final Object l : labels) {
                 if (l instanceof Traversal) {

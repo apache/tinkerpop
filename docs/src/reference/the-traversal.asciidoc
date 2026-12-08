@@ -1227,11 +1227,14 @@ unpredictably on multi-label vertices.
 ----
 g.V().group().by(label).by(values('name').fold())            <1>
 g.V().group().by(labels().fold()).by(values('name').fold())  <2>
+g.V().group().by(T.labels).by(values('name').fold())         <3>
 ----
 
 <1> `atlas` carries the "animal", "reptile", "aquatic", and "endangered" labels, but is grouped under only one of
 them, chosen non-deterministically, so this grouping is not reliable for multi-label vertices.
 <2> Grouping by the full set of labels instead keeps each animal under its own distinct combination of labels.
+<3> `by(T.labels)` groups by the same full label set; the key is a `Set` rather than the `List` that
+`labels().fold()` produces.
 Prefer this pattern with the <<labels-step,`labels()`>> step, or <<t-labels-token,`by(T.labels)`>>, over `by(label)`
 for graphs that support multiple labels per vertex. The two differ only in the type of the group key: `labels().fold()`
 produces a `List` in label iteration order, while `T.labels` produces a `Set`.
@@ -2132,8 +2135,11 @@ gml.V().has('name','tux').valueMap(true)                     <4>
 
 <1> Without `"multilabel"`, the label entry is a single string under the `T.label` key.
 <2> Per-traversal `with("multilabel")` returns all labels as a set under the <<t-labels-token,`T.labels`>> key in
-place of `T.label`, for edges and incident vertices as well. Both `mergeV()` and `mergeE()` accept `T.labels`, so
-the label entry of such a map can be passed back to them.
+place of `T.label`. The re-keying is uniform across element types: an edge, which always has exactly one label, still
+reports it as a one-element `Set` under `T.labels`, as does each incident-vertex structure. A vertex map in this form
+can be passed back to `mergeV()`, which accepts `T.labels`. An edge map cannot be passed straight to `mergeE()`: it
+does not accept `T.labels` (edges are single-label) and it expects vertex ids for `D[OUT]`/`D[IN]` rather than the
+nested vertex structures `elementMap()` emits, so an edge copy must reshape the map.
 <3> A persistent source avoids repeating `with("multilabel")` on each traversal.
 <4> `valueMap(true)` also respects the `"multilabel"` configuration.
 
@@ -3162,11 +3168,8 @@ On creation, `T.labels` is accepted as a synonym for `T.label` by <<addvertex-st
 An empty or absent label set defers to the graph's `LabelCardinality`: a `ZERO_OR_MORE` graph creates a vertex with no
 labels, while `ONE` and `ONE_OR_MORE` apply the default label. This holds regardless of which of these APIs is used.
 
-Edges always carry exactly one label, which is the `ONE` cardinality, so `T.labels` on <<addedge-step,`addE()`>> and
-<<mergeedge-step,`mergeE()`>> takes a single label, given either as a `String` or as a one-element set. Following the
-rule above, an empty set is treated as if the label were omitted: the search does not filter by label and a created
-edge gets the default label, so edges never have zero labels. A set with more than one label raises an error, as does
-any attempt to change the label of an existing edge, such as a label in `option(Merge.onMatch)`.
+`T.labels` is a vertex token. Edges always carry exactly one label, so <<addedge-step,`addE()`>> and
+<<mergeedge-step,`mergeE()`>> continue to take the single edge label under `T.label`; they do not accept `T.labels`.
 
 NOTE: `T.labels` requires matched 4.x peers when sent over the wire. Older servers or drivers do not recognize the
 token. See the upgrade documentation for cross-version compatibility details.

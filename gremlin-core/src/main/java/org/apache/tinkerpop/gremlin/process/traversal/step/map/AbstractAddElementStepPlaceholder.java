@@ -318,8 +318,7 @@ public abstract class AbstractAddElementStepPlaceholder<S, E extends Element, X 
         if (value instanceof GValue) {
             traversal.getGValueManager().register((GValue<?>) value);
         }
-        // T.labels is the multi-label form of T.label and sets the element label the same way
-        if (key == T.label || key == T.labels) {
+        if (key == T.label) {
             setLabel(value);
             return;
         }

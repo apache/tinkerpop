@@ -348,6 +348,9 @@ public abstract class MergeElementStep<S, E, C> extends FlatMapStep<S, E>
      * default, and an {@code onCreate} label is not treated as an override. The supplied Map is never mutated; a copy
      * is returned only when it changes. Expects a Map that has already passed {@link #validate}, which rejects one
      * holding both tokens.
+     * <p>
+     * This normalization is applied once at the step's input boundary (rather than teaching the search, create and
+     * onMatch paths a second token) and is deliberately kept internal: it is not part of the provider-facing API.
      *
      * @since 4.0.0
      */

@@ -230,21 +230,25 @@ public final class ElementHelper {
     }
 
     /**
-     * Extracts the value of the {@link T#label} key, or its multi-label form {@link T#labels}, from the list of
-     * arguments as a single label.
+     * Extracts a single label from the {@link T#label} key, or its multi-label form {@link T#labels}, in the list
+     * of arguments. The value may be a single {@link String} or a {@link Collection} of them; a one-element
+     * collection is reduced to its label and an empty collection yields no label. More than one label is rejected,
+     * as this accessor is single-label.
      *
      * @param keyValues a list of key/value pairs
-     * @return the value associated with {@link T#label}/{@link T#labels}
-     * @throws ClassCastException   if the value of the label is not a {@link String}
-     * @throws NullPointerException if the value for the {@link T#label} key is {@code null}
+     * @return the single label associated with {@link T#label}/{@link T#labels}, or empty if absent (or an empty
+     *         collection)
+     * @throws IllegalArgumentException if the value is not a {@link String} or {@link Collection} of them, holds more
+     *                                  than one label, or a label is invalid
      */
     public static Optional<String> getLabelValue(final Object... keyValues) {
         final int i = labelValueIndex(keyValues);
         if (i < 0)
             return Optional.empty();
-        // Cast directly so a non-String value yields ClassCastException, per this method's contract.
-        ElementHelper.validateLabel((String) keyValues[i]);
-        return Optional.of((String) keyValues[i]);
+        final Set<String> labels = asLabelSet(keyValues[i]);
+        if (labels.size() > 1)
+            throw new IllegalArgumentException(String.format("A single label was expected but found %s", labels));
+        return labels.stream().findFirst();
     }
 
     /**
@@ -291,23 +295,6 @@ public final class ElementHelper {
                     null == labelValue ? "null" : labelValue.getClass().getSimpleName()));
         }
         return labels;
-    }
-
-    /**
-     * Converts a label value to the single label of an edge. An edge always has exactly one label, so the value must
-     * be a {@link String} or a {@link Collection} holding one. An empty {@link Collection} means no label was given,
-     * as it does for vertices, so the edge gets the default label.
-     *
-     * @return the edge label, or empty if the value is an empty {@link Collection}
-     * @throws IllegalArgumentException if the value is not a {@link String} or {@link Collection} of them, holds more
-     *                                  than one label, or a label is invalid
-     * @since 4.0.0
-     */
-    public static Optional<String> asEdgeLabel(final Object labelValue) {
-        final Set<String> labels = asLabelSet(labelValue);
-        if (labels.size() > 1)
-            throw new IllegalArgumentException(String.format("An edge has exactly one label - found %s", labels));
-        return labels.stream().findFirst();
     }
 
     /**

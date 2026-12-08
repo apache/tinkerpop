@@ -471,6 +471,45 @@ public class AddVertexStepTest extends GValueStepTest {
     }
 
     @Test
+    public void shouldResetLabelWhenEmptyCollectionSetAfterLabel() {
+        // an empty label collection overwrites any label already set, deterministically, regardless of call order
+        final AddVertexStep<Object> step = new AddVertexStep<>(
+                new DefaultGraphTraversal<>(EmptyGraph.instance()).asAdmin(), "person");
+        step.setLabel(List.of());
+        assertEquals(Vertex.DEFAULT_LABEL, step.getLabel());
+        assertFalse(step.hasUserProvidedLabel());
+    }
+
+    @Test
+    public void shouldSetLabelAfterEmptyCollection() {
+        final AddVertexStep<Object> step = new AddVertexStep<>(
+                new DefaultGraphTraversal<>(EmptyGraph.instance()).asAdmin(), "person");
+        step.setLabel(List.of());       // resets to no-label
+        step.setLabel("manager");       // allowed because the prior label was reset
+        assertEquals("manager", step.getLabel());
+        assertTrue(step.hasUserProvidedLabel());
+    }
+
+    @Test
+    public void shouldStayUnlabeledWhenEmptyCollectionSetTwice() {
+        final AddVertexStep<Object> step = new AddVertexStep<>(
+                new DefaultGraphTraversal<>(EmptyGraph.instance()).asAdmin(), "person");
+        step.setLabel(List.of());
+        step.setLabel(List.of());
+        assertEquals(Vertex.DEFAULT_LABEL, step.getLabel());
+        assertFalse(step.hasUserProvidedLabel());
+    }
+
+    @Test
+    public void shouldResetLabelWhenEmptyCollectionSetAfterLabelOnPlaceholder() {
+        final AddVertexStepPlaceholder<Object> step = new AddVertexStepPlaceholder<>(
+                new DefaultGraphTraversal<>(EmptyGraph.instance()).asAdmin(), "person");
+        step.setLabel(List.of());
+        assertEquals(Vertex.DEFAULT_LABEL, step.getLabel());
+        assertFalse(step.hasUserProvidedLabel());
+    }
+
+    @Test
     public void shouldRouteLabelsTokenPropertyWithGValueToLabel() {
         // property(T.labels, <GValue>) must route to the label (not be stored as a property) and
         // resolve/pin the GValue exactly as the T.label path does, confirming GValue symmetry.
