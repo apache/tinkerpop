@@ -4,6 +4,8 @@ github:
   dependabot_alerts: false
   dependabot_updates: false
   del_branch_on_merge: true
+  features:
+    issues: true
   labels:
     - tinkerpop
     - gremlin
