@@ -238,7 +238,7 @@ limitations under the License.
                     <plugin>
                         <artifactId>exec-maven-plugin</artifactId>
                         <groupId>org.codehaus.mojo</groupId>
-                        <version>3.5.0</version>
+                        <version>3.6.4</version>
                         <executions>
                             <execution>
                                 <id>run-tests</id>
