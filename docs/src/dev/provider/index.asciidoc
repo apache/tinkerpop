@@ -1484,6 +1484,12 @@ Error responses will have trailing headers in addition to the status object in t
 duplicated and should be the same, so graph driver providers should use whichever is easier for them. The trailers,
 however, will only contain the `Status` and `Exception` without the `Message`.
 
+Because the response is chunked, the server sends the HTTP status line as 200 before it evaluates the request. An error
+raised during evaluation therefore arrives on a response whose status line is 200, with its actual status code and
+exception in the response body `status` and in the trailing headers. Only errors detected before evaluation begins, such
+as a malformed request, are sent as the HTTP status code itself. Clients should check the body `status` or the trailing
+headers, not only the HTTP status line, to determine whether a request succeeded.
+
 ==== HTTP Examples
 
 For examples of actual requests and responses, take a look at the IO documentation for
@@ -1505,7 +1511,11 @@ A transaction follows this sequence:
 . The server opens a transaction against the specified graph, generates a String as the transaction ID, and returns it
   in both the response body (as a `transactionId` field in a map) and the `X-Transaction-Id` response header.
 . For all subsequent requests within the transaction, the client must include the transaction ID in both the
-  `X-Transaction-Id` request header and the `transactionId` field of the request body.
+  `X-Transaction-Id` request header and the `transactionId` field of the request body. The body field is
+  authoritative: the server identifies the transaction from it alone, and the header exists so that load balancers can
+  route the request without parsing the body (see <<_client_side_host_affinity,Client-Side Host Affinity>>). Gremlin
+  Server processes a request that carries the header but omits the body field as an implicit, non-transactional
+  request outside the transaction.
 . The client closes the transaction by sending `g.tx().commit()` or `g.tx().rollback()` with the transaction ID
   attached.
 
@@ -1561,7 +1571,9 @@ operation. The `idleTransactionTimeoutMillis` (default 60000ms) bounds the idle 
 transaction may remain idle, with no operation running or queued, before it is rolled back and removed; once it is
 removed, a subsequent request with that transaction ID receives a 404. The `maxTransactionLifetimeMillis` (default 600000ms)
 bounds the total age of the transaction regardless of activity, and so may end a transaction while an operation is still
-running; the in-flight request then receives a 504 (`TransactionException`) and subsequent requests receive a 404.
+running. The in-flight request then receives a 504 (`TransactionException`) in the response body `status` and the
+trailing headers rather than on the HTTP status line (see <<_trailing_headers,Trailing Headers>>), and subsequent
+requests with that transaction ID receive an HTTP 404.
 
 The defaults bound a transaction without any operator configuration; disabling them is a deliberate choice, and a
 per-request `timeoutMillis` is honored as sent rather than overridden by the server. How promptly a running operation is
@@ -1580,6 +1592,12 @@ If a traversal within an open transaction fails (bad syntax, runtime error, etc.
 that request but keeps the transaction open. The client can retry, submit other traversals, or explicitly roll back.
 A failed traversal does not implicitly close or roll back the transaction. Only an explicit commit, explicit rollback,
 or server-side timeout closes a transaction.
+
+The transaction checks run before evaluation, so their errors are sent as the HTTP status code itself: a 400 for a
+graph alias mismatch or an invalid begin, commit or rollback request, a 404 for an unknown or expired transaction ID, and
+a 503 when the concurrent transaction limit is reached. Errors raised during evaluation, such as a traversal failure, a
+failed commit or a 504 from the transaction lifetime bound, arrive on a 200 status line with the actual status in the
+response body and trailing headers, as described in <<_trailing_headers,Trailing Headers>>.
 
 ==== Thread Affinity
 
@@ -1605,10 +1623,9 @@ mid-traversal, the graph may be left in a partially mutated state since rollback
 Graph system providers implementing their own server or HTTP endpoint should replicate the auto-commit/rollback behavior
 when their graph implementation supports explicit transactions. The commit occurs after serialization is complete but
 before the final response is flushed to the client, so the client only receives a success response after the data is
-committed. Note that because HTTP responses use chunked transfer encoding, the initial HTTP status is sent as 200 OK
-before iteration begins. If the commit itself fails, the error will appear in the response body status field and in
-the trailing HTTP headers rather than as a non-200 HTTP status code. Clients should therefore check the response body
-status (and trailing headers) to confirm that the transaction was committed successfully.
+committed. A failed commit is reported on a 200 status line as described in <<_trailing_headers,Trailing Headers>>, so
+clients should check the response body status (and trailing headers) to confirm that the transaction was committed
+successfully.
 
 IMPORTANT: The auto-commit/rollback logic must only apply to implicit transactions. Requests that carry a
 `transactionId` are part of an explicit, client-managed transaction and must not be auto-committed or auto-rolled-back
