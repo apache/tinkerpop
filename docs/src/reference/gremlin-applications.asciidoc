@@ -991,6 +991,15 @@ returns:
 }
 ----
 
+[[gremlin-server-http-errors]]
+==== Error Responses
+
+Gremlin Server starts a chunked response with an HTTP 200 status line before traversal evaluation begins. Once that
+response has started, an error raised during evaluation cannot replace the status line. For GraphBinary and GraphSON,
+the error code and exception are instead written to the response body `status` and to the trailing headers named `code`
+and `exception`. Errors detected before the response starts are returned directly on the HTTP status line. Clients
+therefore need to inspect the response format's status data or trailing headers in addition to the HTTP status line.
+
 [[server-configuring]]
 [llms-summary="Reference for Gremlin Server's YAML configuration options: graphs, serializers, channelizers, thread pools, SSL, and metrics."]
 === Configuring
@@ -2317,6 +2326,11 @@ success without requiring an explicit `commit()`.
 * *Explicit transactions* are opened via `g.tx().begin()`, where the client controls the lifecycle through
 `g.tx().commit()` and `g.tx().rollback()`. Multiple traversals can participate in the same explicit transaction.
 
+For an implicit transaction on a graph that supports transactions, Gremlin Server commits after result serialization
+completes but before the final response is flushed. A completed success response therefore means that the data was
+committed. If the commit fails after the response has started, the failure is reported as described in
+<<gremlin-server-http-errors,Error Responses>>.
+
 IMPORTANT: Not all graph implementations support explicit transactions (for example, basic `TinkerGraph` does not).
 Use `TinkerStorageGraph` or another graph implementation that supports explicit transactions. Attempting to begin
 an explicit transaction on a graph that does not support them will result in an error.
@@ -2338,6 +2352,10 @@ transaction at three independent scopes: a single operation (`timeoutMillis`), t
 bounded out of the box; disabling all of them is a deliberate operator choice, and a per-request `timeoutMillis` is always
 honored as sent.
 
+When the transaction lifetime bound interrupts an operation whose response has already started, Gremlin Server reports
+a 504 `TransactionException` as described in <<gremlin-server-http-errors,Error Responses>>, while the HTTP status line
+remains 200. Subsequent requests with that transaction ID receive an HTTP 404.
+
 Each open transaction consumes a dedicated thread on the server to maintain thread-local transaction state for the
 underlying graph. Ensure that clients close transactions promptly and that the `idleTransactionTimeoutMillis` is set to
 reclaim abandoned ones. The `transactions` gauge metric can be used to monitor usage.
@@ -2347,45 +2365,18 @@ transaction state is local to the server that created it. The `X-Transaction-Id`
 balancers to implement sticky routing without parsing the request body. A transactional request that arrives at the
 wrong server receives a 404 response.
 
+Gremlin Server identifies a transaction from the `transactionId` request body field. The `X-Transaction-Id` request
+header is routing metadata and is not used to select the transaction after a request reaches Gremlin Server. A traversal
+that supplies only the header therefore runs as an implicit transaction.
+
 A failed traversal within an open transaction does not cause the server to close or rollback the transaction. The
 transaction remains open until the client explicitly commits, explicitly rolls back, or the idle timeout fires.
 
-[[request-retry]]
-==== Request Retry
-
-The server has the ability to instruct the client that an error condition is transient and that the client should
-simply retry the request later. A transient failure arises when a server-side provider raises an exception that
-implements `TemporaryException`, such as a database locking error that may resolve on its own for the same request at
-a later time. The server reports this condition as an HTTP `500` response whose body carries an `exception` field set
-to `ServerEvaluationException`:
-
-[source,json]
-----
-{
-  "message" : "...",
-  "exception" : "ServerEvaluationException"
-}
-----
-
-In the Java driver the failure surfaces as a `ResponseException`, whose `getRemoteException()` returns the name of
-the server-side exception. Inspecting that value determines whether the condition is one that may be retried:
-
-[source,java]
-----
-try {
-    client.submit("g.V().count()").all().get();
-} catch (ExecutionException ex) {
-    final Throwable cause = ex.getCause();
-    if (cause instanceof ResponseException &&
-            "ServerEvaluationException".equals(((ResponseException) cause).getRemoteException())) {
-        // the condition is transient and the request may be retried
-    }
-}
-----
-
-A client that speaks the HTTP protocol directly reads the same `exception` field from the response body to detect the
-condition. Drivers do not retry automatically, so the retry logic, including any backoff and limit on the number of
-attempts, is the responsibility of the application.
+Gremlin Server performs transaction validation before starting the response. A graph alias mismatch or invalid begin,
+commit, or rollback request returns HTTP 400. An unknown or expired transaction ID returns HTTP 404, and reaching the
+concurrent transaction limit returns HTTP 503. Errors raised after evaluation begins, including traversal failures,
+failed commits, and transaction lifetime failures, are reported as described in
+<<gremlin-server-http-errors,Error Responses>>.
 
 [[gremlin-server-docker-image]]
 === Docker Image

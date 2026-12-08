@@ -1605,10 +1605,7 @@ mid-traversal, the graph may be left in a partially mutated state since rollback
 Graph system providers implementing their own server or HTTP endpoint should replicate the auto-commit/rollback behavior
 when their graph implementation supports explicit transactions. The commit occurs after serialization is complete but
 before the final response is flushed to the client, so the client only receives a success response after the data is
-committed. Note that because HTTP responses use chunked transfer encoding, the initial HTTP status is sent as 200 OK
-before iteration begins. If the commit itself fails, the error will appear in the response body status field and in
-the trailing HTTP headers rather than as a non-200 HTTP status code. Clients should therefore check the response body
-status (and trailing headers) to confirm that the transaction was committed successfully.
+committed.
 
 IMPORTANT: The auto-commit/rollback logic must only apply to implicit transactions. Requests that carry a
 `transactionId` are part of an explicit, client-managed transaction and must not be auto-committed or auto-rolled-back
