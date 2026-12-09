@@ -186,7 +186,7 @@ limitations under the License.
         <slf4j.version>2.0.20</slf4j.version>
         <snakeyaml.version>2.7</snakeyaml.version>
         <spark.version>4.3.0</spark.version>
-        <awssdk.version>2.29.3</awssdk.version>
+        <awssdk.version>2.29.52</awssdk.version>
         <!-- Version aligned with Netty's optional bcpkix dependency used for SelfSignedCertificate -->
         <bouncycastle.version>1.70</bouncycastle.version>
         <ayza.version>10.0.0</ayza.version>
