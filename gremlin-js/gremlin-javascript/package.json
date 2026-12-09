@@ -71,7 +71,7 @@
     "@tsconfig/node18": "^18.2.8",
     "@types/deep-equal": "^1.0.4",
     "antlr-ng": "^1.0.10",
-    "chai": "^6.2.2",
+    "chai": "^6.3.0",
     "chai-string": "^2.0.0",
     "colors": "1.4.0",
     "cross-env": "^10.1.0",
