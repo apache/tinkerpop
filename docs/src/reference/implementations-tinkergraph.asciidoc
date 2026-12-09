@@ -757,7 +757,8 @@ g.io("/tmp/graph.kryo").read().iterate()
 
 TinkerGraph ships with full support for the <<tinkergql,TinkerGQL>> dialect out of the box.
 `GqlDeclarativeMatchStrategy` is registered automatically when a `GraphTraversalSource` is created from
-a TinkerGraph instance, so no additional configuration is required:
+a TinkerGraph instance, so no additional configuration is required. The `tinkergraph-gremlin` artifact depends on
+`gql-gremlin`, so an application that embeds TinkerGraph needs no additional dependency either:
 
 [gremlin-groovy,modern]
 ----

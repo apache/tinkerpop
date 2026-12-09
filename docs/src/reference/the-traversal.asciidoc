@@ -3390,7 +3390,8 @@ tight, the implementation portable, and the semantics unambiguous.
 
 Any graph system provider may adopt TinkerGQL by depending on the `gql-gremlin` module. TinkerGraph
 ships TinkerGQL support out of the box. The query language identifier is `"gql"` (lowercase,
-case-sensitive).
+case-sensitive), which is the value a traversal passes in `with("queryLanguage", "gql")` to name the language
+explicitly, as shown in <<match-step>>.
 
 ===== Supported Syntax
 
@@ -3426,6 +3427,8 @@ The following `MATCH` patterns are supported:
 |`+-[e:Label]->{m}+` |Quantified edge that matches a walk of exactly `m` edges
 |`+-[e:Label]->{m,}+` |Quantified edge that matches a walk of `m` or more edges
 |`+-[e:Label]->++` |Quantified edge that matches a walk of one or more edges, equivalent to `{1,}`
+|`+<-[e:Label]-{m,n}+` |Quantified reverse edge that matches a walk of `m` to `n` edges, each followed in reverse
+|`+<-[e:Label]-++` |Quantified reverse edge that matches a walk of one or more edges, each followed in reverse
 |`-[e:Label]-{m,n}` |Quantified undirected edge that matches a walk of `m` to `n` edges, each followed in either direction
 |`-[e:Label]-+` |Quantified undirected edge that matches a walk of one or more edges, each followed in either direction
 |=========================================================
@@ -3590,11 +3593,11 @@ MATCH (a:person)-[:created]->(s:software), (b:person)-[:created]->(s)
 // Valid: same variable, same label — second occurrence adds nothing
 MATCH (n:person)-[:knows]->(m:person), (n:person)
 
-// Invalid: 'n' is labeled :Person in the first pattern and :Animal in the second
-MATCH (n:Person)-[:KNOWS]->(m), (n:Animal)
+// Invalid: 'n' is labeled :person in the first pattern and :software in the second
+MATCH (n:person)-[:knows]->(m), (n:software)
 
 // Invalid: 'r' is used as an edge variable in one pattern and a node variable in another
-MATCH (a)-[r:KNOWS]->(b), (r:person)
+MATCH (a)-[r:knows]->(b), (r:person)
 
 // Invalid: the two patterns share no node variable, and the shared edge variable 'e' does not join them
 MATCH (a)-[e]->(b), (c)-[e]->(d)
@@ -3608,9 +3611,9 @@ Predicates from all occurrences are merged — the element must satisfy every pr
 
 [source,text]
 ----
-// 'n' already carries :Person; the bare (n {age: 29}) adds only the predicate
-MATCH (n:Person)-[:KNOWS]->(m), (n {age: 29})
-// equivalent to: MATCH (n:Person {age: 29})-[:KNOWS]->(m)
+// 'n' already carries :person; the bare (n {age: 29}) adds only the predicate
+MATCH (n:person)-[:knows]->(m), (n {age: 29})
+// equivalent to: MATCH (n:person {age: 29})-[:knows]->(m)
 ----
 
 ===== Property Filters
