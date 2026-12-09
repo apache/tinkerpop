@@ -173,7 +173,7 @@ limitations under the License.
         <hadoop.version>3.5.0</hadoop.version>
         <hamcrest.version>3.0</hamcrest.version>
         <java.tuples.version>1.2</java.tuples.version>
-        <javadoc-plugin.version>3.11.2</javadoc-plugin.version>
+        <javadoc-plugin.version>3.12.0</javadoc-plugin.version>
         <javapoet.version>1.13.0</javapoet.version>
         <jbcrypt.version>0.4</jbcrypt.version>
         <jts.version>1.20.0</jts.version>
