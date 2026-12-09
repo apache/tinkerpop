@@ -23,6 +23,7 @@ import org.apache.tinkerpop.gremlin.console.commands.ClsCommand
 import org.apache.tinkerpop.gremlin.console.commands.GremlinSetCommand
 import org.apache.tinkerpop.gremlin.console.commands.InstallCommand
 import org.apache.tinkerpop.gremlin.console.commands.PluginCommand
+import org.apache.tinkerpop.gremlin.console.commands.SaveCommand
 import org.apache.tinkerpop.gremlin.console.commands.UninstallCommand
 import org.jline.shell.Command
 import org.jline.shell.CommandGroup
@@ -30,7 +31,8 @@ import org.jline.shell.impl.SimpleCommandGroup
 
 /**
  * The commands the Gremlin Console adds to groovysh. groovysh names commands {@code /name} and also accepts a typed
- * {@code :name} for any command or alias that exists.
+ * {@code :name} for any command or alias that exists. groovysh registers these commands ahead of its own and runs the
+ * first command registered under a name, so {@link SaveCommand} takes the place of groovysh's {@code /save}.
  */
 class GremlinCommands {
 
@@ -40,7 +42,8 @@ class GremlinCommands {
                 new GremlinSetCommand(),
                 new InstallCommand(mediator, engine),
                 new UninstallCommand(mediator),
-                new ClsCommand(mediator)] as Command[])
+                new ClsCommand(mediator),
+                new SaveCommand(engine)] as Command[])
     }
 
     static String slashName(final String typed) {

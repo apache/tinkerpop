@@ -289,7 +289,7 @@ line still works, so `:plugin list` and `:x` behave as before. Help for one comm
 |`:=` |`:set`
 |`:clear` and `:c` for discarding an unfinished statement |`ctrl+c`. `:clear` now clears the screen like `:cls`.
 |`import` as a command, and `:i` |A Groovy `import` statement. `/imports` lists the imports.
-|`:show` and `:S` |`/show`, `/vars`, `/types` and `/imports`
+|`:show` and `:S` |`/vars`, `/types` and `/imports`. `:show`, like `/show`, now lists variables only, and its argument is the name of a variable.
 |`:purge` and `:p` |`/del`, for example `/del *`. No command resets all preferences.
 |`:save` shortcut `:s` and `:load` shortcut `:.` |`:save` and `:load`
 |`:display`, `:edit`, `:record`, `:register`, `:shadow` and their shortcuts |None
@@ -300,7 +300,7 @@ The shortcuts `:l`, `:H`, `:a`, `:g`, `:D`, `:n` and `:quit` remain. Some comman
 * `/history -s <n>` runs history entry `<n>` again.
 * `/inspect` takes a variable written with a `$`, as in `/inspect $g`.
 * `:load` runs a file as a whole and reports `Loaded: <file>` instead of the result of each line.
-* `:save` needs a file name.
+* `:save` needs a file name, and replaces an existing file only with `:save -o <file>`.
 * Scripts run with `-i` or `-e` can use the Gremlin commands, such as `:plugin use` and `:set`, and the exit commands,
 but other commands, such as `:load`, stop the script with an error.
 

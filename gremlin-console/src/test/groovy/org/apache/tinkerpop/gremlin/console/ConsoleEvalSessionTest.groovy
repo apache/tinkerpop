@@ -232,6 +232,16 @@ class ConsoleEvalSessionTest extends AbstractConsoleSessionTest {
     }
 
     @Test
+    void shouldSaveFromAScriptFile() {
+        final File saved = home.resolve("from-script.groovy").toFile()
+        final File script = writeFile("save.groovy",
+                "import java.util.concurrent.TimeUnit\n:save ${saved.absolutePath}\nafter = 1\n")
+        final ConsoleSession console = start([[script.absolutePath]])
+        assertTrue(saved.text, saved.text.contains("import java.util.concurrent.TimeUnit"))
+        assertEquals(["==>1"], console.results("after"))
+    }
+
+    @Test
     void shouldReportAShellCommandInsideAScriptFile() {
         // the groovysh commands only exist once the shell has started, which is after the scripts ran
         final File script = writeFile("shell-command.groovy", "before = 1\n:load other.groovy\nafter = 2\n")

@@ -32,8 +32,8 @@ import static org.junit.Assert.assertTrue
  */
 class ConsoleCommandsSessionTest extends AbstractConsoleSessionTest {
 
-    private static final Set<String> GREMLIN_COMMANDS = ["/install", "/uninstall", "/plugin", "/set"] as Set
-    private static final Set<String> GROOVYSH_COMMANDS = ["/help", "/exit", "/load", "/save", "/history", "/alias",
+    private static final Set<String> GREMLIN_COMMANDS = ["/install", "/uninstall", "/plugin", "/set", "/save"] as Set
+    private static final Set<String> GROOVYSH_COMMANDS = ["/help", "/exit", "/load", "/history", "/alias",
                                                           "/cls", "/clear", "/imports", "/show", "/vars", "/del",
                                                           "/grab", "/doc", "/inspect"] as Set
 
@@ -209,6 +209,52 @@ class ConsoleCommandsSessionTest extends AbstractConsoleSessionTest {
             assertEquals(load, ["Loaded: " + script.absolutePath], console.command("$load ${script.absolutePath}"))
             assertEquals(load, ["==>42"], console.results("loadedB"))
         }
+    }
+
+    @Test
+    void shouldReportSaveWithoutAFileName() {
+        final ConsoleSession console = start()
+        // groovysh would try to save the variables as JSON, which fails on a graph
+        console.send("g = traversal().with(TinkerFactory.createModern())")
+        for (String save : [":save", "/save", ":save -o"]) {
+            assertEquals(save, ["Command ':save' requires arguments: [-o|--overwrite] <file>"], console.command(save))
+        }
+        assertEquals(["==>2"], console.results("1+1"))
+    }
+
+    @Test
+    void shouldSaveTheBufferToAFile() {
+        final ConsoleSession console = start()
+        console.send("import java.util.concurrent.TimeUnit")
+        console.send("def savedMethod() { 1 }")
+        console.send("savedVar = 2")
+        final File file = home.resolve("saved.groovy").toFile()
+        assertEquals(["Saved: " + file.absolutePath], console.command(":save ${file.absolutePath}"))
+        assertTrue(file.text, file.text.contains("import java.util.concurrent.TimeUnit"))
+        assertTrue(file.text, file.text.contains("savedMethod"))
+        // the console does not run groovysh in interpreter mode, so variables are not part of the buffer
+        assertFalse(file.text, file.text.contains("savedVar"))
+        console.fails(":save ${file.absolutePath}", "Can't overwrite existing file: " + file.absolutePath)
+        assertEquals(["Saved: " + file.absolutePath], console.command(":save -o ${file.absolutePath}"))
+    }
+
+    @Test
+    void shouldSaveARelativeFileInTheCurrentDirectory() {
+        final File dir = Files.createDirectory(home.resolve("saves")).toFile()
+        final ConsoleSession console = start()
+        console.send("import java.util.concurrent.TimeUnit")
+        console.send("/cd ${dir.absolutePath}")
+        final File file = new File(dir, "relative.groovy")
+        assertEquals(["Saved: " + file.absolutePath], console.command(":save relative.groovy"))
+        assertTrue(file.text, file.text.contains("import java.util.concurrent.TimeUnit"))
+    }
+
+    @Test
+    void shouldSaveWhenPwdIsNotAPath() {
+        final ConsoleSession console = start()
+        console.send("PWD = 'not a path'")
+        final File file = home.resolve("pwd.groovy").toFile()
+        assertEquals(["Saved: " + file.absolutePath], console.command(":save ${file.absolutePath}"))
     }
 
     @Test

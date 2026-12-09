@@ -36,7 +36,7 @@ class GremlinCommandsTest {
 
     @Test
     void shouldNameCommandsWithTheirShortcuts() {
-        assertEquals(["/plugin", "/set", "/install", "/uninstall", "/cls"], commands.collect { it.name() })
+        assertEquals(["/plugin", "/set", "/install", "/uninstall", "/cls", "/save"], commands.collect { it.name() })
         assertEquals(["/pin"], commands.find { it.name() == "/plugin" }.aliases())
         assertEquals(["/C"], commands.find { it.name() == "/cls" }.aliases())
     }
