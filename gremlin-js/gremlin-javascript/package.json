@@ -56,7 +56,7 @@
     "buffer": "^6.0.3",
     "deep-equal": "^2.2.3",
     "eventemitter3": "^5.0.1",
-    "undici": "6.29.1"
+    "undici": "8.14.0"
   },
   "optionalDependencies": {
     "@aws-sdk/credential-providers": "^3.967.0",
@@ -121,6 +121,6 @@
     "doc": "typedoc --out doc --readme README.md --entryPointStrategy expand --entryPoints 'lib/**/*.ts' --tsconfig tsconfig.json --exclude 'lib/language/grammar/**'"
   },
   "engines": {
-    "node": ">=22"
+    "node": ">=22.19.0"
   }
 }
