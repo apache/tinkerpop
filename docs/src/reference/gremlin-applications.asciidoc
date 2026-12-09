@@ -1024,7 +1024,10 @@ from the `ext` directory.
 |<conf file>| Start the server in the foreground using the provided YAML config file.
 |=========================================================
 
-The `bin/gremlin-server.sh` script can be customized with environment variables in `bin/gremlin-server.conf`.
+The `bin/gremlin-server.sh` script can be customized with environment variables in `bin/gremlin-server.conf`. This file
+is a shell script that `bin/gremlin-server.sh` sources on startup when it exists, so each setting is a `VARIABLE=value`
+line, such as `RUNAS=gremlin`. The file is not always present in a Gremlin Server installation, in which case it can be
+created in the `bin/` directory.
 
 [width="100%",cols="3,10",options="header"]
 |=========================================================
@@ -1354,12 +1357,17 @@ Gremlin server can be configured to run as a service. Both the init.d and the sy
 `bin/gremlin-server.sh`, which reads its settings from `bin/gremlin-server.conf`. By default, the script runs Gremlin
 Server as the user that started it, which for a service is `root`.
 
-To run Gremlin Server as a dedicated user, uncomment `RUNAS` in `bin/gremlin-server.conf` and set it to that user. The
+To run Gremlin Server as a dedicated user, set `RUNAS` to that user in `bin/gremlin-server.conf`, creating the file if
+it does not exist (see <<server-configuring,Configuring>> for the file format and the other variables it supports). The
 script switches to that user with `su -c`, so it must be started as `root`, and the user must exist and have a valid
 login shell (an account with a shell such as `/sbin/nologin` cannot be used). The user also needs write access to the
 log and PID directories (`LOG_DIR` and `PID_DIR`, which default to `logs/` and `run/` in the installation), or to the
 installation directory itself if those directories do not exist yet, for example with
 `chown -R gremlin:gremlin /path/to/apache-tinkerpop-gremlin-server-x.y.z`.
+
+When the service is started at boot or through `service` or `systemctl`, the script runs with a minimal environment
+that does not include settings from shell profiles, so a `JAVA_HOME` or `PATH` set in a login shell does not apply. If
+`java` is not on the system `PATH`, set `JAVA_HOME` in `bin/gremlin-server.conf`.
 
 ===== Init.d (SysV)
 
@@ -1408,8 +1416,13 @@ WantedBy=multi-user.target
 The unit starts and stops the server through `bin/gremlin-server.sh`, so the `RUNAS` setting in
 `bin/gremlin-server.conf` applies to the systemd service as well. Do not set `User=` in the unit when `RUNAS` is set,
 because the script then no longer starts as `root` and the switch to the `RUNAS` user with `su -c` fails. To have
-systemd run the service as a dedicated user with `User=` instead, leave `RUNAS` unset. That user needs the same write
-access to the log and PID directories as a `RUNAS` user.
+systemd run the service as a dedicated user with `User=` instead, leave `RUNAS` unset. Because no `su -c` switch takes
+place in that case, the user does not need a login shell, so a system account such as one created with
+`useradd -r -s /sbin/nologin gremlin` works. That user needs the same write access to the log and PID directories as a
+`RUNAS` user.
+
+As an alternative to setting `JAVA_HOME` in `bin/gremlin-server.conf`, add an `Environment=JAVA_HOME=/path/to/java`
+line to the `[Service]` section of the unit.
 
 After saving the unit file, reload the systemd configuration, then enable and start the service.
 
