@@ -19,7 +19,7 @@
 
 import { assert } from 'chai';
 import anon from '../../lib/process/anonymous-traversal.js';
-import { statics as __ } from '../../lib/process/graph-traversal.js';
+import { __ } from '../../lib/process/graph-traversal.js';
 import { P } from '../../lib/process/traversal.js';
 import { buildModernGraph } from '../cucumber/local-fixtures.js';
 

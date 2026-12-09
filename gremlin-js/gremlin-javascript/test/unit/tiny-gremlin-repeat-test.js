@@ -19,8 +19,8 @@
 
 import { assert } from 'chai';
 import anon from '../../lib/process/anonymous-traversal.js';
-import { statics as __ } from '../../lib/process/graph-traversal.js';
-import { t, P } from '../../lib/process/traversal.js';
+import { __ } from '../../lib/process/graph-traversal.js';
+import { T, P } from '../../lib/process/traversal.js';
 import { buildModernGraph } from '../cucumber/local-fixtures.js';
 
 /**
@@ -83,7 +83,7 @@ describe('Tiny Gremlin repeat()', () => {
   });
 
   it('emit(traversal) before repeat side-outputs matching traversers ahead of the body', async () => {
-    const names = await g.V(markoId).emit(__.has(t.label, 'person')).repeat(__.out()).values('name').toList();
+    const names = await g.V(markoId).emit(__.has(T.label, 'person')).repeat(__.out()).values('name').toList();
     // person vertices reached while looping out(): marko, then vadas and josh
     assert.sameMembers(names, ['marko', 'vadas', 'josh']);
   });

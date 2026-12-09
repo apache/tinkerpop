@@ -19,8 +19,8 @@
 
 import { assert } from 'chai';
 import anon from '../../lib/process/anonymous-traversal.js';
-import { statics as __ } from '../../lib/process/graph-traversal.js';
-import { t } from '../../lib/process/traversal.js';
+import { __ } from '../../lib/process/graph-traversal.js';
+import { T } from '../../lib/process/traversal.js';
 import { buildModernGraph } from '../cucumber/local-fixtures.js';
 
 /**
@@ -46,7 +46,7 @@ describe('Tiny Gremlin path().by()', () => {
   });
 
   it('by(T) projects element id/label', async () => {
-    const result = await g.V(markoId).out().path().by(t.label).toList();
+    const result = await g.V(markoId).out().path().by(T.label).toList();
     // marko=person, out-neighbours: vadas/josh=person, lop=software
     assert.sameDeepMembers(objectsOf(result), [
       ['person', 'person'],

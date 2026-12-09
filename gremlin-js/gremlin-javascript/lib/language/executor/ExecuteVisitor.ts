@@ -156,13 +156,16 @@ export class ExecuteVisitor {
     this.push('E', args);
   }
 
-  visitTraversalSourceSpawnMethod_addV(ctx: any): void {
-    const strArg = ctx.stringArgument?.();
-    if (strArg) {
-      this.push('addV', [this.recoverStringArg(strArg)]);
-    } else {
-      this.push('addV', []);
-    }
+  visitTraversalSourceSpawnMethod_addV_Empty(ctx: any): void {
+    this.visitTraversalMethod_addV_Empty(ctx);
+  }
+
+  visitTraversalSourceSpawnMethod_addV_String(ctx: any): void {
+    this.visitTraversalMethod_addV_String(ctx);
+  }
+
+  visitTraversalSourceSpawnMethod_addV_Traversal(ctx: any): void {
+    this.visitTraversalMethod_addV_Traversal(ctx);
   }
 
   visitTraversalSourceSpawnMethod_addE(ctx: any): void {
@@ -540,12 +543,24 @@ export class ExecuteVisitor {
     this.push('addV', []);
   }
 
+  // Tiny Gremlin vertices carry a single label, so the multi-label forms of addV() are pushed as
+  // unsupported step names for the validation pass to reject with a clear LocalExecutionError.
   visitTraversalMethod_addV_String(ctx: any): void {
-    this.push('addV', [this.recoverStringArg(ctx.stringArgument())]);
+    const labels = ctx.stringArgumentVarargs().stringArgument();
+    if (labels.length > 1) {
+      this.push('addV(String...)', []);
+      return;
+    }
+    this.push('addV', [this.recoverStringArg(labels[0])]);
   }
 
   visitTraversalMethod_addV_Traversal(ctx: any): void {
-    this.push('addV', [this.visitNestedTraversalAsSubPipeline(ctx.nestedTraversal())]);
+    const traversals = ctx.nestedTraversal();
+    if (traversals.length > 1) {
+      this.push('addV(Traversal...)', []);
+      return;
+    }
+    this.push('addV', [this.visitNestedTraversalAsSubPipeline(traversals[0])]);
   }
 
   visitTraversalMethod_addE_String(ctx: any): void {

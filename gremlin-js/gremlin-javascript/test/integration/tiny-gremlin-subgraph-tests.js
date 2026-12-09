@@ -21,7 +21,7 @@ import assert from 'assert';
 import anon from '../../lib/process/anonymous-traversal.js';
 import { getConnection } from '../helper.js';
 import { Graph, Vertex, Edge } from '../../lib/structure/graph.js';
-import { t } from '../../lib/process/traversal.js';
+import { T } from '../../lib/process/traversal.js';
 
 /**
  * Exercises a core Tiny Gremlin use case end-to-end: pull a subgraph() from a remote
@@ -123,7 +123,7 @@ describe('Tiny Gremlin over subgraph()', function () {
     assert.strictEqual(byName.length, 2);
     byName.forEach((p) => assert.strictEqual(p[0], 'josh'));
     assert.deepStrictEqual(sorted(byName.map((p) => p[1])), ['lop', 'ripple']);
-    const byLabel = pathObjects(await lg.V().has('name', 'marko').out().path().by(t.label).toList());
+    const byLabel = pathObjects(await lg.V().has('name', 'marko').out().path().by(T.label).toList());
     assert.deepStrictEqual(byLabel, [['person', 'software']]);
   });
 
@@ -138,8 +138,8 @@ describe('Tiny Gremlin over subgraph()', function () {
     const m = (await lg.V().has('name', 'marko').elementMap().next()).value;
     assert.strictEqual(m.get('name'), 'marko');
     assert.strictEqual(m.get('age'), 29);
-    assert.strictEqual(m.get(t.label), 'person');
-    assert.deepStrictEqual(m.get(t.id), markoId);
+    assert.strictEqual(m.get(T.label), 'person');
+    assert.deepStrictEqual(m.get(T.id), markoId);
   });
 
   // Tiny Gremlin is a subset — steps like project(), group(), groupCount(), sum() and fold()
@@ -198,7 +198,7 @@ describe('Tiny Gremlin over subgraph()', function () {
       // order().by('name') means each bucket comes out name-sorted with no JS sort
       const maps = await lg.V().order().by('name').elementMap().toList();
       const byLabel = maps.reduce((acc, m) => {
-        const label = m.get(t.label);
+        const label = m.get(T.label);
         (acc[label] = acc[label] || []).push(m.get('name'));
         return acc;
       }, {});

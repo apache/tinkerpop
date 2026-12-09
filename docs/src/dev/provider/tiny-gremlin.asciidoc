@@ -103,6 +103,8 @@ Creates a new vertex in the local `Graph`.
 
 *Tiny Gremlin limitations:*
 
+* A vertex carries a single label, so the multi-label forms `addV(String, String...)` and
+  `addV(Traversal, Traversal...)` are not supported.
 * No cardinality-aware property form (`property(Cardinality, key, value)`) is supported; only the simple
   `property(key, value)` form applies to vertices created by `addV()`.
 * Changes are local only; the remote graph is not modified.

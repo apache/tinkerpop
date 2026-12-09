@@ -168,10 +168,12 @@ export const driver = {
   RemoteTraversal,
   ResponseError,
   DriverRemoteConnection,
+  LocalGraphConnection,
   Client,
   ResultSet,
   HttpRequest,
   auth,
+  LocalExecutionError,
 };
 
 const processBase = {

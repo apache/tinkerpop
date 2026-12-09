@@ -17,7 +17,7 @@
  * under the License.
  */
 
-import { P, TextP, t, direction } from '../traversal.js';
+import { P, TextP, T, Direction } from '../traversal.js';
 import { Graph, Vertex, Edge, VertexProperty, Property, Path } from '../../structure/graph.js';
 import type { Arg, Pipeline, ExecutionContext, RepeatSpec } from './types.js';
 
@@ -453,8 +453,8 @@ export function* stepValueMap(
     const el = getValue(item, trackPaths);
     const map = new Map<any, any[]>();
     if (includeTokens) {
-      map.set(t.id, el?.id);
-      map.set(t.label, el?.label);
+      map.set(T.id, el?.id);
+      map.set(T.label, el?.label);
     }
     for (const p of allProps(el)) {
       const k = propKey(p);
@@ -470,8 +470,8 @@ export function* stepValueMap(
 /** Builds the stub vertex map used as Direction.OUT / Direction.IN values in edge elementMap. */
 function vertexStubMap(v: Vertex): Map<any, any> {
   const m = new Map<any, any>();
-  m.set(t.id, v.id);
-  m.set(t.label, v.label);
+  m.set(T.id, v.id);
+  m.set(T.label, v.label);
   return m;
 }
 
@@ -482,12 +482,12 @@ export function* stepElementMap(
   for (const item of source) {
     const el = getValue(item, trackPaths);
     const map = new Map<any, any>();
-    map.set(t.id, el?.id);
-    map.set(t.label, el?.label);
+    map.set(T.id, el?.id);
+    map.set(T.label, el?.label);
     if (el instanceof Edge) {
       // Standard Gremlin edge elementMap includes Direction.OUT and Direction.IN stub maps
-      map.set(direction.out, vertexStubMap(el.outV));
-      map.set(direction.in, vertexStubMap(el.inV));
+      map.set(Direction.OUT, vertexStubMap(el.outV));
+      map.set(Direction.IN, vertexStubMap(el.inV));
     }
     for (const p of allProps(el)) {
       const k = propKey(p);
