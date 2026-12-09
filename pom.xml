@@ -379,7 +379,7 @@ limitations under the License.
             <plugin>
                 <groupId>org.codehaus.mojo</groupId>
                 <artifactId>build-helper-maven-plugin</artifactId>
-                <version>3.2.0</version>
+                <version>3.6.2</version>
                 <executions>
                     <execution>
                         <!-- source: https://stackoverflow.com/a/39139979/6753576 -->
