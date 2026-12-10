@@ -2356,8 +2356,10 @@ transaction remains open until the client explicitly commits, explicitly rolls b
 The server has the ability to instruct the client that an error condition is transient and that the client should
 simply retry the request later. A transient failure arises when a server-side provider raises an exception that
 implements `TemporaryException`, such as a database locking error that may resolve on its own for the same request at
-a later time. The server reports this condition as an HTTP `500` response whose body carries an `exception` field set
-to `ServerEvaluationException`:
+a later time. The server reports this condition with a status code of `500` and an `exception` field set to
+`ServerEvaluationException`. Because the error is raised while the request is evaluated, the HTTP status line has
+already been sent as 200, so these values arrive in the response body `status` and in the trailing headers (see
+link:https://tinkerpop.apache.org/docs/x.y.z/dev/provider/#_trailing_headers[Trailing Headers]):
 
 [source,json]
 ----
