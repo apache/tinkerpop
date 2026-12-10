@@ -31,7 +31,7 @@
   },
   "devDependencies": {
     "@types/node": "^26.6.3",
-    "@types/react": "^18.3.18",
+    "@types/react": "^18.3.32",
     "@types/react-dom": "^18.3.5",
     "@vitejs/plugin-react": "^6.0.1",
     "gh-pages": "^6.3.0",
