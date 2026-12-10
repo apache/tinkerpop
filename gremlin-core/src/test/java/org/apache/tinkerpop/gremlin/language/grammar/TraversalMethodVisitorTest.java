@@ -310,7 +310,7 @@ public class TraversalMethodVisitorTest {
 
     @Test
     public void shouldParseTraversalMethod_dedup_Scope_String() throws Exception {
-        compare(g.V().dedup(Scope.local, "age"), eval("g.V().dedup(local, 'age')"));
+        compare(g.V().dedup(Scope.global, "age"), eval("g.V().dedup(global, 'age')"));
     }
 
     @Test

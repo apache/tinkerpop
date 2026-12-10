@@ -1396,74 +1396,63 @@ date's own value in epoch milliseconds.
 See: link:https://github.com/apache/tinkerpop/tree/x.y.z/gremlin-core/src/main/java/org/apache/tinkerpop/gremlin/process/traversal/step/map/DateDiffStep.java[source],
 link:https://tinkerpop.apache.org/docs/x.y.z/reference/#dateDiff-step[reference]
 
-[llms-summary="The formal semantics of the dedup() step: removes repeatedly seen results from the Traversal Stream."]
+[llms-summary="The formal semantics of the dedup() step: removes objects from the Traversal Stream, or items from a collection, that are equivalent to ones already seen."]
 [[dedup-step]]
 === dedup()
 
-*Description:* Removes repeatedly seen results from the Traversal Stream.
+*Description:* Removes repeatedly seen results from the Traversal Stream, or from an incoming collection when
+`Scope.local` is specified.
 
 *Syntax:* `dedup()` | `dedup(String... labels)` | `dedup(Scope scope, String... labels)`
 
 [width="100%",options="header"]
 |=========================================================
 |Start Step |Mid Step |Modulated |Domain |Range
-|N |Y |`by()` |`any` |`any`
+|N |Y |`by()` |`any` |`any` (`global`), `Set` (`local`)
+|=========================================================
+
+[width="100%",options="header"]
+|=========================================================
+|Shape |Cardinality |Ordering |Deterministic
+|filter (`global`), map (`local`) |0..1 (`global`), 1 (`local`) |Unspecified |No
 |=========================================================
 
 *Arguments:*
 
-* `scope` - Determines the scope in which `dedup` is applied.
-The `global` scope will drop duplicate values across the global stream of traversers. The `local` scope operates at the
-individual traverser level, and will remove duplicate values from within a collection.
-
-* `labels` - If `dedup()` is provided a list of labels, then it will ensure that the de-duplication
-is not with respect to the current traverser object, but to the path history of the traverser.
-
-For Example:
-
-[source,groovy]
-----
-g.V().as('a').out('created').as('b').in('created').as('c').
-  dedup('a','b').select('a','b','c')
-----
-
-will filter out any such `a` and `b` pairs which have previously been seen.
+* `scope` - Defaults to `global`. With `global`, duplicates are removed across the Traversal Stream. With `local`,
+duplicates are removed from within each incoming collection.
+* `labels` - Only valid with `global` scope. When provided, the dedup key is the tuple of the values bound to each
+label in the traverser's path, taken with `Pop.last`, rather than the current object. Label order does not matter.
 
 *Modulation:*
 
-* `by()` - Performs dedup according to the property specified in the by modulation. For example:
-`g.V().dedup().by("name")` will filter out vertices with duplicate names.
+* `by()` - At most one, and only with `global` scope. Transforms the dedup key, or with `labels` each labeled value,
+before comparison. A traverser for which the `by()` is not productive is filtered.
 
 *Considerations:*
 
-* There is no guarantee that ordering of results will be preserved across a dedup step.
-* There is no guarantee which element is selected as the survivor when filtering duplicates.
+* Two keys are duplicates when they are equal under <<gremlin-semantics-equivalence,Equivalence>>, not Equality.
+Values of different numeric types MUST NOT be treated as duplicates, and `NaN` MUST be treated as a duplicate of `NaN`.
+* With `global` scope, each incoming traverser is considered separately, so duplicates in the input yield at most one
+result. Exactly one object from each set of duplicates MUST pass. Which one passes is unspecified.
+* With `global` scope, the relative order of results is unspecified.
+* With `local` scope, a `Map` is treated as a collection of its entries, any other non-collection value, including
+`null`, is treated as a single-item collection, and the result is a `Set`.
+* `null` is a valid dedup key, and all `null` keys are duplicates of each other.
+* Reference implementation: within an OLAP traversal, deduplication happens only once traversers reach the master
+traversal, not within each vertex's local computation.
 
-For example, given a graph with the following three vertices:
+*Exceptions*
 
-[width="100%",options="header"]
-|=========================================================
-|name |age
-|Alex |38
-|Bob |45
-|Chloe |38
-|=========================================================
-
-and the traversal of:
-
-[source,groovy]
-----
-g.V().order().by("name", Order.asc).
-  dedup().by("age").values("name")
-----
-
-can return any of:
-
-`["Alex", "Bob"]`, `["Bob", "Alex"]`, `["Bob", "Chloe"]`, or `["Chloe", "Bob"]`
+* An `IllegalStateException` is thrown at traversal construction if more than one `by()` is applied.
+* An `IllegalArgumentException` is thrown at traversal construction if `labels` are provided with `local` scope.
+* An `IllegalStateException` is thrown at traversal construction if `by()` is applied with `local` scope.
+* An `IllegalArgumentException` is thrown at runtime if a label in `labels` is not present in the traverser's path.
 
 See: link:https://github.com/apache/tinkerpop/tree/x.y.z/gremlin-core/src/main/java/org/apache/tinkerpop/gremlin/process/traversal/step/filter/DedupGlobalStep.java[source],
 link:https://github.com/apache/tinkerpop/tree/x.y.z/gremlin-core/src/main/java/org/apache/tinkerpop/gremlin/process/traversal/step/map/DedupLocalStep.java[source (local)],
-link:https://tinkerpop.apache.org/docs/x.y.z/reference/#dedup-step[reference]
+link:https://tinkerpop.apache.org/docs/x.y.z/reference/#dedup-step[reference],
+link:https://github.com/apache/tinkerpop/tree/x.y.z/gremlin-test/src/main/resources/org/apache/tinkerpop/gremlin/test/features/filter/Dedup.feature[tests]
 
 [llms-summary="The formal semantics of the difference() step: adds the difference of two lists to the Traversal Stream."]
 [[difference-step]]

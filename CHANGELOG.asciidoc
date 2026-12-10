@@ -27,6 +27,8 @@ image::https://raw.githubusercontent.com/apache/tinkerpop/master/docs/static/ima
 
 This release also includes changes from prior 3.7.x releases.
 
+* Changed `dedup(local)` to raise an error at traversal construction when given labels or a `by()` modulator, rather than silently ignoring the labels or failing with a `ClassCastException`.
+
 [[release-3-8-3]]
 === TinkerPop 3.8.3 (Release Date: November 23, 2026)
 

@@ -20,10 +20,12 @@ package org.apache.tinkerpop.gremlin.process.traversal.step.map;
 
 import org.apache.tinkerpop.gremlin.process.traversal.Traversal;
 import org.apache.tinkerpop.gremlin.process.traversal.Traverser;
+import org.apache.tinkerpop.gremlin.process.traversal.step.ByModulating;
 import org.apache.tinkerpop.gremlin.process.traversal.traverser.TraverserRequirement;
 import org.apache.tinkerpop.gremlin.util.iterator.IteratorUtils;
 
 import java.util.Collections;
+import java.util.Comparator;
 import java.util.Iterator;
 import java.util.LinkedHashSet;
 import java.util.Set;
@@ -31,7 +33,7 @@ import java.util.Set;
 /**
  * @author Daniel Kuppitz (http://gremlin.guru)
  */
-public final class DedupLocalStep<E, S extends Iterable<E>> extends ScalarMapStep<S, Set<E>> {
+public final class DedupLocalStep<E, S extends Iterable<E>> extends ScalarMapStep<S, Set<E>> implements ByModulating {
 
     public DedupLocalStep(final Traversal.Admin traversal) {
         super(traversal);
@@ -45,6 +47,20 @@ public final class DedupLocalStep<E, S extends Iterable<E>> extends ScalarMapSte
             result.add((E)itty.next());
         }
         return result;
+    }
+
+    /**
+     * Local deduplication compares the items of the collection directly, so {@code by()} modulation is rejected
+     * rather than left to fail with a {@code ClassCastException}.
+     */
+    @Override
+    public void modulateBy(final Traversal.Admin<?, ?> traversal) {
+        throw new IllegalStateException("dedup(local) does not support by() modulation");
+    }
+
+    @Override
+    public void modulateBy(final Traversal.Admin<?, ?> traversal, final Comparator comparator) {
+        throw new IllegalStateException("dedup(local) does not support by() modulation");
     }
 
     @Override
