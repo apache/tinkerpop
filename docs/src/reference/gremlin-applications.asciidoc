@@ -1462,6 +1462,7 @@ authentication, Gremlin Server must be configured with an `Authenticator` implem
 Server comes packaged with an implementation called `SimpleAuthenticator` for plain text authentication using HTTP
 BASIC.
 
+[[plain-text-authentication]]
 ==== Plain text authentication
 
 The `SimpleAuthenticator` supports handling basic authentication requests from http clients. It validates
@@ -1646,10 +1647,26 @@ credentials.users().count()
 
 NOTE: The Credentials DSL is built using TinkerPop's DSL Annotation Processor described <<gremlin-java-dsl,here>>.
 
-IMPORTANT: In the above example, an empty in-memory TinkerGraph was used for demonstrating the API of the DSL.
-Obviously, this data will not be retained and usable with Gremlin Server. It would be important to configure
-TinkerGraph to persist that data or to manually persist it (e.g. write the graph data to Gryo) once changes are
-complete. Alternatively, use a persistent graph to hold the credentials and configure Gremlin Server accordingly.
+The above example uses an empty in-memory TinkerGraph to demonstrate the API of the DSL, so its data is not retained
+and is not usable by Gremlin Server. To change the users of an existing credentials graph held in TinkerGraph, read
+the credential store into a TinkerGraph, apply the changes with the DSL and write the graph back to the same file. The
+following example adds a user to the sample credential store, `data/credentials.kryo`, described in
+<<plain-text-authentication,Plain text authentication>>:
+
+[source,groovy]
+----
+graph = TinkerGraph.open()
+graph.createIndex("username",Vertex.class)
+g = traversal().with(graph)
+g.io("/path/to/gremlin-server/data/credentials.kryo").read().iterate()
+credentials = traversal(CredentialTraversalSource.class).with(graph)
+credentials.user("alice","wonderland")
+g.io("/path/to/gremlin-server/data/credentials.kryo").write().iterate()
+----
+
+IMPORTANT: Gremlin Server reads a TinkerGraph credential store once, when the `SimpleAuthenticator` is initialized at
+startup, and never writes to it. Changes written to the file take effect only after Gremlin Server is restarted.
+Alternatively, use a persistent graph to hold the credentials and configure Gremlin Server accordingly.
 
 [[authorization]]
 ==== Authorization
