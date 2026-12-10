@@ -3855,12 +3855,14 @@ That is, without the `+__+`-prefix.
 [['ripple', 'lop']]
 ----
 
+[[gremlin-python-statics-types]]
 There may be situations where certain graphs may want a more exact data type than what Python will allow as a language.
 To support these situations `gremlin-python` has a few special type classes that can be imported from `statics`. They
 include:
 
 [source,python]
 ----
+from gremlin_python.statics import short        # Java short
 from gremlin_python.statics import long         # Java long
 from gremlin_python.statics import bigint       # Java BigInteger
 from gremlin_python.statics import SingleByte   # Java byte type
@@ -3871,7 +3873,7 @@ from gremlin_python.statics import GremlinType  # Java Class
 Python has a single arbitrary precision `int`, so the serializer picks the Java type from the value:
 an `int` that fits the Java `int` range is sent as an `int` and anything wider is sent as a `long`.
 Values beyond the Java `long` range have to be wrapped in `bigint`. Use `long` when a graph needs the
-wider type for a value that would otherwise fit in an `int`.
+wider type for a value that would otherwise fit in an `int`, and `short` when it needs the narrower one.
 
 anchor:python-configuration[]
 [[gremlin-python-configuration]]
@@ -3907,6 +3909,7 @@ More details can be found in provider docs
 link:https://tinkerpop.apache.org/docs/x.y.z/dev/provider/#_graph_driver_provider_requirements[here].|True
 |bulk_results |Enables bulking of results on the server. |False
 |pdt_registry |A `PDTRegistry` for hydrating and dehydrating <<gremlin-python-pdt,Provider Defined Types>>. |`None`
+|call_from_event_loop |Applies nest-asyncio2 so that the driver can run inside an already running event loop. See <<gremlin-python-limitations,Limitations>>. |False
 |=========================================================
 
 Transport options such as SSL and timeouts can be passed as keyword arguments to `Client` or
@@ -4341,32 +4344,34 @@ so are spelled with a trailing underscore, while `single()` is unchanged.
 [[gremlin-python-limitations]]
 === Limitations
 
-* Traversals that return a `Set` may be coerced to a `List` in Python in two cases. First, when the `Set` contains
-mixed numeric types (e.g. `int` and `float`), because Python number equality differs from the JVM — a Java `Set` of
-`[1, 1.0d]` has two elements, but Python considers `1 == 1.0` and would collapse them to one, so the `Set` is coerced to
-a `List` to preserve all elements consistently across languages. Second, when the `Set` contains non-hashable items such
-as `Dictionary`, `Set`, or `List`, because Python requires set elements to be hashable while Gremlin does not, the `Set`
-is also coerced to a `List`. For this case, if a `Set` is needed, convert elements to hashable equivalents manually
-(e.g. `dict` to `HashableDict`, `list` to `tuple`, `set` to `frozenset`).
+* Traversals that return a `Set` are coerced to a `List` in Python when the `Set` contains non-hashable items such as
+`Dictionary`, `Set`, or `List`, because Python requires set elements to be hashable while Gremlin does not. If a `Set`
+is needed in this case, convert the elements to hashable equivalents manually (e.g. `dict` to `HashableDict`, `list`
+to `tuple`, `set` to `frozenset`).
+* A `Set` of hashable elements is returned as a Python `set`, which follows Python equality rather than Gremlin
+equality. Python considers `1 == 1.0`, `1 == True` and `0 == False`, while Gremlin considers none of these pairs equal.
+A Java `Set` of `[1, 1.0d]` therefore has two elements but is returned as the Python `set` `{1}`, with one of the
+values silently dropped.
 * Gremlin is capable of returning `Dictionary` results that use non-hashable keys (e.g. Dictionary as a key) and Python
-does not support that at a language level. Using GraphSON 3.0 or GraphBinary (after 3.5.0) makes it possible to return
-such results. However, it may not be possible to serialize these maps so they can't be re-inserted (or round tripped).
-In all other cases, Gremlin that returns such results will need to be re-written to avoid that sort of key.
+does not support that at a language level. GraphBinary deserialization makes such results usable by converting each
+non-hashable key into a hashable equivalent: a `Dictionary` key becomes a `HashableDict` (from
+`gremlin_python.structure.io.util`) and a `List` or `Set` key becomes a `tuple`. A map with `HashableDict` keys can be
+serialized again, but `gremlin-python` cannot serialize `tuple` keys, so maps with such keys can't be re-inserted (or
+round tripped).
 * The `float` type in Python is a double precision floating point number which is commonly referred to in other
 languages as a `double`. This means that single precision floating point values will be deserialized into a double, so
 there will be a precision difference.
 * Gremlin supports multiple fixed-width integers such as byte (1-byte), short (2-byte), and long (8-byte). These are
 deserialized into Python's variable size `int` type. These numbers can't be exactly round tripped because the original
-type information is lost during deserialization. During serialization, these numbers will try to be converted into a
-4-byte integer which may throw exceptions if the value is too large or waste space if the value is very small.
+type information is lost during deserialization. During serialization, the type of a Python `int` is chosen from its
+value (see <<gremlin-python-statics-types,the `statics` type classes>>), so a deserialized short or a small long
+returns to the server as an integer. A byte is the exception, as it is deserialized as `SingleByte`, which is
+serialized back as a byte.
 * The Gremlin Char type is deserialized as a string and therefore can't be round tripped as it will it will attempt to
 be serialized as a string.
 * Date and Duration types in Gremlin are deserialized as `datetime.datetime` and `datetime.timedelta` respectively in
 `gremlin-python`. This can lead to errors for large values because they exceed the maximum size allowed for `datetime`
 and `timedelta`.
-* In Gremlin, 1 isn't equal to the boolean true value and 0 isn't equal to the boolean false value, but they are equal
-in Python. This means that in `gremlin-python` if these values are in a `Set`, you will get a different behavior than
-what is intended by Gremlin, since it follows Python's behavior.
 * The `subgraph()`-step returns a detached `Graph` data container exposing `vertices: dict` and `edges: dict`
 keyed by element id. The result is not a live `Graph` instance: mutating the dicts has no effect on the source
 graph, and it cannot be passed to `traversal().with_(...)`. To re-query subgraph elements against the original
@@ -4375,7 +4380,14 @@ graph, extract their `id` and use `g.V(id)` / `g.E(id)` on the original `GraphTr
 This can be an issue in situations where the application calling Gremlin-Python is already using an event loop.
 Certain types of event loops can be patched using nest-asyncio2 which allows Gremlin-Python to proceed without an error like
 "Cannot run the event loop while another loop is running". This is the preferred approach to avoiding the issue and can be
-enabled by passing `call_from_event_loop=True` to the `AiohttpHTTPTransport` class.
+enabled by passing `call_from_event_loop=True` to the `Client` or `DriverRemoteConnection`
+(see <<gremlin-python-configuration,Configuration>>):
+
++
+[source,python]
+----
+g = traversal().with_(DriverRemoteConnection('http://localhost:8182/gremlin', call_from_event_loop=True))
+----
 
 +
 However, in situations where the loop cannot be patched (e.g. uvloop), then the current suggested workaround is to run
