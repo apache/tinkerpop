@@ -59,7 +59,7 @@
     "eslint-config-prettier": "^10.1.8",
     "husky": "^9.1.7",
     "jest": "^30.5.2",
-    "lint-staged": "^17.2.0",
+    "lint-staged": "^17.7.0",
     "prettier": "^3.6.2",
     "ts-jest": "^29.4.15",
     "tsx": "^4.23.15",
