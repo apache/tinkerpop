@@ -12,7 +12,7 @@
     "review": "node review.js"
   },
   "dependencies": {
-    "@dagrejs/dagre": "^3.1.4",
+    "@dagrejs/dagre": "^3.1.5",
     "graphology": "^0.26.0",
     "graphology-communities-louvain": "^2.0.2",
     "gremlin": "^3.8.3",
