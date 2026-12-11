@@ -45,7 +45,7 @@
   "license": "Apache-2.0",
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.32.2",
-    "effect": "^3.22.6",
+    "effect": "^4.2.1",
     "gremlin": "4.0.0-alpha1",
     "gremlint": "4.0.0-alpha1",
     "winston": "^3.17.0",
