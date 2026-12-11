@@ -22,7 +22,7 @@ go 1.25
 require (
 	github.com/cucumber/godog v0.15.1
 	github.com/google/uuid v1.6.0
-	github.com/nicksnyder/go-i18n/v2 v2.6.0
+	github.com/nicksnyder/go-i18n/v2 v2.6.1
 	github.com/stretchr/testify v1.12.1
 	golang.org/x/text v0.32.0
 )
