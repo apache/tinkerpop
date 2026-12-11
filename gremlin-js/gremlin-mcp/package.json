@@ -60,7 +60,7 @@
     "husky": "^9.1.7",
     "jest": "^30.5.2",
     "lint-staged": "^17.7.0",
-    "prettier": "^3.6.2",
+    "prettier": "^3.10.2",
     "ts-jest": "^29.4.15",
     "tsx": "^4.23.15",
     "typescript": "~6.0.3",
