@@ -27,6 +27,8 @@ image::https://raw.githubusercontent.com/apache/tinkerpop/master/docs/static/ima
 
 This release also includes changes from prior 3.7.x releases.
 
+* Fixed `TinkerGraph` persistence so that a failed `close()` preserves the existing saved graph file instead of deleting it before writing the new file.
+
 [[release-3-8-3]]
 === TinkerPop 3.8.3 (Release Date: November 23, 2026)
 

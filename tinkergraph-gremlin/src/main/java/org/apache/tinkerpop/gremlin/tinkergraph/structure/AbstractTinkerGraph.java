@@ -36,7 +36,12 @@ import org.apache.tinkerpop.gremlin.tinkergraph.process.computer.TinkerGraphComp
 import org.apache.tinkerpop.gremlin.tinkergraph.services.TinkerServiceRegistry;
 
 import java.io.File;
+import java.io.IOException;
 import java.lang.reflect.InvocationTargetException;
+import java.nio.file.AtomicMoveNotSupportedException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
 import java.util.Collections;
 import java.util.Iterator;
 import java.util.Map;
@@ -198,33 +203,49 @@ public abstract class AbstractTinkerGraph implements Graph {
     }
 
     protected void saveGraph() {
-        final File f = new File(graphLocation);
-        if (f.exists()) {
-            f.delete();
-        } else {
-            final File parent = f.getParentFile();
-
-            // the parent would be null in the case of an relative path if the graphLocation was simply: "f.gryo"
-            if (parent != null && !parent.exists()) {
-                parent.mkdirs();
-            }
-        }
-
+        final Path target = new File(graphLocation).toPath().toAbsolutePath();
+        final Path parent = target.getParent();
+        Path tempFile = null;
         try {
-            if (graphFormat.equals("graphml")) {
-                io(IoCore.graphml()).writeGraph(graphLocation);
-            } else if (graphFormat.equals("graphson")) {
-                io(IoCore.graphson()).writeGraph(graphLocation);
-            } else if (graphFormat.equals("gryo")) {
-                io(IoCore.gryo()).writeGraph(graphLocation);
-            } else {
-                io(IoCore.createIoBuilder(graphFormat)).writeGraph(graphLocation);
+            if (parent == null) {
+                throw new IOException("Graph location has no parent directory: " + graphLocation);
             }
+            Files.createDirectories(parent);
+            tempFile = Files.createTempFile(parent, "tinkergraph-", ".tmp");
+            final String tempLocation = tempFile.toString();
+            if (graphFormat.equals("graphml")) {
+                io(IoCore.graphml()).writeGraph(tempLocation);
+            } else if (graphFormat.equals("graphson")) {
+                io(IoCore.graphson()).writeGraph(tempLocation);
+            } else if (graphFormat.equals("gryo")) {
+                io(IoCore.gryo()).writeGraph(tempLocation);
+            } else {
+                io(IoCore.createIoBuilder(graphFormat)).writeGraph(tempLocation);
+            }
+            try {
+                Files.move(tempFile, target, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
+            } catch (AtomicMoveNotSupportedException ex) {
+                Files.move(tempFile, target, StandardCopyOption.REPLACE_EXISTING);
+            }
+            tempFile = null;
         } catch (Exception ex) {
+            deleteTempFileQuietly(tempFile, ex);
             throw new RuntimeException(String.format("Could not save graph at %s with %s", graphLocation, graphFormat), ex);
+        } catch (Error err) {
+            deleteTempFileQuietly(tempFile, err);
+            throw err;
         }
     }
 
+    private static void deleteTempFileQuietly(final Path tempFile, final Throwable failure) {
+        if (tempFile != null) {
+            try {
+                Files.deleteIfExists(tempFile);
+            } catch (Exception deleteEx) {
+                failure.addSuppressed(deleteEx);
+            }
+        }
+    }
 
     @Override
     public <I extends Io> I io(final Io.Builder<I> builder) {

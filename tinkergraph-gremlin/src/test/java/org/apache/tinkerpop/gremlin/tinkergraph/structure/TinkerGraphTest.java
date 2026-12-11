@@ -89,6 +89,7 @@ import static org.hamcrest.Matchers.is;
 import static org.hamcrest.core.StringContains.containsString;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertNotSame;
 import static org.junit.Assert.assertThrows;
 import static org.junit.Assert.assertTrue;
@@ -1210,6 +1211,54 @@ public class TinkerGraphTest {
             assertTrue(propertyMap.containsKey("age"));
             assertFalse(propertyMap.containsKey("city"));
             assertEquals("marko", propertyMap.get("name").get(0).value());
+        }
+    }
+
+    @Test
+    public void shouldPreserveExistingGraphFileWhenSaveGraphFails() throws Exception {
+        final File tempDir = TestHelper.makeTestDataPath(TinkerGraphTest.class, "tinkerpop-3326");
+        final File graphFile = new File(tempDir, "graph.json");
+        if (graphFile.exists()) {
+            assertTrue(graphFile.delete());
+        }
+        final File[] staleTemps = tempDir.listFiles((dir, name) -> name.endsWith(".tmp"));
+        if (staleTemps != null) {
+            for (final File staleTemp : staleTemps) {
+                assertTrue(staleTemp.delete());
+            }
+        }
+
+        final BaseConfiguration conf = new BaseConfiguration();
+        conf.setProperty(TinkerGraph.GREMLIN_TINKERGRAPH_GRAPH_LOCATION, graphFile.getAbsolutePath());
+        conf.setProperty(TinkerGraph.GREMLIN_TINKERGRAPH_GRAPH_FORMAT, "graphson");
+
+        // Session 1: persist two valid vertices.
+        try (final TinkerGraph graph = TinkerGraph.open(conf)) {
+            graph.addVertex(T.id, 1, "name", "marko");
+            graph.addVertex(T.id, 2, "name", "josh");
+        }
+        assertTrue(graphFile.exists());
+        assertTrue(graphFile.length() > 0);
+
+        // Session 2: introduce a self-referential property that causes GraphSON serialization to fail mid-write.
+        final TinkerGraph failingGraph = TinkerGraph.open(conf);
+        final Vertex bad = failingGraph.addVertex(T.id, 3, "name", "corrupt");
+        final Map<String, Object> cycle = new HashMap<>();
+        cycle.put("self", cycle);
+        bad.property("cycle", cycle);
+        final RuntimeException ex = assertThrows(RuntimeException.class, failingGraph::close);
+        assertThat(ex.getMessage(), containsString("Could not save graph"));
+        assertNotNull(ex.getCause());
+
+        // Session 3: previously saved graph file must still be intact and readable, with no temp files left behind.
+        assertTrue("Existing graph file should not be deleted when save fails", graphFile.exists());
+        final String[] leftovers = tempDir.list((dir, name) -> name.endsWith(".tmp"));
+        assertEquals(0, leftovers == null ? 0 : leftovers.length);
+
+        try (final TinkerGraph reopened = TinkerGraph.open(conf)) {
+            assertEquals(2L, reopened.traversal().V().count().next().longValue());
+            assertEquals("marko", reopened.traversal().V(1).values("name").next());
+            assertEquals("josh", reopened.traversal().V(2).values("name").next());
         }
     }
 }
