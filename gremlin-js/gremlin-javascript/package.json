@@ -67,7 +67,7 @@
     "@cucumber/cucumber": "~13.0.0",
     "@eslint/js": "^10.0.1",
     "@knighted/duel": "^4.1.1",
-    "@playwright/test": "^1.63.0",
+    "@playwright/test": "^1.66.0",
     "@tsconfig/node18": "^18.2.8",
     "@types/deep-equal": "^1.0.4",
     "antlr-ng": "^1.0.10",
