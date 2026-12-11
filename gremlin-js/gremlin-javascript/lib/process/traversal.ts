@@ -606,4 +606,4 @@ export const Order = toEnum('Order', ['asc', 'desc', 'shuffle']);
 export const Pick = toEnum('Pick', ['any', 'none', 'unproductive']);
 export const Pop = toEnum('Pop', ['all', 'first', 'last', 'mixed']);
 export const Scope = toEnum('Scope', ['global', 'local']);
-export const T = toEnum('T', ['id', 'key', 'label', 'value']);
+export const T = toEnum('T', ['id', 'key', 'label', 'labels', 'value']);

@@ -128,7 +128,8 @@ public class AddVertexStartStep extends AbstractStep<Vertex, Vertex> implements 
     }
 
     private void configureInternalParams(final Object... keyValues) {
-        if (keyValues[0] == T.label) {
+        // T.labels is accepted as a synonym for T.label on vertex creation (multi-label support)
+        if (keyValues[0] == T.label || keyValues[0] == T.labels) {
             setLabel(keyValues[1]);
             return;
         }
@@ -282,17 +283,19 @@ public class AddVertexStartStep extends AbstractStep<Vertex, Vertex> implements 
             userProvidedLabel = false;
             return;
         }
+        // An explicit empty label collection means "no label provided": reset to no-label, overriding any
+        // label already set, so the outcome is deterministic regardless of call order.
+        if (label instanceof Collection && ((Collection<?>) label).isEmpty()) {
+            this.label = null;
+            userProvidedLabel = false;
+            return;
+        }
         if (userProvidedLabel) {
             throw new IllegalArgumentException(String.format("Vertex T.label has already been set to [%s] and cannot be overridden with [%s]",
                     this.label, label));
         }
         if (label instanceof Collection) {
             final Collection<?> labels = (Collection<?>) label;
-            if (labels.isEmpty()) {
-                this.label = null;
-                userProvidedLabel = false;
-                return;
-            }
             this.label = new LinkedHashSet<>(labels);
             for (final Object l : labels) {
                 if (l instanceof Traversal) {

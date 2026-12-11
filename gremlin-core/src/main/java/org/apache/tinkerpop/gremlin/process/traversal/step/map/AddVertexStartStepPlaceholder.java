@@ -68,7 +68,17 @@ public class AddVertexStartStepPlaceholder extends AbstractAddVertexStepPlacehol
         } else if (label instanceof Traversal) {
             step = new AddVertexStartStep(traversal, ((Traversal<?, ?>) label).asAdmin());
         } else if (label instanceof GValue) {
-            step = new AddVertexStartStep(traversal, ((GValue<String>) label).get());
+            // a GValue may wrap either a single String label or a label set (parameterized multi-label addV)
+            final Object resolved = ((GValue<?>) label).get();
+            if (resolved instanceof Collection) {
+                final Set<String> resolvedLabels = new LinkedHashSet<>();
+                for (final Object l : (Collection<?>) resolved) {
+                    resolvedLabels.add((String) l);
+                }
+                step = new AddVertexStartStep(traversal, resolvedLabels);
+            } else {
+                step = new AddVertexStartStep(traversal, (String) resolved);
+            }
         } else {
             // When userProvidedLabel is false, label may be the default from the placeholder
             // hierarchy. Pass null so AddVertexStartStep does not inject T.label.
