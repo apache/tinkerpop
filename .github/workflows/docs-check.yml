@@ -1,15 +1,21 @@
 name: docs-check
 # build-test ignores these paths to save on test executions, but this also loses the RAT check. This workflow adds back
 # a lightweight RAT check for skipped paths. Keep these lists in sync with the paths-ignore lists in build-test.yml.
+# It also smoke tests the gremlint and gremlator web apps, which are published with the website by
+# bin/generate-home.sh but are not part of the Maven build.
 on:
   push:
     paths:
       - 'docs/src/**'
+      - 'docs/gremlint/**'
+      - 'docs/gremlator/**'
       - 'CHANGELOG.asciidoc'
       - '*.md'
   pull_request:
     paths:
       - 'docs/src/**'
+      - 'docs/gremlint/**'
+      - 'docs/gremlator/**'
       - 'CHANGELOG.asciidoc'
       - '*.md'
 permissions:
@@ -31,3 +37,27 @@ jobs:
           distribution: 'temurin'
       - name: Check license headers
         run: mvn -N apache-rat:check --batch-mode -Dorg.slf4j.simpleLogger.log.org.apache.maven.cli.transfer.Slf4jMavenTransferListener=warn
+  webapps:
+    # A quick smoke test for the webapps. Committers still must verify these apps are functioning as expected when redeploying the website.
+    # This test is a best-effort only.
+    name: build ${{ matrix.app }}
+    timeout-minutes: 10
+    runs-on: ubuntu-26.04
+    strategy:
+      fail-fast: false
+      matrix:
+        app: [ 'gremlint', 'gremlator' ]
+    defaults:
+      run:
+        working-directory: docs/${{ matrix.app }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install dependencies
+        run: npm ci --no-audit --no-fund
+      - name: Build
+        run: npm run build
+      - name: Test
+        run: npx vitest run --passWithNoTests

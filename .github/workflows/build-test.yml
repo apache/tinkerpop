@@ -7,11 +7,15 @@ on:
       - dependabot/**
     paths-ignore:
       - 'docs/src/**'
+      - 'docs/gremlint/**'
+      - 'docs/gremlator/**'
       - 'CHANGELOG.asciidoc'
       - '*.md'
   pull_request:
     paths-ignore:
       - 'docs/src/**'
+      - 'docs/gremlint/**'
+      - 'docs/gremlator/**'
       - 'CHANGELOG.asciidoc'
       - '*.md'
 env:
