@@ -64,7 +64,7 @@
     "ts-jest": "^29.4.15",
     "tsx": "^4.23.15",
     "typescript": "~6.0.3",
-    "typescript-eslint": "^8.59.4"
+    "typescript-eslint": "^8.75.0"
   },
   "engines": {
     "node": ">=22"
