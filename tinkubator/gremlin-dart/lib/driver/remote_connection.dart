@@ -31,9 +31,5 @@ abstract class RemoteConnection implements RemoteConnectionBase {
   @override
   Future<RemoteTraversal> submit(GremlinLang gremlinLang);
 
-  Future<void> commit();
-
-  Future<void> rollback();
-
   Future<void> close();
 }

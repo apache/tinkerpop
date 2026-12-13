@@ -301,16 +301,28 @@ void main() {
     });
   });
 
-  group('BasicAuth', () {
-    test('headerValue encodes username:password as Base64 Basic', () {
-      final auth = BasicAuth(username: 'alice', password: 'secret');
+  group('Auth.basic', () {
+    HttpRequest request() =>
+        HttpRequest('POST', Uri.parse('http://h/gremlin'), {}, Uint8List(0));
+
+    test('sets authorization to Basic base64(username:password)', () {
+      final r = request();
+      Auth.basic('alice', 'secret')(r);
       // 'alice:secret' → base64 → YWxpY2U6c2VjcmV0
-      expect(auth.headerValue, 'Basic YWxpY2U6c2VjcmV0');
+      expect(r.headers['Authorization'], 'Basic YWxpY2U6c2VjcmV0');
     });
 
-    test('headerValue starts with Basic for any credentials', () {
-      final auth = BasicAuth(username: 'user@example.com', password: 'p@ss!');
-      expect(auth.headerValue, startsWith('Basic '));
+    test('a password may contain a colon', () {
+      final r = request();
+      Auth.basic('user@example.com', 'p:ss!')(r);
+      expect(r.headers['authorization'], startsWith('Basic '));
+    });
+
+    test('a username containing a colon is an ArgumentError', () {
+      expect(
+        () => Auth.basic('a:b', 'p'),
+        throwsA(isA<ArgumentError>().having((e) => e.name, 'name', 'username')),
+      );
     });
   });
 }

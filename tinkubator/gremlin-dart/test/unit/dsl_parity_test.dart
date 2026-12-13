@@ -648,17 +648,17 @@ void main() {
 
     test('ASCII char encodes and decodes correctly', () {
       final bytes = writer.encodeValue(const GChar(0x41));
-      expect(reader.decodeValue(bytes), equals('A'));
+      expect(reader.decodeValue(bytes), const GChar(0x41));
     });
 
     test('BMP Unicode char encodes and decodes correctly', () {
       final bytes = writer.encodeValue(const GChar(0x00E9)); // é
-      expect(reader.decodeValue(bytes), equals('é'));
+      expect(reader.decodeValue(bytes), const GChar(0x00E9));
     });
 
     test('supplementary plane char encodes and decodes correctly', () {
       final bytes = writer.encodeValue(const GChar(0x1F600)); // 😀
-      expect(reader.decodeValue(bytes), equals('\u{1F600}'));
+      expect(reader.decodeValue(bytes), const GChar(0x1F600));
     });
 
     test('type byte is 0x80 (DataType.char)', () {
@@ -667,15 +667,25 @@ void main() {
       expect(bytes[1], 0x00); // non-null value flag
     });
 
-    test('encodes as big-endian UTF-32 (4 payload bytes after header)', () {
-      // 'A' = 0x00000041
-      final bytes = writer.encodeValue(const GChar(0x41));
-      // bytes[0] = type 0x80, bytes[1] = flag 0x00, bytes[2..5] = code point
-      expect(bytes.length, 6); // 1 type + 1 flag + 4 code point
-      expect(bytes[2], 0x00);
-      expect(bytes[3], 0x00);
-      expect(bytes[4], 0x00);
-      expect(bytes[5], 0x41);
+    test('encodes as UTF-8 (1 to 4 payload bytes after header)', () {
+      // bytes[0] = type 0x80, bytes[1] = flag 0x00, then the UTF-8 bytes
+      expect(writer.encodeValue(const GChar(0x41)), [0x80, 0x00, 0x41]);
+      expect(writer.encodeValue(const GChar(0x00E9)), [0x80, 0x00, 0xC3, 0xA9]);
+      expect(writer.encodeValue(const GChar(0x20AC)), [
+        0x80,
+        0x00,
+        0xE2,
+        0x82,
+        0xAC,
+      ]);
+      expect(writer.encodeValue(const GChar(0x1F600)), [
+        0x80,
+        0x00,
+        0xF0,
+        0x9F,
+        0x98,
+        0x80,
+      ]);
     });
 
     test('null writes unspecifiedNull (0xFE)', () {
@@ -689,7 +699,7 @@ void main() {
         final result = reader.decodeValue(bytes);
         expect(
           result,
-          equals(String.fromCharCode(cp)),
+          GChar(cp),
           reason: 'code point 0x${cp.toRadixString(16)} failed',
         );
       }

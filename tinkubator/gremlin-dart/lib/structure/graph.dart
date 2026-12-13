@@ -60,12 +60,20 @@ class Tree extends MapBase<dynamic, Tree> {
   String toString() => 'tree$_children';
 }
 
+/// A graph element. [labels] is an unmodifiable, insertion-ordered copy of the
+/// labels it was built with: a vertex can have several labels or none.
 abstract class Element {
   final dynamic id;
-  final String label;
+  final Set<String> labels;
   final List<dynamic> properties;
 
-  const Element(this.id, this.label, [this.properties = const []]);
+  Element(this.id, Iterable<String> labels, [this.properties = const []])
+    : labels = Set<String>.unmodifiable(labels);
+
+  /// The first of [labels], or '' when there is none, as Java's
+  /// `Element.label()` returns.
+  @Deprecated('Use labels')
+  String get label => labels.isEmpty ? '' : labels.first;
 
   @override
   bool operator ==(Object other) =>
@@ -76,7 +84,11 @@ abstract class Element {
 }
 
 class Vertex extends Element {
-  const Vertex(super.id, super.label, [super.properties]);
+  Vertex(
+    dynamic id, {
+    required Iterable<String> labels,
+    List<dynamic> properties = const [],
+  }) : super(id, labels, properties);
 
   @override
   String toString() => 'v[$id]';
@@ -86,20 +98,32 @@ class Edge extends Element {
   final Vertex outV;
   final Vertex inV;
 
-  const Edge(super.id, this.outV, super.label, this.inV, [super.properties]);
+  Edge(
+    dynamic id,
+    this.outV,
+    this.inV, {
+    required Iterable<String> labels,
+    List<dynamic> properties = const [],
+  }) : super(id, labels, properties);
 
   @override
-  String toString() => 'e[$id][${outV.id}-$label->${inV.id}]';
+  String toString() =>
+      'e[$id][${outV.id}-${labels.isEmpty ? '' : labels.first}->${inV.id}]';
 }
 
 class VertexProperty extends Element {
   final dynamic value;
-  String get key => label;
+  String get key => labels.first;
 
-  const VertexProperty(super.id, super.label, this.value, [super.properties]);
+  VertexProperty(
+    dynamic id,
+    String key,
+    this.value, {
+    List<dynamic> properties = const [],
+  }) : super(id, [key], properties);
 
   @override
-  String toString() => 'vp[$label->$value]';
+  String toString() => 'vp[$key->$value]';
 }
 
 class Property<R> {

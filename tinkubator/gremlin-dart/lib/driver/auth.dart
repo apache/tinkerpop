@@ -11,17 +11,68 @@
 import 'dart:convert';
 import 'dart:io' as io;
 
-abstract class AuthOptions {}
+import 'http_request.dart';
+import 'sigv4.dart';
 
-class BasicAuth extends AuthOptions {
-  final String username;
-  final String password;
+/// Builds the `auth` interceptor of a `ConnectionOptions` or
+/// `ClusterBuilder.auth`. It runs after every other interceptor, so it sees
+/// the request as it is sent.
+abstract final class Auth {
+  /// Sends an HTTP `Authorization: Basic` header built from [username] and
+  /// [password].
+  ///
+  /// Throws an [ArgumentError] when [username] contains `:` (RFC 7617).
+  static RequestInterceptor basic(String username, String password) {
+    if (username.contains(':')) {
+      throw ArgumentError.value(
+        username,
+        'username',
+        'must not contain ":" (RFC 7617)',
+      );
+    }
+    final value = 'Basic ${base64Encode(utf8.encode('$username:$password'))}';
+    return (request) {
+      request.headers['authorization'] = value;
+    };
+  }
 
-  BasicAuth({required this.username, required this.password});
-
-  String get headerValue {
-    final encoded = base64Encode(utf8.encode('$username:$password'));
-    return 'Basic $encoded';
+  /// Signs each request with AWS Signature Version 4 for [region] and
+  /// [service], the service name the SigV4-secured system expects.
+  ///
+  /// [credentials] null means an [EnvironmentCredentialsProvider], created on
+  /// the first request. An exception from the provider reaches the caller
+  /// unchanged and nothing is sent. The signature covers the final body bytes
+  /// and the `content-type`, `host` and `x-amz-*` headers.
+  ///
+  /// Throws an [ArgumentError] when [region] or [service] is empty.
+  static RequestInterceptor sigv4({
+    required String region,
+    required String service,
+    AwsCredentialsProvider? credentials,
+  }) {
+    if (region.isEmpty) {
+      throw ArgumentError.value(region, 'region', 'must not be empty');
+    }
+    if (service.isEmpty) {
+      throw ArgumentError.value(service, 'service', 'must not be empty');
+    }
+    final signer = SigV4Signer(region: region, service: service);
+    var provider = credentials;
+    return (request) async {
+      final creds = await (provider ??= EnvironmentCredentialsProvider())
+          .resolve();
+      final body = request.serializeBody();
+      final signed = signer.sign(
+        method: request.method,
+        uri: request.uri,
+        headers: request.headers,
+        body: body,
+        accessKeyId: creds.accessKeyId,
+        secretAccessKey: creds.secretAccessKey,
+        sessionToken: creds.sessionToken,
+      );
+      request.headers.addAll(signed);
+    };
   }
 }
 
@@ -89,36 +140,4 @@ class EnvironmentCredentialsProvider implements AwsCredentialsProvider {
       sessionToken: _env['AWS_SESSION_TOKEN'],
     );
   }
-}
-
-/// [AuthOptions] subtype that triggers AWS SigV4 request signing.
-///
-/// ```dart
-/// final cluster = Cluster.build()
-///     .addContactPoint('host.example.com')
-///     .port(443)
-///     .enableSsl(true)
-///     .auth(SigV4Auth(
-///       credentials: StaticCredentialsProvider(AwsCredentials(
-///         accessKeyId: 'AKID',
-///         secretAccessKey: 'SECRET',
-///       )),
-///       region: 'service-region-1',
-///       service: 'service-name',
-///     ))
-///     .create();
-/// ```
-class SigV4Auth extends AuthOptions {
-  final AwsCredentialsProvider credentials;
-  final String region;
-
-  /// Service name used in the SigV4 credential scope.  The value is defined by
-  /// the SigV4-secured system being called.
-  final String service;
-
-  SigV4Auth({
-    required this.credentials,
-    required this.region,
-    required this.service,
-  });
 }

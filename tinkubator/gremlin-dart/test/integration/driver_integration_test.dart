@@ -19,6 +19,7 @@ import 'dart:io';
 
 import 'package:test/test.dart';
 
+import 'package:gremlin_dart/driver/auth.dart';
 import 'package:gremlin_dart/driver/connection.dart';
 import 'package:gremlin_dart/driver/client.dart';
 import 'package:gremlin_dart/driver/cluster.dart';
@@ -35,6 +36,13 @@ import 'package:gremlin_dart/structure/graph.dart';
 // (e.g. http://localhost:45940/gremlin). docker compose always sets it.
 
 String? get _serverUrl => Platform.environment['GREMLIN_SERVER_URL'];
+
+// The server's TLS port with basic authentication (user stephen, password
+// password). docker compose sets it; otherwise it is the same host as
+// GREMLIN_SERVER_URL on the test server's TLS port 45941.
+String _basicAuthUrl(String serverUrl) =>
+    Platform.environment['GREMLIN_SERVER_BASIC_AUTH_URL'] ??
+    Uri.parse(serverUrl).replace(scheme: 'https', port: 45941).toString();
 
 void main() {
   final url = _serverUrl;
@@ -106,10 +114,10 @@ void main() {
           requestOptions: const RequestOptions(timeoutMillis: 500),
         ),
         throwsA(
-          isA<ResponseError>()
+          isA<ResponseException>()
               .having((e) => e.statusCode, 'statusCode', 500)
               .having(
-                (e) => '${e.message} ${e.serverMessage}'.toLowerCase(),
+                (e) => e.serverMessage.toLowerCase(),
                 'message',
                 contains('timeout'),
               ),
@@ -118,14 +126,14 @@ void main() {
       expect(stopwatch.elapsed, lessThan(const Duration(seconds: 10)));
     });
 
-    test('server error surfaces as ResponseError', () async {
+    test('server error surfaces as ResponseException', () async {
       await expectLater(
         conn.submit(
           RequestMessage.build(
             'g.V().not_a_real_step()',
           ).addG('gmodern').create(),
         ),
-        throwsA(isA<ResponseError>()),
+        throwsA(isA<ResponseException>()),
       );
     });
 
@@ -144,6 +152,52 @@ void main() {
         expect(age, 29);
       },
     );
+
+    test('char, Duration and offset datetime decode exactly', () async {
+      final result = await conn.submit(
+        RequestMessage.build(
+          'g.inject(\'a\'c,\'\\u00e9\'c,Duration(5,123456789),'
+          'datetime("2024-01-01T10:00:00+02:00"))',
+        ).addG('gmodern').addBulkResults(false).create(),
+      );
+      expect(result.items, [
+        const GChar(0x61),
+        const GChar(0xE9),
+        GDuration(5, 123456789),
+        DateTime.utc(2024, 1, 1, 8),
+      ]);
+      expect((result.items[3] as DateTime).isUtc, isTrue);
+    });
+
+    test('a vertex with two labels is read with both', () async {
+      final result = await conn.submit(
+        RequestMessage.build(
+          'g.V().has("name","lagoon")',
+        ).addG('gzoo').addBulkResults(false).create(),
+      );
+      final vertex = result.items.single as Vertex;
+      expect(vertex.labels, {'habitat', 'aquatic'});
+    });
+
+    test('a deflated response gives the same results as a plain one', () async {
+      final plain = Connection(
+        url,
+        const ConnectionOptions(
+          traversalSource: 'gmodern',
+          compression: Compression.none,
+        ),
+      );
+      addTearDown(plain.close);
+      RequestMessage message() => RequestMessage.build(
+        'g.V().order().by(id).valueMap(true)',
+      ).addG('gmodern').addBulkResults(false).create();
+
+      // conn uses the default, Compression.deflate.
+      final deflated = await conn.submit(message());
+      final uncompressed = await plain.submit(message());
+      expect(deflated.items, hasLength(6));
+      expect(deflated.items, uncompressed.items);
+    });
 
     test('Client submits a batchSize request option', () async {
       final client = Client(
@@ -340,10 +394,10 @@ void main() {
             .count()
             .next(),
         throwsA(
-          isA<ResponseError>()
+          isA<ResponseException>()
               .having((e) => e.statusCode, 'statusCode', 500)
               .having(
-                (e) => '${e.message} ${e.serverMessage}'.toLowerCase(),
+                (e) => e.serverMessage.toLowerCase(),
                 'message',
                 contains('timeout'),
               ),
@@ -391,7 +445,11 @@ void main() {
       await expectLater(
         g.with_('language', 'gremlin-nope').V().count().toList(),
         throwsA(
-          isA<ResponseError>().having((e) => e.statusCode, 'statusCode', 400),
+          isA<ResponseException>().having(
+            (e) => e.statusCode,
+            'statusCode',
+            400,
+          ),
         ),
       );
     });
@@ -509,29 +567,118 @@ void main() {
         await remote.close();
       }
     });
+
+    test('close rolls back an open transaction', () async {
+      final remote = DriverRemoteConnection(
+        url,
+        const ConnectionOptions(traversalSource: 'gtx'),
+      );
+      try {
+        final g = traversal().with_(remote);
+        final name = 'carol-${DateTime.now().microsecondsSinceEpoch}';
+
+        final tx = remote.tx();
+        final gtx = await tx.begin();
+        await gtx.addV('person').property('name', name).iterate();
+        await tx.close();
+
+        expect(tx.isOpen, isFalse);
+        expect(await g.V().has('name', name).count().next(), 0);
+      } finally {
+        await remote.close();
+      }
+    });
+
+    test('a second begin joins the open transaction', () async {
+      final remote = DriverRemoteConnection(
+        url,
+        const ConnectionOptions(traversalSource: 'gtx'),
+      );
+      try {
+        final g = traversal().with_(remote);
+        final name = 'dave-${DateTime.now().microsecondsSinceEpoch}';
+
+        final tx = remote.tx();
+        final first = await tx.begin();
+        await first.addV('person').property('name', name).iterate();
+        final second = await tx.begin();
+        expect(tx.isOpen, isTrue);
+        expect(await second.V().has('name', name).count().next(), 1);
+        expect(await g.V().has('name', name).count().next(), 0);
+        await tx.commit();
+
+        expect(await g.V().has('name', name).count().next(), 1);
+        await g.V().has('name', name).drop().iterate();
+      } finally {
+        await remote.close();
+      }
+    });
+
+    test('a closed transaction cannot begin again', () async {
+      final remote = DriverRemoteConnection(
+        url,
+        const ConnectionOptions(traversalSource: 'gtx'),
+      );
+      try {
+        final tx = remote.tx();
+        await tx.begin();
+        await tx.commit();
+
+        await expectLater(
+          tx.begin(),
+          throwsA(
+            isA<StateError>().having(
+              (e) => e.message,
+              'message',
+              'Transaction is closed and cannot be reused; begin a new transaction',
+            ),
+          ),
+        );
+        await tx.close();
+        expect(tx.isOpen, isFalse);
+      } finally {
+        await remote.close();
+      }
+    });
   });
 
   // ---------------------------------------------------------------------------
-  // Retry
+  // Basic authentication
   // ---------------------------------------------------------------------------
-  group('RetryInterceptor', () {
-    test('query succeeds without retry on stable server', () async {
-      final conn = Connection(
-        url,
-        ConnectionOptions(
-          traversalSource: 'gmodern',
-          retryOptions: RetryOptions(maxAttempts: 3, delay: Duration.zero),
-        ),
-      );
+  group('Auth.basic', () {
+    final authUrl = _basicAuthUrl(url);
+
+    ConnectionOptions withAuth(String password) => ConnectionOptions(
+      traversalSource: 'gmodern',
+      auth: Auth.basic('stephen', password),
+      ssl: const SslOptions(skipCertificateVerification: true),
+    );
+
+    test('the right password is accepted', () async {
+      final remote = DriverRemoteConnection(authUrl, withAuth('password'));
       try {
-        final result = await conn.submit(
-          RequestMessage.build(
-            'g.inject(42)',
-          ).addG('gmodern').addBulkResults(false).create(),
-        );
-        expect(result.items.length, 1);
+        final count = await traversal().with_(remote).V().count().next();
+        expect(count, 6);
       } finally {
-        await conn.close();
+        await remote.close();
+      }
+    });
+
+    test('a wrong password is a 401 ResponseException', () async {
+      final remote = DriverRemoteConnection(authUrl, withAuth('wrong'));
+      try {
+        await expectLater(
+          traversal().with_(remote).V().count().next(),
+          throwsA(
+            isA<ResponseException>().having(
+              (e) => e.statusCode,
+              'statusCode',
+              401,
+            ),
+          ),
+        );
+      } finally {
+        await remote.close();
       }
     });
   });

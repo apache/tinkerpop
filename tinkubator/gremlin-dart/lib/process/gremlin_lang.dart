@@ -114,6 +114,8 @@ class GremlinLang {
     if (arg is GDecimal) return _decimalAsString(arg);
     if (arg is GChar) return _charAsString(arg.codePoint);
     if (arg is Duration) return _durationAsString(arg);
+    if (arg is GDuration) return _gDurationAsString(arg);
+    if (arg is GDateTime) return _gDateTimeAsString(arg);
     if (arg is double) {
       if (arg.isNaN) return 'NaN';
       if (arg.isInfinite) return arg > 0 ? '+Infinity' : '-Infinity';
@@ -278,6 +280,47 @@ class GremlinLang {
     return d.isNegative
         ? 'Duration($seconds,$nanos,false)'
         : 'Duration($seconds,$nanos)';
+  }
+
+  // Java's form for a Duration of seconds and nanos: the magnitude, with false
+  // as a third argument when it is negative.
+  static String _gDurationAsString(GDuration d) {
+    final billion = BigInt.from(1000000000);
+    final total = BigInt.from(d.seconds) * billion + BigInt.from(d.nanos);
+    final abs = total.abs();
+    final text = 'Duration(${abs ~/ billion},${abs % billion}';
+    return total.isNegative ? '$text,false)' : '$text)';
+  }
+
+  // datetime("...") with the date, time and offset as given, in the ISO form
+  // Java's datetime() parses: a year beyond 4 digits takes a sign, and an
+  // offset of 0 is written Z.
+  static String _gDateTimeAsString(GDateTime d) {
+    String pad(int value, int width) => value.toString().padLeft(width, '0');
+    final year = d.year.abs() > 9999
+        ? '${d.year < 0 ? '-' : '+'}${d.year.abs()}'
+        : '${d.year < 0 ? '-' : ''}${pad(d.year.abs(), 4)}';
+    final seconds = d.nanoOfDay ~/ 1000000000;
+    final fraction = d.nanoOfDay % 1000000000;
+    final buffer = StringBuffer(
+      '$year-${pad(d.month, 2)}-${pad(d.day, 2)}T'
+      '${pad(seconds ~/ 3600, 2)}:${pad(seconds ~/ 60 % 60, 2)}:'
+      '${pad(seconds % 60, 2)}',
+    );
+    if (fraction != 0) {
+      buffer.write('.${pad(fraction, 9).replaceFirst(RegExp(r'0+$'), '')}');
+    }
+    final offset = d.offsetSeconds.abs();
+    if (offset == 0) {
+      buffer.write('Z');
+    } else {
+      buffer.write(
+        '${d.offsetSeconds < 0 ? '-' : '+'}${pad(offset ~/ 3600, 2)}:'
+        '${pad(offset ~/ 60 % 60, 2)}',
+      );
+      if (offset % 60 != 0) buffer.write(':${pad(offset % 60, 2)}');
+    }
+    return 'datetime("$buffer")';
   }
 
   static String _fpAsString(double v, String suffix) {

@@ -20,12 +20,12 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
-import 'package:dio/dio.dart';
 import 'package:test/test.dart';
 
 import 'package:gremlin_dart/driver/cluster.dart';
 import 'package:gremlin_dart/driver/connection.dart';
-import 'package:gremlin_dart/driver/request_message.dart';
+import 'package:gremlin_dart/driver/http_request.dart';
+import 'package:gremlin_dart/driver/response_error.dart';
 import 'package:gremlin_dart/driver/transaction.dart';
 import 'package:gremlin_dart/process/gremlin_lang.dart';
 
@@ -294,6 +294,145 @@ void main() {
   });
 
   // -------------------------------------------------------------------------
+  // Failover: another host only when no request was opened
+  // -------------------------------------------------------------------------
+  group('Cluster failover', () {
+    // Host A is 127.0.0.2 and host B is 127.0.0.1, on the same port, so one
+    // ClusterBuilder port reaches both. A is always tried first.
+    late HttpServer hostB;
+    late int bRequests;
+    ServerSocket? hostA;
+    final aSockets = <Socket>[];
+
+    setUp(() async {
+      bRequests = 0;
+      hostB = await HttpServer.bind('127.0.0.1', 0);
+      unawaited(
+        hostB
+            .forEach((req) async {
+              bRequests++;
+              await req.drain<void>();
+              final body = _validGraphBinaryResponse();
+              req.response
+                ..statusCode = 200
+                ..headers.set(
+                  'Content-Type',
+                  'application/vnd.graphbinary-v4.0',
+                )
+                ..headers.contentLength = body.length
+                ..add(body);
+              await req.response.close();
+            })
+            .catchError((_) {}),
+      );
+    });
+
+    tearDown(() async {
+      for (final s in aSockets) {
+        s.destroy();
+      }
+      aSockets.clear();
+      await hostA?.close();
+      hostA = null;
+      await hostB.close(force: true);
+    });
+
+    /// Starts host A; [onData] gets each accepted socket and the bytes read
+    /// from it so far.
+    Future<void> startHostA(void Function(Socket, List<int>) onData) async {
+      hostA = await ServerSocket.bind('127.0.0.2', hostB.port);
+      hostA!.listen((socket) {
+        aSockets.add(socket);
+        final received = <int>[];
+        socket.listen(
+          (data) {
+            received.addAll(data);
+            onData(socket, received);
+          },
+          onError: (_) {},
+          cancelOnError: true,
+        );
+      });
+    }
+
+    Cluster twoHosts({ConnectionOptions options = const ConnectionOptions()}) {
+      return Cluster.build()
+          .addContactPoints(['127.0.0.2', '127.0.0.1'])
+          .port(hostB.port)
+          .path('/gremlin')
+          .loadBalancingStrategy(_InOrder())
+          .reconnectInterval(const Duration(hours: 1))
+          .options(options)
+          .create();
+    }
+
+    Future<List<dynamic>> run(Cluster cluster) => cluster
+        .connect()
+        .submit(_simpleLang('g.inject(1)'))
+        .then((t) => t.toList());
+
+    test('a refused connection goes to the next host', () async {
+      final cluster = twoHosts();
+      expect(await run(cluster), isEmpty);
+      expect(bRequests, 1);
+      expect(cluster.hosts[0].isAvailable, isFalse);
+      expect(cluster.hosts[1].isAvailable, isTrue);
+      await cluster.close();
+    });
+
+    test('a host closing during the upload is not resent', () async {
+      await startHostA((socket, received) => socket.destroy());
+      // An 8 MiB body, so the socket closes while it is being written.
+      final cluster = twoHosts(
+        options: ConnectionOptions(
+          interceptors: [
+            (HttpRequest r) {
+              r.body = Uint8List(8 << 20);
+            },
+          ],
+        ),
+      );
+      await expectLater(run(cluster), throwsA(isA<ConnectionException>()));
+      expect(bRequests, 0);
+      expect(cluster.hosts[0].isAvailable, isTrue);
+      await cluster.close();
+    });
+
+    test('a host closing after reading the body is not resent', () async {
+      await startHostA((socket, received) {
+        final text = latin1.decode(received);
+        final end = text.indexOf('\r\n\r\n');
+        if (end < 0) return;
+        final length = int.parse(
+          RegExp(
+            r'content-length: *(\d+)',
+            caseSensitive: false,
+          ).firstMatch(text.substring(0, end))!.group(1)!,
+        );
+        if (received.length >= end + 4 + length) socket.destroy();
+      });
+      final cluster = twoHosts();
+      await expectLater(run(cluster), throwsA(isA<ConnectionException>()));
+      expect(bRequests, 0);
+      expect(cluster.hosts[0].isAvailable, isTrue);
+      await cluster.close();
+    });
+
+    test('a host stalling past readTimeout is not resent', () async {
+      await startHostA((socket, received) {});
+      final cluster = twoHosts(
+        options: const ConnectionOptions(
+          readTimeout: Duration(milliseconds: 200),
+        ),
+      );
+      await expectLater(run(cluster), throwsA(isA<ConnectionException>()));
+      expect(bRequests, 0);
+      expect(cluster.hosts[0].isAvailable, isTrue);
+      await cluster.close();
+    });
+  });
+
+  // -------------------------------------------------------------------------
   // ClusterRemoteConnection
   // -------------------------------------------------------------------------
   group('ClusterRemoteConnection', () {
@@ -345,69 +484,22 @@ void main() {
   // -------------------------------------------------------------------------
   group('ConnectionOptions.copyWith', () {
     test('overrides only specified fields', () {
-      const base = ConnectionOptions(
-        traversalSource: 'g',
-        maxConnectionsPerHost: 4,
-      );
+      const base = ConnectionOptions(traversalSource: 'g', maxConnections: 4);
       final copy = base.copyWith(traversalSource: 'gx');
       expect(copy.traversalSource, 'gx');
-      expect(copy.maxConnectionsPerHost, 4);
+      expect(copy.maxConnections, 4);
     });
 
     test('all fields can be overridden', () {
       const base = ConnectionOptions();
       final copy = base.copyWith(
         traversalSource: 'tx',
-        maxConnectionsPerHost: 2,
+        maxConnections: 2,
         connectTimeout: Duration(seconds: 5),
       );
       expect(copy.traversalSource, 'tx');
-      expect(copy.maxConnectionsPerHost, 2);
+      expect(copy.maxConnections, 2);
       expect(copy.connectTimeout, const Duration(seconds: 5));
-    });
-  });
-
-  // -------------------------------------------------------------------------
-  // Connection cancellation
-  // -------------------------------------------------------------------------
-  group('Connection cancellation', () {
-    test('cancelling a CancelToken aborts an in-flight request', () async {
-      // Never responds, so the request only ends via cancellation or a timeout.
-      final server = await HttpServer.bind('127.0.0.1', 0);
-      final serverSawRequest = Completer<void>();
-      unawaited(
-        server
-            .forEach((req) {
-              serverSawRequest.complete();
-              // Deliberately never respond.
-            })
-            .catchError((_) {}),
-      );
-
-      final connection = Connection('http://127.0.0.1:${server.port}/');
-      final cancelToken = CancelToken();
-
-      final future = connection.submit(
-        RequestMessage.build('g.V()').addG('g').create(),
-        cancelToken: cancelToken,
-      );
-
-      await serverSawRequest.future;
-      cancelToken.cancel('test cancellation');
-
-      await expectLater(
-        future,
-        throwsA(
-          isA<DioException>().having(
-            (e) => e.type,
-            'type',
-            DioExceptionType.cancel,
-          ),
-        ),
-      ).timeout(const Duration(seconds: 5));
-
-      await connection.close();
-      await server.close(force: true);
     });
   });
 
@@ -541,4 +633,26 @@ Uint8List _validGraphBinaryResponse() {
   b.addByte(0x01); // null message
   b.addByte(0x01); // null exception
   return b.takeBytes();
+}
+
+/// Tries the hosts in the order they were added.
+class _InOrder implements LoadBalancingStrategy {
+  final _hosts = <HostEntry>[];
+
+  @override
+  void initialize(List<HostEntry> hosts) => _hosts.addAll(hosts);
+
+  @override
+  HostEntry? select({Set<HostEntry>? exclude}) {
+    for (final h in _hosts) {
+      if (h.isAvailable && (exclude == null || !exclude.contains(h))) return h;
+    }
+    return null;
+  }
+
+  @override
+  void onAvailable(HostEntry host) => host.isAvailable = true;
+
+  @override
+  void onUnavailable(HostEntry host) => host.isAvailable = false;
 }

@@ -579,7 +579,12 @@ void main() {
     test('a Vertex is sent as __.V(id)', () {
       final g = GraphTraversalSource(Graph(), TraversalStrategies());
       expect(
-        _render(g.addE('x').from(Vertex(1, 'v')).to(Vertex(2, 'v'))),
+        _render(
+          g
+              .addE('x')
+              .from(Vertex(1, labels: const ['v']))
+              .to(Vertex(2, labels: const ['v'])),
+        ),
         "g.addE('x').from(__.V(1)).to(__.V(2))",
       );
       expect(

@@ -19,9 +19,6 @@ import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:crypto/crypto.dart';
-import 'package:dio/dio.dart';
-
-import 'auth.dart';
 
 // ---------------------------------------------------------------------------
 // SigV4Signer — pure computation, no I/O
@@ -59,37 +56,23 @@ class SigV4Signer {
     final amzDate = formatDateTime(dt);
     final dateStamp = formatDate(dt);
 
-    final host = _hostHeader(uri);
-    final bodyHash = hexSha256(body);
-
-    // Canonical headers — always sign content-type, host, x-amz-date, and
-    // x-amz-security-token when a session token is present.
-    final canonMap = <String, String>{
-      'content-type': _findContentType(headers),
-      'host': host,
-      'x-amz-date': amzDate,
-    };
-    if (sessionToken != null) {
-      canonMap['x-amz-security-token'] = sessionToken;
-    }
-
-    final sortedKeys = canonMap.keys.toList()..sort();
-    final canonicalHeaders = sortedKeys
-        .map((k) => '$k:${canonMap[k]}\n')
-        .join();
-    final signedHeaders = sortedKeys.join(';');
-
-    final canonUri = _canonUri(uri);
-    final canonQuery = _canonQuery(uri.queryParametersAll);
-
-    final canonicalRequest =
-        '${method.toUpperCase()}\n$canonUri\n$canonQuery\n'
-        '$canonicalHeaders\n$signedHeaders\n$bodyHash';
+    final canonical = canonicalRequest(
+      method: method,
+      uri: uri,
+      headers: headers,
+      body: body,
+      amzDate: amzDate,
+      sessionToken: sessionToken,
+    );
+    // The canonical request ends with the signed header names and the body
+    // hash, one per line.
+    final lines = canonical.split('\n');
+    final signedHeaders = lines[lines.length - 2];
 
     final credScope = '$dateStamp/$region/$service/aws4_request';
     final stringToSign =
         'AWS4-HMAC-SHA256\n$amzDate\n$credScope\n'
-        '${hexSha256(utf8.encode(canonicalRequest))}';
+        '${hexSha256(utf8.encode(canonical))}';
 
     final signingKey = deriveSigningKey(
       secretAccessKey,
@@ -113,6 +96,38 @@ class SigV4Signer {
       result['x-amz-security-token'] = sessionToken;
     }
     return result;
+  }
+
+  /// Returns the SigV4 canonical request that [sign] signs: the method, the
+  /// canonical URI and query, the signed headers (`content-type`, `host`,
+  /// `x-amz-date` and, with a [sessionToken], `x-amz-security-token`), their
+  /// names, and the hex SHA-256 of [body].
+  String canonicalRequest({
+    required String method,
+    required Uri uri,
+    required Map<String, dynamic> headers,
+    required Uint8List body,
+    required String amzDate,
+    String? sessionToken,
+  }) {
+    final canonMap = <String, String>{
+      'content-type': _findContentType(headers),
+      'host': _hostHeader(uri),
+      'x-amz-date': amzDate,
+    };
+    if (sessionToken != null) {
+      canonMap['x-amz-security-token'] = sessionToken;
+    }
+
+    final sortedKeys = canonMap.keys.toList()..sort();
+    final canonicalHeaders = sortedKeys
+        .map((k) => '$k:${canonMap[k]}\n')
+        .join();
+    final signedHeaders = sortedKeys.join(';');
+
+    return '${method.toUpperCase()}\n${_canonUri(uri)}\n'
+        '${_canonQuery(uri.queryParametersAll)}\n'
+        '$canonicalHeaders\n$signedHeaders\n${hexSha256(body)}';
   }
 
   // ---------------------------------------------------------------------------
@@ -178,11 +193,14 @@ class SigV4Signer {
   // Private helpers
   // ---------------------------------------------------------------------------
 
+  // Uri.host drops the brackets of an IPv6 address; the Host header keeps
+  // them.
   static String _hostHeader(Uri uri) {
+    final host = uri.host.contains(':') ? '[${uri.host}]' : uri.host;
     final isDefault =
         (uri.scheme == 'https' && uri.port == 443) ||
         (uri.scheme == 'http' && uri.port == 80);
-    return isDefault ? uri.host : '${uri.host}:${uri.port}';
+    return isDefault ? host : '$host:${uri.port}';
   }
 
   // Use pathSegments (decoded) rather than path (percent-encoded) to avoid
@@ -221,68 +239,4 @@ class SigV4Signer {
 
   static String _hexEncode(List<int> bytes) =>
       bytes.map((b) => b.toRadixString(16).padLeft(2, '0')).join();
-}
-
-// ---------------------------------------------------------------------------
-// SigV4Interceptor — Dio interceptor
-// ---------------------------------------------------------------------------
-
-/// Dio [Interceptor] that signs every outbound request with AWS SigV4.
-///
-/// Added automatically by [Connection] when [ConnectionOptions.auth] is a
-/// [SigV4Auth].  It runs before [RetryInterceptor] so every retry attempt
-/// receives a fresh timestamp and signature.
-class SigV4Interceptor extends Interceptor {
-  final SigV4Auth _auth;
-  final SigV4Signer _signer;
-
-  SigV4Interceptor(this._auth)
-    : _signer = SigV4Signer(region: _auth.region, service: _auth.service);
-
-  @override
-  Future<void> onRequest(
-    RequestOptions options,
-    RequestInterceptorHandler handler,
-  ) async {
-    try {
-      final creds = await _auth.credentials.resolve();
-
-      Uint8List bodyBytes;
-      final data = options.data;
-      if (data == null) {
-        bodyBytes = Uint8List(0);
-      } else if (data is Uint8List) {
-        bodyBytes = data;
-      } else if (data is String) {
-        bodyBytes = Uint8List.fromList(utf8.encode(data));
-      } else {
-        // Dio serialises Map/FormData after interceptors run, so the actual
-        // wire bytes are unknowable here.  Throw rather than sign an empty body
-        // hash that will produce a 403 SignatureDoesNotMatch from the server.
-        throw StateError(
-          'SigV4Interceptor cannot compute body hash for '
-          '${data.runtimeType}. Pre-serialise the body to Uint8List or '
-          'String before adding SigV4Interceptor.',
-        );
-      }
-
-      final signed = _signer.sign(
-        method: options.method,
-        uri: options.uri,
-        headers: Map<String, dynamic>.from(options.headers),
-        body: bodyBytes,
-        accessKeyId: creds.accessKeyId,
-        secretAccessKey: creds.secretAccessKey,
-        sessionToken: creds.sessionToken,
-      );
-
-      signed.forEach((k, v) => options.headers[k] = v);
-      handler.next(options);
-    } catch (e) {
-      handler.reject(
-        e is DioException ? e : DioException(requestOptions: options, error: e),
-        true,
-      );
-    }
-  }
 }

@@ -17,16 +17,19 @@
 
 import 'dart:async';
 import 'dart:convert';
-import 'dart:io' as io;
+import 'dart:io' show Platform;
 import 'dart:typed_data';
 
-import 'package:dio/dio.dart';
+import 'package:meta/meta.dart';
 
 import '../structure/io/graph_binary/graph_binary_reader.dart';
 import '../structure/io/graph_binary/graph_binary_writer.dart';
-import 'auth.dart';
+import '../version.dart';
+import 'http_request.dart';
+import 'http_sender.dart';
+import 'options_validation.dart';
+import 'read_limits.dart';
 import 'request_message.dart';
-import 'sigv4.dart';
 import 'response_error.dart';
 import 'result_set.dart';
 
@@ -36,8 +39,12 @@ import 'result_set.dart';
 
 /// TLS/SSL configuration for a [Connection].
 ///
-/// Pass bytes (in-memory PEM) or a file path for each credential.  Bytes take
-/// precedence when both are supplied for the same field.
+/// Pass bytes (in-memory PEM) or a file path for each credential, not both.
+/// A client certificate needs a private key and the other way round,
+/// [privateKeyPassword] needs a private key, and
+/// [skipCertificateVerification] cannot be combined with trusted
+/// certificates. A connection given settings that break these rules throws an
+/// [ArgumentError] naming the fields.
 ///
 /// ```dart
 /// // Self-signed server cert — skip verification (dev only!)
@@ -90,104 +97,92 @@ class SslOptions {
   });
 }
 
-// ---------------------------------------------------------------------------
-// RetryOptions  (configured per-Connection; wires a RetryInterceptor into Dio)
-// ---------------------------------------------------------------------------
+/// How a response body may be compressed on the wire.
+enum Compression {
+  /// Asks the server for a deflate-compressed response
+  /// (`Accept-Encoding: deflate`) and inflates it.
+  deflate,
 
-/// Controls automatic retry behaviour on transient errors.
-///
-/// By default retries connection errors, timeouts, and 503 responses up to
-/// 3 times with a 500 ms fixed delay.
-///
-/// ```dart
-/// ConnectionOptions(
-///   retryOptions: RetryOptions(
-///     maxAttempts: 5,
-///     delay: Duration(seconds: 1),
-///     useExponentialBackoff: true,
-///   ),
-/// )
-/// ```
-class RetryOptions {
-  /// Total number of attempts (first try + retries).  Must be ≥ 1.
-  final int maxAttempts;
-
-  /// Base delay between attempts.  Doubles on each attempt when
-  /// [useExponentialBackoff] is true.
-  final Duration delay;
-
-  /// Double the delay on each successive retry.
-  final bool useExponentialBackoff;
-
-  /// Custom predicate — return true to retry the given error.  When null the
-  /// default policy applies (connection errors, timeouts, HTTP 503).
-  final bool Function(DioException)? retryWhen;
-
-  const RetryOptions({
-    this.maxAttempts = 3,
-    this.delay = const Duration(milliseconds: 500),
-    this.useExponentialBackoff = false,
-    this.retryWhen,
-  });
+  /// Asks for an uncompressed response.
+  none,
 }
 
 class ConnectionOptions {
+  /// Sends a `User-Agent` header naming the driver, the Dart version, the
+  /// operating system and the CPU architecture.
   final bool enableUserAgentOnConnect;
+
+  /// Whether responses are requested deflate-compressed.
+  final Compression compression;
   final Map<String, String> headers;
   final String traversalSource;
-  final AuthOptions? auth;
-  final List<Interceptor> interceptors;
+
+  /// Authenticates each request, for example `Auth.basic` or `Auth.sigv4`.
+  /// It runs after [interceptors], so it sees their changes.
+  final RequestInterceptor? auth;
+
+  /// Run in list order on every request before [auth] and the send.
+  final List<RequestInterceptor> interceptors;
+
+  /// Time allowed to open a TCP connection, including the TLS handshake.
   final Duration connectTimeout;
-  final Duration receiveTimeout;
+
+  /// Longest time to wait for the next bytes of a response, or null for no
+  /// limit.
+  final Duration? readTimeout;
+
+  /// Time an unused pooled connection stays open.
   final Duration idleTimeout;
-  final int maxConnectionsPerHost;
-  // Provide a custom adapter to override SSL, proxy, or transport behaviour.
-  final HttpClientAdapter? httpClientAdapter;
+
+  /// Most connections open to one host at a time.
+  final int maxConnections;
   final SslOptions? ssl;
-  final RetryOptions? retryOptions;
+
+  /// Bounds on the size and shape of each GraphBinary response.
+  final GraphBinaryReadLimits readLimits;
 
   const ConnectionOptions({
     this.enableUserAgentOnConnect = true,
+    this.compression = Compression.deflate,
     this.headers = const {},
     this.traversalSource = 'g',
     this.auth,
     this.interceptors = const [],
-    this.connectTimeout = const Duration(seconds: 30),
-    this.receiveTimeout = const Duration(seconds: 30),
-    this.idleTimeout = const Duration(seconds: 30),
-    this.maxConnectionsPerHost = 8,
-    this.httpClientAdapter,
+    this.connectTimeout = const Duration(seconds: 5),
+    this.readTimeout,
+    this.idleTimeout = const Duration(seconds: 180),
+    this.maxConnections = 128,
     this.ssl,
-    this.retryOptions,
+    this.readLimits = const GraphBinaryReadLimits(),
   });
 
   ConnectionOptions copyWith({
     bool? enableUserAgentOnConnect,
+    Compression? compression,
     Map<String, String>? headers,
     String? traversalSource,
-    AuthOptions? auth,
-    List<Interceptor>? interceptors,
+    RequestInterceptor? auth,
+    List<RequestInterceptor>? interceptors,
     Duration? connectTimeout,
-    Duration? receiveTimeout,
+    Duration? readTimeout,
     Duration? idleTimeout,
-    int? maxConnectionsPerHost,
-    HttpClientAdapter? httpClientAdapter,
+    int? maxConnections,
     SslOptions? ssl,
-    RetryOptions? retryOptions,
+    GraphBinaryReadLimits? readLimits,
   }) => ConnectionOptions(
     enableUserAgentOnConnect:
         enableUserAgentOnConnect ?? this.enableUserAgentOnConnect,
+    compression: compression ?? this.compression,
     headers: headers ?? this.headers,
     traversalSource: traversalSource ?? this.traversalSource,
     auth: auth ?? this.auth,
     interceptors: interceptors ?? this.interceptors,
     connectTimeout: connectTimeout ?? this.connectTimeout,
-    receiveTimeout: receiveTimeout ?? this.receiveTimeout,
+    readTimeout: readTimeout ?? this.readTimeout,
     idleTimeout: idleTimeout ?? this.idleTimeout,
-    maxConnectionsPerHost: maxConnectionsPerHost ?? this.maxConnectionsPerHost,
-    httpClientAdapter: httpClientAdapter ?? this.httpClientAdapter,
+    maxConnections: maxConnections ?? this.maxConnections,
     ssl: ssl ?? this.ssl,
-    retryOptions: retryOptions ?? this.retryOptions,
+    readLimits: readLimits ?? this.readLimits,
   );
 }
 
@@ -209,132 +204,115 @@ class Connection {
   static const String _transactionIdHeaderLower = 'x-transaction-id';
 
   final String url;
+  final Uri _uri;
   final ConnectionOptions options;
   final GraphBinaryReader _reader;
   final GraphBinaryWriter _writer;
-  late final Dio _dio;
+  final HttpSender _sender;
 
   bool isOpen = true;
 
+  /// Throws an [ArgumentError] naming the field when [url] is not an absolute
+  /// `http` or `https` URI with a host and no fragment, or when [options]
+  /// holds an invalid setting.
   Connection(this.url, [ConnectionOptions? options])
-    : options = options ?? const ConnectionOptions(),
-      _reader = GraphBinaryReader(),
-      _writer = GraphBinaryWriter() {
-    _dio = Dio(
-      BaseOptions(
-        connectTimeout: this.options.connectTimeout,
-        receiveTimeout: this.options.receiveTimeout,
-        // Let our own _handleResponse deal with non-2xx status codes.
-        validateStatus: (_) => true,
+    : _uri = validateConnectionUrl(url),
+      options = _validated(options ?? const ConnectionOptions()),
+      _reader = GraphBinaryReader(
+        (options ?? const ConnectionOptions()).readLimits,
       ),
-    );
+      _writer = GraphBinaryWriter(),
+      _sender = _newSender(options ?? const ConnectionOptions());
 
-    _dio.httpClientAdapter =
-        this.options.httpClientAdapter ??
-        _TrailerTolerantAdapter(
-          idleTimeout: this.options.idleTimeout,
-          connectTimeout: this.options.connectTimeout,
-          maxConnectionsPerHost: this.options.maxConnectionsPerHost,
-          ssl: this.options.ssl,
-        );
+  static HttpSender _newSender(ConnectionOptions options) => HttpSender(
+    connectTimeout: options.connectTimeout,
+    readTimeout: options.readTimeout,
+    idleTimeout: options.idleTimeout,
+    maxConnections: options.maxConnections,
+    maxResponseBytes: options.readLimits.maxResponseBytes,
+    ssl: options.ssl,
+  );
 
-    for (final interceptor in this.options.interceptors) {
-      _dio.interceptors.add(interceptor);
-    }
+  /// The largest response body, in bytes, held in memory so far: never more
+  /// than [GraphBinaryReadLimits.maxResponseBytes].
+  @visibleForTesting
+  int get largestResponseBuffer => _sender.largestBuffer;
 
-    // SigV4 runs after user interceptors but before Retry so each attempt
-    // (including retries) gets a fresh signature and timestamp.
-    if (this.options.auth is SigV4Auth) {
-      _dio.interceptors.add(SigV4Interceptor(this.options.auth as SigV4Auth));
-    }
-
-    // Retry interceptor is added last so it wraps the full request pipeline.
-    if (this.options.retryOptions != null) {
-      _dio.interceptors.add(RetryInterceptor(_dio, this.options.retryOptions!));
-    }
+  static ConnectionOptions _validated(ConnectionOptions options) {
+    validateConnectionOptions(options);
+    return options;
   }
 
   Future<void> open() async {}
 
-  Future<ResultSet<dynamic>> submit(
-    RequestMessage request, {
-    CancelToken? cancelToken,
-  }) async {
-    final body = _writer.writeRequest(request);
-    final response = await _makeHttpRequest(request, body, cancelToken);
+  Future<ResultSet<dynamic>> submit(RequestMessage request) async {
+    final response = await _makeHttpRequest(request);
     return _handleResponse(response);
   }
 
-  Stream<dynamic> stream(
-    RequestMessage request, {
-    CancelToken? cancelToken,
-  }) async* {
-    final body = _writer.writeRequest(request);
-    final response = await _makeHttpRequest(request, body, cancelToken);
+  Stream<dynamic> stream(RequestMessage request) async* {
+    final response = await _makeHttpRequest(request);
     yield* _streamResponse(response);
   }
 
-  Future<_RawResponse> _makeHttpRequest(
-    RequestMessage request,
-    Uint8List body,
-    CancelToken? cancelToken,
-  ) async {
+  // Builds the request, runs the interceptors and then auth, checking the
+  // request after each, and sends it. A failed check sends nothing.
+  Future<_RawResponse> _makeHttpRequest(RequestMessage message) async {
+    if (!isOpen) throw StateError('Connection to $url is closed');
     final reqHeaders = <String, String>{
-      'Content-Type': _writer.mimeType,
-      'Accept': _reader.mimeType,
+      'content-type': _writer.mimeType,
+      'accept': _reader.mimeType,
     };
-
+    if (options.compression == Compression.deflate) {
+      reqHeaders['accept-encoding'] = 'deflate';
+    }
     if (options.enableUserAgentOnConnect) {
-      reqHeaders['x-gremlin-useragent'] = _userAgent();
+      reqHeaders['user-agent'] = userAgent;
     }
-    reqHeaders.addAll(options.headers);
-    if (options.auth is BasicAuth) {
-      reqHeaders['Authorization'] = (options.auth as BasicAuth).headerValue;
-    }
-    if (request.transactionId != null) {
-      reqHeaders[transactionIdHeader] = request.transactionId!;
+    final request = HttpRequest('POST', _uri, reqHeaders, message);
+    request.headers.addAll(options.headers);
+    if (message.transactionId != null) {
+      request.headers[_transactionIdHeaderLower] = message.transactionId!;
     }
 
-    // validateStatus always accepts, so a non-2xx response never becomes a
-    // DioException and RetryInterceptor's onError never sees it. 503 is the
-    // one status this class retries, so that specific case is handled here,
-    // sharing the same RetryOptions the caller configured.
-    var attempt = 0;
-    while (true) {
-      final response = await _dio.post<Uint8List>(
-        url,
-        data: body,
-        cancelToken: cancelToken,
-        options: Options(
-          headers: reqHeaders,
-          responseType: ResponseType.bytes,
-          // sendTimeout per-request if needed in future
-        ),
-      );
+    for (final interceptor in options.interceptors) {
+      await interceptor(request);
+    }
+    validateHttpRequest(request);
+    final auth = options.auth;
+    if (auth != null) await auth(request);
+    validateHttpRequest(request);
+    final body = request.serializeBody();
 
-      final statusCode = response.statusCode ?? 0;
-      final retry = options.retryOptions;
-      if (statusCode == 503 &&
-          retry != null &&
-          attempt < retry.maxAttempts - 1) {
-        final wait = retry.useExponentialBackoff
-            ? retry.delay * (1 << attempt.clamp(0, 30))
-            : retry.delay;
-        await Future<void>.delayed(wait);
-        attempt++;
-        continue;
-      }
+    final response = await _sender.send(
+      request.method,
+      request.uri,
+      request.headers,
+      body,
+    );
+    return _RawResponse(
+      response.statusCode,
+      response.headers['content-type'],
+      response.headers[_transactionIdHeaderLower],
+      response.body,
+    );
+  }
 
-      final contentType = response.headers['content-type']?.firstOrNull;
-      final transactionId = response.headers.value(_transactionIdHeaderLower);
-      final bytes = response.data ?? Uint8List(0);
-      return _RawResponse(statusCode, contentType, transactionId, bytes);
+  // Decodes a 2xx body, [perResult] choosing how maxDecodedValues counts. A
+  // body that cannot be decoded or goes past a read limit throws a
+  // FormatException, and the socket it came on is closed, not reused.
+  Map<String, dynamic> _decode(Uint8List body, {required bool perResult}) {
+    try {
+      return _reader.decodeResponse(body, perResult: perResult);
+    } catch (_) {
+      _sender.discardIdleSockets();
+      rethrow;
     }
   }
 
   Future<ResultSet<dynamic>> _handleResponse(_RawResponse response) async {
     if (response.statusCode < 200 || response.statusCode >= 300) {
-      await _throwResponseError(
+      await _throwResponseException(
         response.statusCode,
         response.contentType,
         response.bodyBytes,
@@ -344,9 +322,9 @@ class Connection {
 
     if (response.bodyBytes.isEmpty) return ResultSet<dynamic>([]);
 
-    final deserialized = await _reader.readResponse(response.bodyBytes);
+    final deserialized = _decode(response.bodyBytes, perResult: false);
 
-    ResponseError.throwIfFailed(
+    ResponseException.throwIfFailed(
       deserialized['status'] as Map<String, dynamic>?,
     );
 
@@ -369,7 +347,7 @@ class Connection {
 
   Stream<dynamic> _streamResponse(_RawResponse response) async* {
     if (response.statusCode < 200 || response.statusCode >= 300) {
-      await _throwResponseError(
+      await _throwResponseException(
         response.statusCode,
         response.contentType,
         response.bodyBytes,
@@ -377,10 +355,11 @@ class Connection {
       );
     }
     if (response.bodyBytes.isEmpty) return;
-    yield* _reader.readResponseStream(Stream.value(response.bodyBytes));
+    final deserialized = _decode(response.bodyBytes, perResult: true);
+    yield* Stream.fromIterable(_reader.results(deserialized));
   }
 
-  Future<void> _throwResponseError(
+  Future<void> _throwResponseException(
     int statusCode,
     String? contentType,
     Uint8List body,
@@ -391,284 +370,61 @@ class Connection {
       if (contentType != null && contentType.startsWith(_reader.mimeType)) {
         final decoded = await _reader.readResponse(body);
         final status = decoded['status'] as Map<String, dynamic>?;
-        throw ResponseError(
-          message,
-          statusCode: statusCode,
-          serverMessage: status?['message'] as String? ?? reasonPhrase,
-          exception: status?['exception'] as String?,
+        throw ResponseException(
+          statusCode,
+          status?['message'] as String? ?? message,
+          status?['exception'] as String?,
         );
       }
       final decoded = jsonDecode(utf8.decode(body)) as Map<String, dynamic>;
       final status = decoded['status'] as Map<String, dynamic>?;
-      throw ResponseError(
-        message,
-        statusCode: statusCode,
-        serverMessage:
-            status?['message'] as String? ??
+      throw ResponseException(
+        statusCode,
+        status?['message'] as String? ??
             decoded['message'] as String? ??
             decoded['error'] as String? ??
-            reasonPhrase,
+            message,
+        null,
       );
     } catch (e) {
-      if (e is ResponseError) rethrow;
-      throw ResponseError(message, statusCode: statusCode);
+      if (e is ResponseException) rethrow;
+      throw ResponseException(statusCode, message, null);
     }
   }
 
+  /// Closes every HTTP connection to the server. A request in flight ends
+  /// with a [ConnectionException]; a request made after this throws a
+  /// [StateError].
   Future<void> close() async {
     isOpen = false;
-    _dio.close(force: true);
+    _sender.close();
   }
 
-  static String _userAgent() => 'gremlin-dart/0.1.0 Dart/unknown';
-}
+  /// The `User-Agent` value: `NotAvailable Gremlin-Dart.<version> <Dart
+  /// version> <os>.<os version> <arch>`, with spaces in each part replaced
+  /// by `_`, as the Python driver builds it.
+  static final String userAgent = _buildUserAgent();
 
-// ---------------------------------------------------------------------------
-// Custom HTTP adapter — wraps dart:io so we can tolerate the non-standard
-// HTTP trailers that TinkerPop's Netty server appends after the final 0\r\n
-// chunk.  Dart's built-in HTTP parser throws HttpException when it sees those
-// trailer bytes; we catch it (after the body is already fully buffered) and
-// fall back to manual chunked-encoding decoding when needed.
-// ---------------------------------------------------------------------------
-class _TrailerTolerantAdapter implements HttpClientAdapter {
-  final io.HttpClient _client;
-
-  _TrailerTolerantAdapter({
-    required Duration idleTimeout,
-    required Duration connectTimeout,
-    required int maxConnectionsPerHost,
-    SslOptions? ssl,
-  }) : _client = _buildClient(
-         idleTimeout,
-         connectTimeout,
-         maxConnectionsPerHost,
-         ssl,
-       );
-
-  static io.HttpClient _buildClient(
-    Duration idleTimeout,
-    Duration connectTimeout,
-    int maxConnectionsPerHost,
-    SslOptions? ssl,
-  ) {
-    io.SecurityContext? ctx;
-
-    if (ssl != null) {
-      final needsCtx =
-          ssl.trustedCertificates != null ||
-          ssl.trustedCertificatesPath != null ||
-          ssl.clientCertificate != null ||
-          ssl.clientCertificatePath != null ||
-          ssl.privateKey != null ||
-          ssl.privateKeyPath != null;
-
-      if (needsCtx) {
-        ctx = io.SecurityContext(withTrustedRoots: true);
-
-        if (ssl.trustedCertificates != null) {
-          ctx.setTrustedCertificatesBytes(ssl.trustedCertificates!);
-        } else if (ssl.trustedCertificatesPath != null) {
-          ctx.setTrustedCertificates(ssl.trustedCertificatesPath!);
-        }
-
-        if (ssl.clientCertificate != null) {
-          ctx.useCertificateChainBytes(ssl.clientCertificate!);
-        } else if (ssl.clientCertificatePath != null) {
-          ctx.useCertificateChain(ssl.clientCertificatePath!);
-        }
-
-        if (ssl.privateKey != null) {
-          ctx.usePrivateKeyBytes(
-            ssl.privateKey!,
-            password: ssl.privateKeyPassword,
-          );
-        } else if (ssl.privateKeyPath != null) {
-          ctx.usePrivateKey(
-            ssl.privateKeyPath!,
-            password: ssl.privateKeyPassword,
-          );
-        }
+  static String _buildUserAgent() {
+    String part(String Function() read) {
+      try {
+        final value = read().trim();
+        return value.isEmpty ? 'NotAvailable' : value.replaceAll(' ', '_');
+      } catch (_) {
+        return 'NotAvailable';
       }
     }
 
-    final client = ctx != null ? io.HttpClient(context: ctx) : io.HttpClient();
-
-    client
-      ..idleTimeout = idleTimeout
-      ..connectionTimeout = connectTimeout
-      ..maxConnectionsPerHost = maxConnectionsPerHost;
-
-    if (ssl?.skipCertificateVerification == true) {
-      client.badCertificateCallback = (_, __, ___) => true;
-    }
-
-    return client;
-  }
-
-  @override
-  Future<ResponseBody> fetch(
-    RequestOptions options,
-    Stream<Uint8List>? requestStream,
-    Future<dynamic>? cancelFuture,
-  ) async {
-    final ioReq = await _client.openUrl(options.method, options.uri);
-    options.headers.forEach((name, value) {
-      if (value != null) ioReq.headers.set(name, value.toString());
+    // Platform.version reads like `3.14.0 (stable) (...) on "linux_x64"`.
+    final runtimeVersion = part(() => Platform.version.split(' ').first);
+    final osName = part(() => Platform.operatingSystem);
+    final osVersion = part(() => Platform.operatingSystemVersion);
+    final arch = part(() {
+      final abi = RegExp(r'on "([^"]+)"').firstMatch(Platform.version);
+      final name = abi?.group(1) ?? '';
+      return name.substring(name.indexOf('_') + 1);
     });
-
-    // dio hands adapters a CancelToken's future so an in-flight request can
-    // actually be aborted; without wiring it up, cancel() has no effect on the
-    // underlying socket and the request/response runs to completion anyway.
-    var done = false;
-    unawaited(
-      cancelFuture?.then((error) {
-        if (done) return;
-        ioReq.abort(
-          DioException(
-            requestOptions: options,
-            type: DioExceptionType.cancel,
-            error: error,
-          ),
-        );
-      }),
-    );
-
-    try {
-      if (requestStream != null) {
-        await requestStream.forEach(ioReq.add);
-      }
-      final ioResp = await ioReq.close();
-
-      final bodyBytes = BytesBuilder(copy: false);
-      bool trailerException = false;
-      try {
-        await for (final chunk in ioResp) {
-          bodyBytes.add(chunk);
-        }
-      } on io.HttpException catch (_) {
-        if (bodyBytes.isEmpty) rethrow;
-        trailerException = true;
-      } on StateError catch (_) {
-        if (bodyBytes.isEmpty) rethrow;
-        trailerException = true;
-      }
-
-      final raw = bodyBytes.takeBytes();
-      final decoded = trailerException ? _decodeChunked(raw) : raw;
-
-      final headersMap = <String, List<String>>{};
-      ioResp.headers.forEach((name, values) => headersMap[name] = values);
-
-      return ResponseBody.fromBytes(
-        decoded,
-        ioResp.statusCode,
-        headers: headersMap,
-      );
-    } finally {
-      done = true;
-    }
-  }
-
-  @override
-  void close({bool force = false}) => _client.close(force: force);
-
-  // Decodes HTTP chunked transfer encoding manually. When dart:io throws an
-  // HttpException due to trailing headers, the stream may yield raw wire bytes
-  // (chunk-size CRLF chunk-data CRLF ... 0 CRLF) instead of decoded payload.
-  // If the buffer doesn't look like chunked encoding, return it unchanged.
-  static Uint8List _decodeChunked(Uint8List raw) {
-    if (raw.isEmpty) return raw;
-    final first = raw[0];
-    final isHex =
-        (first >= 0x30 && first <= 0x39) ||
-        (first >= 0x41 && first <= 0x46) ||
-        (first >= 0x61 && first <= 0x66);
-    if (!isHex) return raw;
-
-    final out = BytesBuilder();
-    int pos = 0;
-    while (pos < raw.length) {
-      int crPos = pos;
-      while (crPos < raw.length - 1 &&
-          !(raw[crPos] == 0x0D && raw[crPos + 1] == 0x0A)) {
-        crPos++;
-      }
-      if (crPos >= raw.length - 1) break;
-
-      final sizeHex = String.fromCharCodes(raw.sublist(pos, crPos));
-      final chunkSize = int.tryParse(sizeHex.trim(), radix: 16);
-      if (chunkSize == null) return raw;
-      if (chunkSize == 0) break;
-
-      pos = crPos + 2;
-      if (pos + chunkSize > raw.length) {
-        out.add(raw.sublist(pos));
-        break;
-      }
-      out.add(raw.sublist(pos, pos + chunkSize));
-      pos += chunkSize + 2;
-    }
-
-    final result = out.takeBytes();
-    return result.isEmpty ? raw : result;
-  }
-}
-
-// ---------------------------------------------------------------------------
-// RetryInterceptor
-// ---------------------------------------------------------------------------
-
-/// Dio interceptor that transparently retries requests on transient errors.
-/// Added automatically by [Connection] when [ConnectionOptions.retryOptions]
-/// is non-null.
-///
-/// **Warning:** retries replay the entire Gremlin request.  Non-idempotent
-/// mutations (e.g. `addV`, `addE`, `property`) may be executed more than once
-/// if the server processed the first attempt but the response was lost in
-/// transit.  Only enable retries when your traversals are idempotent or the
-/// server enforces exactly-once semantics.
-class RetryInterceptor extends Interceptor {
-  final Dio _dio;
-  final RetryOptions options;
-
-  RetryInterceptor(this._dio, this.options);
-
-  @override
-  Future<void> onError(
-    DioException err,
-    ErrorInterceptorHandler handler,
-  ) async {
-    final attempt = (err.requestOptions.extra['_attempt'] as int?) ?? 0;
-    if (attempt < options.maxAttempts - 1 && _shouldRetry(err)) {
-      final wait = options.useExponentialBackoff
-          ? options.delay * (1 << attempt.clamp(0, 30))
-          : options.delay;
-      await Future<void>.delayed(wait);
-      final cloned = err.requestOptions.copyWith(
-        extra: {...err.requestOptions.extra, '_attempt': attempt + 1},
-      );
-      try {
-        handler.resolve(await _dio.fetch<dynamic>(cloned));
-      } catch (e) {
-        handler.next(
-          e is DioException
-              ? e
-              : DioException(requestOptions: cloned, error: e),
-        );
-      }
-      return;
-    }
-    handler.next(err);
-  }
-
-  bool shouldRetry(DioException err) => _shouldRetry(err);
-
-  bool _shouldRetry(DioException err) {
-    if (options.retryWhen != null) return options.retryWhen!(err);
-    return err.type == DioExceptionType.connectionError ||
-        err.type == DioExceptionType.connectionTimeout ||
-        err.type == DioExceptionType.receiveTimeout ||
-        err.type == DioExceptionType.sendTimeout ||
-        (err.response?.statusCode == 503);
+    return 'NotAvailable Gremlin-Dart.$gremlinDartVersion $runtimeVersion '
+        '$osName.$osVersion $arch';
   }
 }

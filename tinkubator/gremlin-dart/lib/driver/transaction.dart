@@ -37,7 +37,7 @@ class Transaction {
   _TransactionState _state = _TransactionState.notStarted;
   String? _transactionId;
   Future<void> _pending = Future.value();
-  TransactionCloseBehavior _closeBehavior = TransactionCloseBehavior.commit;
+  TransactionCloseBehavior _closeBehavior = TransactionCloseBehavior.rollback;
 
   final void Function()? _onClosed;
 
@@ -52,22 +52,32 @@ class Transaction {
     await begin();
   }
 
+  /// Starts the transaction and returns a traversal source bound to it.
+  ///
+  /// The first call sends `g.tx().begin()`. A call on an open transaction
+  /// sends nothing and returns another source bound to the same transaction.
+  /// A transaction is single-use: after commit, rollback, close or a failed
+  /// begin, this throws a [StateError].
   Future<GraphTraversalSource> begin() async {
     return _enqueue(() async {
-      if (_state != _TransactionState.notStarted) {
-        throw StateError('Transaction already started');
-      }
-
-      try {
-        final rs = await _transactionConnection.submitAsync('g.tx().begin()');
-        _transactionId = _extractTransactionId(rs);
-        _state = _TransactionState.open;
-      } catch (_) {
-        _state = _TransactionState.closed;
-        _transactionId = null;
-        await _transactionConnection.close();
-        _onClosed?.call();
-        rethrow;
+      switch (_state) {
+        case _TransactionState.notStarted:
+          try {
+            final rs = await _transactionConnection.submitAsync(
+              'g.tx().begin()',
+            );
+            _transactionId = _extractTransactionId(rs);
+            _state = _TransactionState.open;
+          } catch (_) {
+            await _closeState();
+            rethrow;
+          }
+        case _TransactionState.open:
+          break;
+        case _TransactionState.closed:
+          throw StateError(
+            'Transaction is closed and cannot be reused; begin a new transaction',
+          );
       }
 
       final strategies = TraversalStrategies();
@@ -105,7 +115,14 @@ class Transaction {
     });
   }
 
+  /// Ends the transaction as [onClose] sets: rollback by default.
+  ///
+  /// Does nothing on a closed transaction. If the server rejects the commit
+  /// or rollback, the error is thrown and the transaction stays open.
   Future<void> close() async {
+    // Let a begin or submission already in flight settle first.
+    await _pending;
+    if (_state == _TransactionState.closed) return;
     switch (_closeBehavior) {
       case TransactionCloseBehavior.commit:
         if (isOpen) await commit();
@@ -118,6 +135,7 @@ class Transaction {
           );
         }
     }
+    if (_state == _TransactionState.notStarted) await _closeState();
   }
 
   void readWrite() {

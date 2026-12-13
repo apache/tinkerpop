@@ -116,8 +116,12 @@ class _GraphBinaryValueWriter {
       writeUuid(value);
     } else if (value is DateTime) {
       writeDateTime(value);
+    } else if (value is GDateTime) {
+      writeGDateTime(value);
     } else if (value is Duration) {
       writeDuration(value);
+    } else if (value is GDuration) {
+      writeGDuration(value);
     } else if (value is Uint8List) {
       writeBinary(value);
     } else if (value is List) {
@@ -184,9 +188,19 @@ class _GraphBinaryValueWriter {
     _builder.add(data.buffer.asUint8List());
   }
 
+  // GraphBinary encodes char as the 1 to 4 UTF-8 bytes of the code point.
   void writeChar(int codePoint, {bool fullyQualified = true}) {
+    if (codePoint < 0 ||
+        codePoint > 0x10FFFF ||
+        (codePoint >= 0xD800 && codePoint <= 0xDFFF)) {
+      throw ArgumentError.value(
+        codePoint,
+        'codePoint',
+        'GChar must be a Unicode scalar value',
+      );
+    }
     _writeHeader(DataType.char, fullyQualified);
-    _writeInt32Bare(codePoint);
+    _builder.add(utf8.encode(String.fromCharCode(codePoint)));
   }
 
   void writeByte(int value, {bool fullyQualified = true}) {
@@ -232,6 +246,24 @@ class _GraphBinaryValueWriter {
     _writeInt32Bare(0);
   }
 
+  // Writes the fields and the offset as given. The ranges are checked again
+  // before any byte is written.
+  void writeGDateTime(GDateTime value, {bool fullyQualified = true}) {
+    GDateTime(
+      value.year,
+      value.month,
+      value.day,
+      value.nanoOfDay,
+      value.offsetSeconds,
+    );
+    _writeHeader(DataType.dateTime, fullyQualified);
+    _writeInt32Bare(value.year);
+    addByte(value.month);
+    addByte(value.day);
+    _writeInt64Bare(value.nanoOfDay);
+    _writeInt32Bare(value.offsetSeconds);
+  }
+
   void writeBinary(Uint8List value, {bool fullyQualified = true}) {
     _writeHeader(DataType.binary, fullyQualified);
     _writeInt32Bare(value.length);
@@ -253,6 +285,14 @@ class _GraphBinaryValueWriter {
 
     _writeInt64BareBig(seconds);
     _writeInt32Bare(nanos.toInt());
+  }
+
+  // The ranges are checked again before any byte is written.
+  void writeGDuration(GDuration value, {bool fullyQualified = true}) {
+    GDuration(value.seconds, value.nanos);
+    _writeHeader(DataType.duration, fullyQualified);
+    _writeInt64Bare(value.seconds);
+    _writeInt32Bare(value.nanos);
   }
 
   void writeGDecimal(GDecimal value, {bool fullyQualified = true}) {
@@ -335,18 +375,18 @@ class _GraphBinaryValueWriter {
   void writeVertex(Vertex value, {bool fullyQualified = true}) {
     _writeHeader(DataType.vertex, fullyQualified);
     writeAny(value.id);
-    writeList([value.label], fullyQualified: false);
+    writeList(value.labels.toList(), fullyQualified: false);
     writeList(value.properties, fullyQualified: true);
   }
 
   void writeEdge(Edge value, {bool fullyQualified = true}) {
     _writeHeader(DataType.edge, fullyQualified);
     writeAny(value.id);
-    writeList([value.label], fullyQualified: false);
+    writeList(value.labels.toList(), fullyQualified: false);
     writeAny(value.inV.id);
-    writeList([value.inV.label], fullyQualified: false);
+    writeList(value.inV.labels.toList(), fullyQualified: false);
     writeAny(value.outV.id);
-    writeList([value.outV.label], fullyQualified: false);
+    writeList(value.outV.labels.toList(), fullyQualified: false);
     writeAny(null);
     writeList(value.properties, fullyQualified: true);
   }
@@ -354,7 +394,7 @@ class _GraphBinaryValueWriter {
   void writeVertexProperty(VertexProperty value, {bool fullyQualified = true}) {
     _writeHeader(DataType.vertexProperty, fullyQualified);
     writeAny(value.id);
-    writeList([value.label], fullyQualified: false);
+    writeList([value.key], fullyQualified: false);
     writeAny(value.value);
     writeAny(null);
     writeList(value.properties, fullyQualified: true);
@@ -400,12 +440,12 @@ class _GraphBinaryValueWriter {
 
   void _writeGraphVertex(Vertex value) {
     writeAny(value.id);
-    writeList([value.label], fullyQualified: false);
+    writeList(value.labels.toList(), fullyQualified: false);
     final properties = value.properties.whereType<VertexProperty>().toList();
     _writeInt32Bare(properties.length);
     for (final property in properties) {
       writeAny(property.id);
-      writeList([property.label], fullyQualified: false);
+      writeList([property.key], fullyQualified: false);
       writeAny(property.value);
       writeAny(null);
       writeList(property.properties, fullyQualified: false);
@@ -414,7 +454,7 @@ class _GraphBinaryValueWriter {
 
   void _writeGraphEdge(Edge value) {
     writeAny(value.id);
-    writeList([value.label], fullyQualified: false);
+    writeList(value.labels.toList(), fullyQualified: false);
     writeAny(value.inV.id);
     writeAny(null);
     writeAny(value.outV.id);

@@ -18,8 +18,6 @@
 import 'dart:async';
 import 'dart:math';
 
-import 'package:dio/dio.dart' show DioException, DioExceptionType;
-
 import '../process/gremlin_lang.dart';
 import '../process/traversal.dart';
 import '../process/traversal_strategy.dart';
@@ -27,6 +25,9 @@ import 'auth.dart';
 import 'client.dart';
 import 'connection.dart';
 import 'driver_remote_connection.dart';
+import 'http_request.dart';
+import 'http_sender.dart' show OpenFailedException;
+import 'options_validation.dart';
 import 'remote_connection.dart';
 import 'request_message.dart';
 import 'transaction.dart';
@@ -199,13 +200,17 @@ class Cluster {
       if (host == null) break;
       tried.add(host);
       try {
-        yield* host.open(_baseOptions).stream(request);
+        // await for, not yield*: yield* forwards an error to the caller's
+        // stream instead of throwing it here, so it could not be caught.
+        await for (final result in host.open(_baseOptions).stream(request)) {
+          yield result;
+        }
         return;
-      } catch (e) {
-        // Only eject the host for transport-level failures (socket, timeout).
-        // Application errors (400/500, bad traversal, auth failure) come from a
-        // healthy server and must NOT poison the host pool.
-        if (!_isTransportError(e)) rethrow;
+      } on OpenFailedException catch (e) {
+        // HttpClient.openUrl failed, so no request exists and nothing reached
+        // the server: the request can go to the next host. Any later failure,
+        // a ConnectionException included, reaches the caller and is not
+        // resent, because the server may already have run it.
         lastError = e;
         _markUnavailable(host);
       }
@@ -213,16 +218,6 @@ class Cluster {
     throw NoHostAvailableException(
       lastError?.toString() ?? 'All hosts are unavailable',
     );
-  }
-
-  static bool _isTransportError(Object e) {
-    if (e is DioException) {
-      return e.type == DioExceptionType.connectionError ||
-          e.type == DioExceptionType.connectionTimeout ||
-          e.type == DioExceptionType.receiveTimeout ||
-          e.type == DioExceptionType.sendTimeout;
-    }
-    return false;
   }
 
   void _markUnavailable(HostEntry host) {
@@ -337,18 +332,6 @@ class ClusterRemoteConnection extends RemoteConnection
     return transaction;
   }
 
-  /// Cluster-level commit/rollback are not supported — they have no meaning
-  /// outside of an explicit transaction.  Use [tx()] to obtain a [Transaction].
-  @override
-  Future<void> commit() => throw UnsupportedError(
-    'Use tx() to get a Transaction for commit/rollback.',
-  );
-
-  @override
-  Future<void> rollback() => throw UnsupportedError(
-    'Use tx() to get a Transaction for commit/rollback.',
-  );
-
   // The cluster manages its own connection lifecycle.
   @override
   Future<void> close() async {}
@@ -388,8 +371,7 @@ class ClusterBuilder {
     return this;
   }
 
-  /// Enable HTTPS.  For custom cert validation supply an [HttpClientAdapter]
-  /// via [options] instead of (or in addition to) this flag.
+  /// Enable HTTPS.  For custom certificate validation use [ssl].
   ClusterBuilder enableSsl(bool enable) {
     _enableSsl = enable;
     return this;
@@ -434,24 +416,28 @@ class ClusterBuilder {
     return this;
   }
 
-  /// Authentication strategy (e.g. [BasicAuth] or [SigV4Auth]).
-  ClusterBuilder auth(AuthOptions auth) {
+  /// Authenticates every request, for example with [Auth.basic] or
+  /// [Auth.sigv4]. It runs after the interceptors of [options].
+  ClusterBuilder auth(RequestInterceptor auth) {
     _options = _options.copyWith(auth: auth);
     return this;
   }
 
-  /// Automatic retry policy for transient errors on each host.
-  ClusterBuilder retry(RetryOptions retry) {
-    _options = _options.copyWith(retryOptions: retry);
-    return this;
-  }
-
+  /// Builds the cluster. Throws an [ArgumentError] naming the field, before
+  /// any socket is opened, when a contact point is not a host name, an IPv4
+  /// address or a bracketed IPv6 address, when the URL built from it is not
+  /// valid, or when [options] holds an invalid setting.
   Cluster create() {
+    validateConnectionOptions(_options);
     final points = _contactPoints.isEmpty ? ['localhost'] : _contactPoints;
     final scheme = _enableSsl ? 'https' : 'http';
-    final hosts = points
-        .map((addr) => HostEntry('$scheme://$addr:$_port$_path'))
-        .toList();
+    final hosts = <HostEntry>[];
+    for (final addr in points) {
+      validateContactPoint(addr);
+      final url = '$scheme://$addr:$_port$_path';
+      validateConnectionUrl(url);
+      hosts.add(HostEntry(url));
+    }
     return Cluster._(
       hosts: hosts,
       lb: _lb,
