@@ -26,6 +26,10 @@ import 'package:gremlin_dart/driver/driver_remote_connection.dart';
 import 'package:gremlin_dart/driver/request_message.dart';
 import 'package:gremlin_dart/driver/response_error.dart';
 import 'package:gremlin_dart/process/anonymous_traversal.dart';
+import 'package:gremlin_dart/process/graph_traversal.dart';
+import 'package:gremlin_dart/process/gvalue.dart';
+import 'package:gremlin_dart/process/traversal.dart';
+import 'package:gremlin_dart/structure/graph.dart';
 
 // Tests in this file require a live Gremlin Server at GREMLIN_SERVER_URL
 // (e.g. http://localhost:45940/gremlin). docker compose always sets it.
@@ -186,19 +190,19 @@ void main() {
     tearDown(() => remote.close());
 
     test('g.V().count() returns 6 on modern graph', () async {
-      final g = traversal().withRemote(remote);
+      final g = traversal().with_(remote);
       final count = await g.V().count().next();
       expect(count, 6);
     });
 
     test('g.withComputer().V().count() returns 6 on modern graph', () async {
-      final g = traversal().withRemote(remote);
+      final g = traversal().with_(remote);
       final count = await g.withComputer().V().count().next();
       expect(count, 6);
     });
 
     test('g.V().values("name") returns all vertex names', () async {
-      final g = traversal().withRemote(remote);
+      final g = traversal().with_(remote);
       final names = await g.V().values(['name']).toList();
       expect(names.length, 6);
       expect(
@@ -208,20 +212,20 @@ void main() {
     });
 
     test('g.V().has("name","marko").values("age") returns 29', () async {
-      final g = traversal().withRemote(remote);
+      final g = traversal().with_(remote);
       final ages = await g.V().has('name', 'marko').values(['age']).toList();
       expect(ages.length, 1);
       expect(ages.first, 29);
     });
 
     test('g.V().hasLabel("person") returns 4 people', () async {
-      final g = traversal().withRemote(remote);
+      final g = traversal().with_(remote);
       final people = await g.V().hasLabel('person').toList();
       expect(people.length, 4);
     });
 
     test('g.V().out("knows").values("name") returns knows edges', () async {
-      final g = traversal().withRemote(remote);
+      final g = traversal().with_(remote);
       final names = await g.V().has('name', 'marko').out(['knows']).values([
         'name',
       ]).toList();
@@ -229,14 +233,32 @@ void main() {
       expect(names, containsAll(['vadas', 'josh']));
     });
 
+    test('hasNext/next over g.V() and toStream over values', () async {
+      final g = traversal().with_(remote);
+      final vertices = g.V();
+      final seen = <Vertex>[];
+      while (await vertices.hasNext()) {
+        seen.add(await vertices.next<Vertex>());
+      }
+      expect(seen.length, 6);
+      expect(await vertices.hasNext(), isFalse);
+      await expectLater(vertices.next<Vertex>(), throwsStateError);
+
+      final names = await g.V().values(['name']).toStream<String>().toList();
+      expect(
+        names,
+        unorderedEquals(['marko', 'vadas', 'josh', 'peter', 'lop', 'ripple']),
+      );
+    });
+
     test('g.E().count() returns 6 edges on modern graph', () async {
-      final g = traversal().withRemote(remote);
+      final g = traversal().with_(remote);
       final count = await g.E().count().next();
       expect(count, 6);
     });
 
     test('chained steps: select, project, by', () async {
-      final g = traversal().withRemote(remote);
+      final g = traversal().with_(remote);
       final results = await g
           .V()
           .hasLabel('person')
@@ -251,16 +273,131 @@ void main() {
       expect(row['age'], 29);
     });
 
+    test('g.V(GValue("x", 1)).values("name") returns marko', () async {
+      final g = traversal().with_(remote);
+      final names = await g.V(GValue('x', 1)).values('name').toList();
+      expect(names, ['marko']);
+    });
+
+    test('a GValue in a child traversal and a predicate is sent', () async {
+      final g = traversal().with_(remote);
+      final names = await g
+          .V()
+          .where(Anon.has('age', P.gt(GValue('minAge', 30))))
+          .has('name', TextP.startingWith(GValue('prefix', 'p')))
+          .values('name')
+          .toList();
+      expect(names, ['peter']);
+    });
+
     test('g.inject() with varargs returns elements', () async {
-      final g = traversal().withRemote(remote);
+      final g = traversal().with_(remote);
       final results = await g.inject(1, 2, 3).toList();
       expect(results.length, 3);
     });
 
     test('toList on empty traversal returns empty list', () async {
-      final g = traversal().withRemote(remote);
+      final g = traversal().with_(remote);
       final results = await g.V().has('name', 'nobody').toList();
       expect(results, isEmpty);
+    });
+  });
+
+  // ---------------------------------------------------------------------------
+  // with_() options sent as request fields
+  // ---------------------------------------------------------------------------
+  group('with_ options', () {
+    late DriverRemoteConnection remote;
+    late GraphTraversalSource g;
+
+    setUp(() {
+      remote = DriverRemoteConnection(
+        url,
+        const ConnectionOptions(traversalSource: 'gmodern'),
+      );
+      g = traversal().with_(remote);
+    });
+
+    tearDown(() => remote.close());
+
+    test('timeoutMillis times the traversal out', () async {
+      final grateful = DriverRemoteConnection(
+        url,
+        const ConnectionOptions(traversalSource: 'ggrateful'),
+      );
+      addTearDown(grateful.close);
+
+      final stopwatch = Stopwatch()..start();
+      await expectLater(
+        traversal()
+            .with_(grateful)
+            .with_('timeoutMillis', 500)
+            .V()
+            .both()
+            .both()
+            .both()
+            .path()
+            .count()
+            .next(),
+        throwsA(
+          isA<ResponseError>()
+              .having((e) => e.statusCode, 'statusCode', 500)
+              .having(
+                (e) => '${e.message} ${e.serverMessage}'.toLowerCase(),
+                'message',
+                contains('timeout'),
+              ),
+        ),
+      );
+      expect(stopwatch.elapsed, lessThan(const Duration(seconds: 10)));
+    });
+
+    test('batchSize 1 still returns every vertex', () async {
+      // bulkResults false: with bulking, gremlin-server counts each traverser
+      // as two entries of a batch, so it never completes a batch of an odd
+      // size (HttpGremlinEndpointHandler.handleIterator) and the request
+      // times out.
+      expect(
+        await g.with_('bulkResults', false).with_('batchSize', 1).V().toList(),
+        hasLength(6),
+      );
+    });
+
+    test(
+      'materializeProperties chooses whether properties come back',
+      () async {
+        final tokens = await g
+            .with_('materializeProperties', 'tokens')
+            .V()
+            .toList();
+        expect(tokens, hasLength(6));
+        expect(tokens.cast<Vertex>().every((v) => v.properties.isEmpty), true);
+        final all = await g.with_('materializeProperties', 'all').V().toList();
+        expect(all.cast<Vertex>().every((v) => v.properties.isNotEmpty), true);
+      },
+    );
+
+    test('bulkResults false returns every result', () async {
+      expect(
+        await g.with_('bulkResults', false).V().both().toList(),
+        hasLength(12),
+      );
+    });
+
+    test('language selects the script engine', () async {
+      expect(await g.with_('language', 'gremlin-groovy').V().count().toList(), [
+        6,
+      ]);
+      await expectLater(
+        g.with_('language', 'gremlin-nope').V().count().toList(),
+        throwsA(
+          isA<ResponseError>().having((e) => e.statusCode, 'statusCode', 400),
+        ),
+      );
+    });
+
+    test('an unknown key is not sent', () async {
+      expect(await g.with_('providerKey', 1).V().count().next(), 6);
     });
   });
 
@@ -276,7 +413,7 @@ void main() {
           .create();
       try {
         final conn = cluster.connect('gmodern');
-        final g = traversal().withRemote(conn);
+        final g = traversal().with_(conn);
         final count = await g.V().count().next();
         expect(count, 6);
       } finally {
@@ -292,7 +429,7 @@ void main() {
           .create();
       try {
         final conn = cluster.connect('gmodern');
-        final g = traversal().withRemote(conn);
+        final g = traversal().with_(conn);
         for (var i = 0; i < 5; i++) {
           final count = await g.V().count().next();
           expect(count, 6);
@@ -312,7 +449,7 @@ void main() {
             .resultIterationBatchSize(2)
             .create();
         try {
-          final g = traversal().withRemote(cluster.connect('gmodern'));
+          final g = traversal().with_(cluster.connect('gmodern'));
           final names = await g.V().values('name').toList();
           expect(names, hasLength(6));
         } finally {
@@ -332,10 +469,9 @@ void main() {
         const ConnectionOptions(traversalSource: 'gtx'),
       );
       try {
-        final g = traversal().withRemote(remote);
+        final g = traversal().with_(remote);
         final name = 'alice-${DateTime.now().microsecondsSinceEpoch}';
-        final startCount =
-            await g.V().has('name', name).count().next<int>() ?? 0;
+        final startCount = await g.V().has('name', name).count().next<int>();
 
         final tx = remote.tx();
         final gtx = await tx.begin();
@@ -358,10 +494,9 @@ void main() {
         const ConnectionOptions(traversalSource: 'gtx'),
       );
       try {
-        final g = traversal().withRemote(remote);
+        final g = traversal().with_(remote);
         final name = 'bob-${DateTime.now().microsecondsSinceEpoch}';
-        final startCount =
-            await g.V().has('name', name).count().next<int>() ?? 0;
+        final startCount = await g.V().has('name', name).count().next<int>();
 
         final tx = remote.tx();
         final gtx = await tx.begin();

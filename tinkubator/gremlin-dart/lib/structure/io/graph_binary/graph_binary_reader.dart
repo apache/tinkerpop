@@ -558,16 +558,21 @@ class _GraphBinaryValueReader {
     return String.fromCharCode(codePoint);
   }
 
-  EnumValue _readEnum(DataType type) {
-    final elementName = readAny() as String;
-    final typeName = switch (type) {
-      DataType.direction => 'Direction',
-      DataType.merge => 'Merge',
-      DataType.t => 'T',
-      DataType.gType => 'GType',
-      _ => 'Enum',
+  // The enum value whose gremlinName is the name read; an unknown name is a
+  // FormatException.
+  GremlinEnum _readEnum(DataType type) {
+    final name = readAny();
+    final List<GremlinEnum> values = switch (type) {
+      DataType.direction => Direction.values,
+      DataType.merge => Merge.values,
+      DataType.t => T.values,
+      DataType.gType => GType.values,
+      _ => throw FormatException('Unsupported GraphBinary enum type: $type'),
     };
-    return EnumValue(typeName, elementName);
+    for (final value in values) {
+      if (value.gremlinName == name) return value;
+    }
+    throw FormatException('Unknown GraphBinary $type value: $name');
   }
 
   String _firstLabel(List<dynamic> labels) {

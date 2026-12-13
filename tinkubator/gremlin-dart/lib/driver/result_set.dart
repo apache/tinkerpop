@@ -8,13 +8,13 @@
 //
 //   http://www.apache.org/licenses/LICENSE-2.0
 
-class ResultSet<T> {
-  final List<T> items;
+class ResultSet<R> {
+  final List<R> items;
   final Map<String, dynamic> attributes;
 
   const ResultSet(this.items, [this.attributes = const {}]);
 
-  T operator [](int index) => items[index];
+  R operator [](int index) => items[index];
 
   int get length => items.length;
 

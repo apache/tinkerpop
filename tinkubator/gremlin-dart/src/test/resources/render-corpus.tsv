@@ -16,19 +16,27 @@
 # under the License.
 #
 # The render corpus. Columns: class, Java overload (as in java-overloads.tsv), case id, expected Dart gremlin, Java
-# gremlin, and optionally the parameters the gremlin uses, as a gremlin map literal (for example [x0:"a"]).
-# render_corpus_test.dart renders the Dart call of each case id and compares it with the Dart column;
-# DartRenderCorpusTest parses the Dart and the Java column with the parameters bound and checks that both build the
-# same traversal. Rows are sorted by class and Java overload.
+# gremlin, and optionally the parameters the gremlin uses, as gremlin-dart renders them (for example ['x0':'a']).
+# render_corpus_test.dart renders the Dart call of each case id and compares it and its parameters with the Dart
+# and parameters columns; DartRenderCorpusTest parses the Dart and the Java column with the parameters bound, as
+# gremlin-server's default DirectVariableResolver binds them, and checks that both build the same traversal. Rows
+# are sorted by class and Java overload.
 GraphTraversal	E(Object...)	traversal-E-objects	g.V().E(1,1)	g.V().E(1,1)
 GraphTraversal	E(Object...)	traversal-E-null	g.V().E(null)	g.V().E(null)
 GraphTraversal	E(Traversal<?, ?>)	traversal-E-traversal	g.V().E(__.out())	g.V().E(__.out())
 GraphTraversal	V(Object...)	traversal-V-objects	g.V().V(1,1)	g.V().V(1,1)
 GraphTraversal	V(Object...)	traversal-V-null	g.V().V(null)	g.V().V(null)
 GraphTraversal	V(Traversal<?, ?>)	traversal-V-traversal	g.V().V(__.out())	g.V().V(__.out())
+GraphTraversal	addE(GValue<String>)	traversal-addE-gvalue	g.V().addE(x0)	g.V().addE(x0)	['x0':'a']
 GraphTraversal	addE(String)	traversal-addE-string	g.V().addE('a')	g.V().addE("a")
 GraphTraversal	addE(Traversal<?, String>)	traversal-addE-traversal	g.V().addE(__.out())	g.V().addE(__.out())
+GraphTraversal	addLabel(String, String...)	traversal-addLabel-strings	g.V().addLabel('a','b','c')	g.V().addLabel("a","b","c")
+GraphTraversal	addLabel(String, String...)	traversal-addLabel-list	g.V().addLabel('a','b','c','d')	g.V().addLabel("a","b","c","d")
+GraphTraversal	addLabel(Traversal<?, ?>, Traversal<?, ?>...)	traversal-addLabel-traversals	g.V().addLabel(__.out(),__.out(),__.in())	g.V().addLabel(__.out(),__.out(),__.in())
 GraphTraversal	addV()	traversal-addV-none	g.V().addV()	g.V().addV()
+GraphTraversal	addV(GValue<String>, GValue<String>...)	traversal-addV-gvalue	g.V().addV(x0)	g.V().addV(x0)	['x0':'a']
+GraphTraversal	addV(String, String...)	traversal-addV-strings	g.V().addV('a','b','c')	g.V().addV("a","b","c")
+GraphTraversal	addV(Traversal<?, ?>, Traversal<?, ?>...)	traversal-addV-traversals	g.V().addV(__.out(),__.out(),__.in())	g.V().addV(__.out(),__.out(),__.in())
 GraphTraversal	aggregate(String)	traversal-aggregate-string	g.V().aggregate('a')	g.V().aggregate("a")
 GraphTraversal	all(P<S2>)	traversal-all-predicate	g.V().all(gt(1))	g.V().all(P.gt(1))
 GraphTraversal	and(Traversal<?, ?>...)	traversal-and-traversals	g.V().and(__.out(),__.in())	g.V().and(__.out(),__.in())
@@ -40,15 +48,18 @@ GraphTraversal	asBool()	traversal-asBool-none	g.V().asBool()	g.V().asBool()
 GraphTraversal	asDate()	traversal-asDate-none	g.V().asDate()	g.V().asDate()
 GraphTraversal	asNumber()	traversal-asNumber-none	g.V().asNumber()	g.V().asNumber()
 GraphTraversal	asNumber(GType)	traversal-asNumber-gtype	g.V().asNumber(GType.INT)	g.V().asNumber(GType.INT)
+GraphTraversal	asNumber(GType)	traversal-asNumber-number	g.V().asNumber(GType.NUMBER)	g.V().asNumber(GType.NUMBER)
 GraphTraversal	asString()	traversal-asString-none	g.V().asString()	g.V().asString()
 GraphTraversal	asString(Scope)	traversal-asString-scope	g.V().asString(Scope.local)	g.V().asString(Scope.local)
 GraphTraversal	barrier()	traversal-barrier-none	g.V().barrier()	g.V().barrier()
 GraphTraversal	barrier(Consumer<TraverserSet<Object>>)	traversal-barrier-consumer	g.V().barrier(Barrier.normSack)	g.V().barrier(Barrier.normSack)
 GraphTraversal	barrier(int)	traversal-barrier-int	g.V().barrier(1)	g.V().barrier(1)
 GraphTraversal	both()	traversal-both-none	g.V().both()	g.V().both()
+GraphTraversal	both(GValue<String>...)	traversal-both-gvalues	g.V().both(x0,x1)	g.V().both(x0,x1)	['x0':'a','x1':'b']
 GraphTraversal	both(String...)	traversal-both-strings	g.V().both('a','b')	g.V().both("a","b")
 GraphTraversal	both(String...)	traversal-both-null	g.V().both(null)	g.V().both(null)
 GraphTraversal	bothE()	traversal-bothE-none	g.V().bothE()	g.V().bothE()
+GraphTraversal	bothE(GValue<String>...)	traversal-bothE-gvalues	g.V().bothE(x0,x1)	g.V().bothE(x0,x1)	['x0':'a','x1':'b']
 GraphTraversal	bothE(String...)	traversal-bothE-strings	g.V().bothE('a','b')	g.V().bothE("a","b")
 GraphTraversal	bothE(String...)	traversal-bothE-null	g.V().bothE(null)	g.V().bothE(null)
 GraphTraversal	bothV()	traversal-bothV-none	g.V().bothV()	g.V().bothV()
@@ -64,6 +75,8 @@ GraphTraversal	by(T)	traversal-by-t	g.V().order().by(T.id)	g.V().order().by(T.id
 GraphTraversal	by(Traversal<?, ?>)	traversal-by-traversal	g.V().order().by(__.out())	g.V().order().by(__.out())
 GraphTraversal	by(Traversal<?, ?>, Comparator<V>)	traversal-by-traversal-comparator	g.V().order().by(__.out(),Order.desc)	g.V().order().by(__.out(),Order.desc)
 GraphTraversal	call(String)	traversal-call-string	g.V().call('a')	g.V().call("a")
+GraphTraversal	call(String, GValue<Map<?, ?>>)	traversal-call-string-gvalue	g.V().call('a',x0)	g.V().call("a",x0)	['x0':['a':1]]
+GraphTraversal	call(String, GValue<Map<?, ?>>, Traversal<S, Map<?, ?>>)	traversal-call-string-gvalue-traversal	g.V().call('a',x0,__.out())	g.V().call("a",x0,__.out())	['x0':['a':1]]
 GraphTraversal	call(String, Map)	traversal-call-string-map	g.V().call('a',['a':1])	g.V().call("a",["a":1])
 GraphTraversal	call(String, Map, Traversal<?, Map<?, ?>>)	traversal-call-string-map-traversal	g.V().call('a',['a':1],__.out())	g.V().call("a",["a":1],__.out())
 GraphTraversal	call(String, Traversal<?, Map<?, ?>>)	traversal-call-string-traversal	g.V().call('a',__.out())	g.V().call("a",__.out())
@@ -103,6 +116,10 @@ GraphTraversal	difference(Object)	traversal-difference-object	g.V().difference(1
 GraphTraversal	discard()	traversal-discard-none	g.V().discard()	g.V().discard()
 GraphTraversal	disjunct(Object)	traversal-disjunct-object	g.V().disjunct(1)	g.V().disjunct(1)
 GraphTraversal	drop()	traversal-drop-none	g.V().drop()	g.V().drop()
+GraphTraversal	dropLabel(String, String...)	traversal-dropLabel-strings	g.V().dropLabel('a','b','c')	g.V().dropLabel("a","b","c")
+GraphTraversal	dropLabel(String, String...)	traversal-dropLabel-list	g.V().dropLabel('a','b','c','d')	g.V().dropLabel("a","b","c","d")
+GraphTraversal	dropLabel(Traversal<?, String>, Traversal<?, String>...)	traversal-dropLabel-traversals	g.V().dropLabel(__.out(),__.out(),__.in())	g.V().dropLabel(__.out(),__.out(),__.in())
+GraphTraversal	dropLabels()	traversal-dropLabels-none	g.V().dropLabels()	g.V().dropLabels()
 GraphTraversal	element()	traversal-element-none	g.V().element()	g.V().element()
 GraphTraversal	elementMap(String...)	traversal-elementMap-strings	g.V().elementMap('a','b')	g.V().elementMap("a","b")
 GraphTraversal	elementMap(String...)	traversal-elementMap-list	g.V().elementMap('a','b')	g.V().elementMap("a","b")
@@ -126,10 +143,15 @@ GraphTraversal	group()	traversal-group-none	g.V().group()	g.V().group()
 GraphTraversal	group(String)	traversal-group-string	g.V().group('a')	g.V().group("a")
 GraphTraversal	groupCount()	traversal-groupCount-none	g.V().groupCount()	g.V().groupCount()
 GraphTraversal	groupCount(String)	traversal-groupCount-string	g.V().groupCount('a')	g.V().groupCount("a")
+GraphTraversal	has(GValue<String>, String, Object)	traversal-has-gvalue-string-object	g.V().has(x0,'a',1)	g.V().has("a","a",1)	['x0':'a']
+GraphTraversal	has(GValue<String>, String, P<?>)	traversal-has-gvalue-string-predicate	g.V().has(x0,'a',gt(1))	g.V().has("a","a",P.gt(1))	['x0':'a']
 GraphTraversal	has(String)	traversal-has-string	g.V().has('a')	g.V().has("a")
 GraphTraversal	has(String, Object)	traversal-has-string-object	g.V().has('a',1)	g.V().has("a",1)
 GraphTraversal	has(String, Object)	traversal-has-string-null	g.V().has('a',null)	g.V().has("a",null)
 GraphTraversal	has(String, P<?>)	traversal-has-string-predicate	g.V().has('a',gt(1))	g.V().has("a",P.gt(1))
+GraphTraversal	has(String, P<?>)	traversal-has-string-predicate-and	g.V().has('age',gt(1).and(lt(3)))	g.V().has("age",P.gt(1).and(P.lt(3)))
+GraphTraversal	has(String, P<?>)	traversal-has-string-predicate-not	g.V().has('age',not(eq(1)))	g.V().has("age",P.not(P.eq(1)))
+GraphTraversal	has(String, P<?>)	traversal-has-string-textp-or	g.V().has('name',containing('a').or(endingWith('b')))	g.V().has("name",TextP.containing("a").or(TextP.endingWith("b")))
 GraphTraversal	has(String, String, Object)	traversal-has-string-string-object	g.V().has('a','b',1)	g.V().has("a","b",1)
 GraphTraversal	has(String, String, Object)	traversal-has-string-string-null	g.V().has('a','b',null)	g.V().has("a","b",null)
 GraphTraversal	has(String, String, P<?>)	traversal-has-string-string-predicate	g.V().has('a','b',gt(1))	g.V().has("a","b",P.gt(1))
@@ -145,6 +167,7 @@ GraphTraversal	hasKey(P<String>)	traversal-hasKey-predicate	g.V().hasKey(eq('a')
 GraphTraversal	hasKey(String, String...)	traversal-hasKey-strings	g.V().hasKey('a','b','c')	g.V().hasKey("a","b","c")
 GraphTraversal	hasKey(String, String...)	traversal-hasKey-null	g.V().hasKey('a',null)	g.V().hasKey("a",null)
 GraphTraversal	hasKey(Traversal<?, ?>)	traversal-hasKey-traversal	g.V().hasKey(__.out())	g.V().hasKey(__.out())
+GraphTraversal	hasLabel(GValue<String>, GValue<String>...)	traversal-hasLabel-gvalues	g.V().hasLabel(x0,x1,x2)	g.V().hasLabel(x0,x1,x2)	['x0':'a','x1':'b','x2':'c']
 GraphTraversal	hasLabel(P<String>)	traversal-hasLabel-predicate	g.V().hasLabel(eq('a'))	g.V().hasLabel(P.eq("a"))
 GraphTraversal	hasLabel(String, String...)	traversal-hasLabel-strings	g.V().hasLabel('a','b','c')	g.V().hasLabel("a","b","c")
 GraphTraversal	hasLabel(String, String...)	traversal-hasLabel-null	g.V().hasLabel('a',null)	g.V().hasLabel("a",null)
@@ -158,9 +181,11 @@ GraphTraversal	hasValue(Traversal<?, ?>)	traversal-hasValue-traversal	g.V().hasV
 GraphTraversal	id()	traversal-id-none	g.V().id()	g.V().id()
 GraphTraversal	identity()	traversal-identity-none	g.V().identity()	g.V().identity()
 GraphTraversal	in()	traversal-in-none	g.V().in()	g.V().in()
+GraphTraversal	in(GValue<String>...)	traversal-in-gvalues	g.V().in(x0,x1)	g.V().in(x0,x1)	['x0':'a','x1':'b']
 GraphTraversal	in(String...)	traversal-in-strings	g.V().in('a','b')	g.V().in("a","b")
 GraphTraversal	in(String...)	traversal-in-null	g.V().in(null)	g.V().in(null)
 GraphTraversal	inE()	traversal-inE-none	g.V().inE()	g.V().inE()
+GraphTraversal	inE(GValue<String>...)	traversal-inE-gvalues	g.V().inE(x0,x1)	g.V().inE(x0,x1)	['x0':'a','x1':'b']
 GraphTraversal	inE(String...)	traversal-inE-strings	g.V().inE('a','b')	g.V().inE("a","b")
 GraphTraversal	inE(String...)	traversal-inE-null	g.V().inE(null)	g.V().inE(null)
 GraphTraversal	inV()	traversal-inV-none	g.V().inV()	g.V().inV()
@@ -174,17 +199,21 @@ GraphTraversal	key()	traversal-key-none	g.V().key()	g.V().key()
 GraphTraversal	lTrim()	traversal-lTrim-none	g.V().lTrim()	g.V().lTrim()
 GraphTraversal	lTrim(Scope)	traversal-lTrim-scope	g.V().lTrim(Scope.local)	g.V().lTrim(Scope.local)
 GraphTraversal	label()	traversal-label-none	g.V().label()	g.V().label()
+GraphTraversal	labels()	traversal-labels-none	g.V().labels()	g.V().labels()
 GraphTraversal	length()	traversal-length-none	g.V().length()	g.V().length()
 GraphTraversal	length(Scope)	traversal-length-scope	g.V().length(Scope.local)	g.V().length(Scope.local)
+GraphTraversal	limit(GValue<Long>)	traversal-limit-gvalue	g.V().limit(x0)	g.V().limit(x0)	['x0':1]
+GraphTraversal	limit(Scope, GValue<Long>)	traversal-limit-scope-gvalue	g.V().limit(Scope.local,x0)	g.V().limit(Scope.local,x0)	['x0':1]
 GraphTraversal	limit(Scope, long)	traversal-limit-scope-long	g.V().limit(Scope.local,1)	g.V().limit(Scope.local,1L)
 GraphTraversal	limit(long)	traversal-limit-long	g.V().limit(1)	g.V().limit(1L)
 GraphTraversal	local(Traversal<?, E2>)	traversal-local-traversal	g.V().local(__.out())	g.V().local(__.out())
 GraphTraversal	loops()	traversal-loops-none	g.V().loops()	g.V().loops()
 GraphTraversal	loops(String)	traversal-loops-string	g.V().loops('a')	g.V().loops("a")
 GraphTraversal	map(Traversal<?, E2>)	traversal-map-traversal	g.V().map(__.out())	g.V().map(__.out())
-GraphTraversal	match(String)	traversal-match-string	g.V().match('a')	g.V().match("a")
-GraphTraversal	match(String, Map<String, Object>)	traversal-match-string-map	g.V().match('a',['a':1])	g.V().match("a",["a":1])
+GraphTraversal	match(String)	traversal-match-string	g.V().match('MATCH (n) RETURN n')	g.V().match("MATCH (n) RETURN n")
+GraphTraversal	match(String, Map<String, Object>)	traversal-match-string-map	g.V().match('MATCH (n) RETURN n',['a':1])	g.V().match("MATCH (n) RETURN n",["a":1])
 GraphTraversal	match(Traversal<?, ?>...)	traversal-match-traversals	g.V().match(__.as('a').out().as('b'),__.as('b').in().as('c'))	g.V().match(__.as("a").out().as("b"),__.as("b").in().as("c"))
+GraphTraversal	match(Traversal<?, ?>...)	traversal-match-traversal	g.V().match(__.as('a').out().as('b'))	g.V().match(__.as("a").out().as("b"))
 GraphTraversal	math(String)	traversal-math-string	g.V().math('a')	g.V().math("a")
 GraphTraversal	max()	traversal-max-none	g.V().max()	g.V().max()
 GraphTraversal	max(Scope)	traversal-max-scope	g.V().max(Scope.local)	g.V().max(Scope.local)
@@ -192,10 +221,12 @@ GraphTraversal	mean()	traversal-mean-none	g.V().mean()	g.V().mean()
 GraphTraversal	mean(Scope)	traversal-mean-scope	g.V().mean(Scope.local)	g.V().mean(Scope.local)
 GraphTraversal	merge(Object)	traversal-merge-object	g.V().merge(1)	g.V().merge(1)
 GraphTraversal	mergeE()	traversal-mergeE-none	g.V().mergeE()	g.V().mergeE()
+GraphTraversal	mergeE(GValue<Map<Object, Object>>)	traversal-mergeE-gvalue	g.V().mergeE(x0)	g.V().mergeE(x0)	['x0':['a':1]]
 GraphTraversal	mergeE(Map<Object, Object>)	traversal-mergeE-map	g.V().mergeE(['a':1])	g.V().mergeE(["a":1])
 GraphTraversal	mergeE(Map<Object, Object>)	traversal-mergeE-null	g.V().mergeE(null)	g.V().mergeE(null)
 GraphTraversal	mergeE(Traversal<?, Map<Object, Object>>)	traversal-mergeE-traversal	g.V().mergeE(__.out())	g.V().mergeE(__.out())
 GraphTraversal	mergeV()	traversal-mergeV-none	g.V().mergeV()	g.V().mergeV()
+GraphTraversal	mergeV(GValue<Map<Object, Object>>)	traversal-mergeV-gvalue	g.V().mergeV(x0)	g.V().mergeV(x0)	['x0':['a':1]]
 GraphTraversal	mergeV(Map<Object, Object>)	traversal-mergeV-map	g.V().mergeV(['a':1])	g.V().mergeV(["a":1])
 GraphTraversal	mergeV(Map<Object, Object>)	traversal-mergeV-null	g.V().mergeV(null)	g.V().mergeV(null)
 GraphTraversal	mergeV(Traversal<?, Map<Object, Object>>)	traversal-mergeV-traversal	g.V().mergeV(__.out())	g.V().mergeV(__.out())
@@ -203,6 +234,7 @@ GraphTraversal	min()	traversal-min-none	g.V().min()	g.V().min()
 GraphTraversal	min(Scope)	traversal-min-scope	g.V().min(Scope.local)	g.V().min(Scope.local)
 GraphTraversal	none(P<S2>)	traversal-none-predicate	g.V().none(gt(1))	g.V().none(P.gt(1))
 GraphTraversal	not(Traversal<?, ?>)	traversal-not-traversal	g.V().not(__.out())	g.V().not(__.out())
+GraphTraversal	option(M, GValue<Map<?, ?>>)	traversal-option-m-gvalue	g.V().choose(__.out()).option(Merge.onCreate,x0)	g.V().choose(__.out()).option(Merge.onCreate,x0)	['x0':['a':1]]
 GraphTraversal	option(M, Map<Object, Object>)	traversal-option-m-map	g.V().choose(__.out()).option(Merge.onCreate,['a':1])	g.V().choose(__.out()).option(Merge.onCreate,["a":1])
 GraphTraversal	option(M, Map<Object, Object>)	traversal-option-m-null	g.V().choose(__.out()).option(Merge.onCreate,null)	g.V().choose(__.out()).option(Merge.onCreate,null)
 GraphTraversal	option(M, Traversal<?, E2>)	traversal-option-m-traversal	g.V().choose(__.out()).option(1,__.out())	g.V().choose(__.out()).option(1,__.out())
@@ -214,9 +246,11 @@ GraphTraversal	order()	traversal-order-none	g.V().order()	g.V().order()
 GraphTraversal	order(Scope)	traversal-order-scope	g.V().order(Scope.local)	g.V().order(Scope.local)
 GraphTraversal	otherV()	traversal-otherV-none	g.V().otherV()	g.V().otherV()
 GraphTraversal	out()	traversal-out-none	g.V().out()	g.V().out()
+GraphTraversal	out(GValue<String>...)	traversal-out-gvalues	g.V().out(x0,x1)	g.V().out(x0,x1)	['x0':'a','x1':'b']
 GraphTraversal	out(String...)	traversal-out-string	g.V().out('a')	g.V().out("a")
 GraphTraversal	out(String...)	traversal-out-null	g.V().out(null)	g.V().out(null)
 GraphTraversal	outE()	traversal-outE-none	g.V().outE()	g.V().outE()
+GraphTraversal	outE(GValue<String>...)	traversal-outE-gvalues	g.V().outE(x0,x1)	g.V().outE(x0,x1)	['x0':'a','x1':'b']
 GraphTraversal	outE(String...)	traversal-outE-strings	g.V().outE('a','b')	g.V().outE("a","b")
 GraphTraversal	outE(String...)	traversal-outE-null	g.V().outE(null)	g.V().outE(null)
 GraphTraversal	outV()	traversal-outV-none	g.V().outV()	g.V().outV()
@@ -242,6 +276,8 @@ GraphTraversal	propertyMap(String...)	traversal-propertyMap-list	g.V().propertyM
 GraphTraversal	propertyMap(String...)	traversal-propertyMap-null	g.V().propertyMap(null)	g.V().propertyMap(null)
 GraphTraversal	rTrim()	traversal-rTrim-none	g.V().rTrim()	g.V().rTrim()
 GraphTraversal	rTrim(Scope)	traversal-rTrim-scope	g.V().rTrim(Scope.local)	g.V().rTrim(Scope.local)
+GraphTraversal	range(GValue<Long>, GValue<Long>)	traversal-range-gvalues	g.V().range(x0,x1)	g.V().range(x0,x1)	['x0':1,'x1':2]
+GraphTraversal	range(Scope, GValue<Long>, GValue<Long>)	traversal-range-scope-gvalues	g.V().range(Scope.local,x0,x1)	g.V().range(Scope.local,x0,x1)	['x0':1,'x1':2]
 GraphTraversal	range(Scope, long, long)	traversal-range-scope-long-long	g.V().range(Scope.local,1,1)	g.V().range(Scope.local,1L,1L)
 GraphTraversal	range(long, long)	traversal-range-long-long	g.V().range(1,1)	g.V().range(1L,1L)
 GraphTraversal	read()	traversal-read-none	g.io('a.json').read()	g.io("a.json").read()
@@ -256,6 +292,7 @@ GraphTraversal	sack(BiFunction<V, U, V>)	traversal-sack-bifunction	g.V().sack(Op
 GraphTraversal	sample(Scope, int)	traversal-sample-scope-int	g.V().sample(Scope.local,1)	g.V().sample(Scope.local,1)
 GraphTraversal	sample(int)	traversal-sample-int	g.V().sample(1)	g.V().sample(1)
 GraphTraversal	select(Column)	traversal-select-column	g.V().select(Column.keys)	g.V().select(Column.keys)
+GraphTraversal	select(Column)	traversal-select-column-values	g.V().select(Column.values)	g.V().select(Column.values)
 GraphTraversal	select(Pop, String)	traversal-select-pop-string	g.V().select(Pop.last,'a')	g.V().select(Pop.last,"a")
 GraphTraversal	select(Pop, String, String, String...)	traversal-select-pop-strings	g.V().select(Pop.last,'a','b','c','d')	g.V().select(Pop.last,"a","b","c","d")
 GraphTraversal	select(Pop, Traversal<S, E2>)	traversal-select-pop-traversal	g.V().select(Pop.last,__.out())	g.V().select(Pop.last,__.out())
@@ -266,6 +303,8 @@ GraphTraversal	select(Traversal<S, E2>)	traversal-select-traversal	g.V().select(
 GraphTraversal	shortestPath()	traversal-shortestPath-none	g.V().identity().shortestPath()	g.V().identity().shortestPath()
 GraphTraversal	sideEffect(Traversal<?, ?>)	traversal-sideEffect-traversal	g.V().sideEffect(__.out())	g.V().sideEffect(__.out())
 GraphTraversal	simplePath()	traversal-simplePath-none	g.V().simplePath()	g.V().simplePath()
+GraphTraversal	skip(GValue<Long>)	traversal-skip-gvalue	g.V().skip(x0)	g.V().skip(x0)	['x0':1]
+GraphTraversal	skip(Scope, GValue<Long>)	traversal-skip-scope-gvalue	g.V().skip(Scope.local,x0)	g.V().skip(Scope.local,x0)	['x0':1]
 GraphTraversal	skip(Scope, long)	traversal-skip-scope-long	g.V().skip(Scope.local,1)	g.V().skip(Scope.local,1L)
 GraphTraversal	skip(long)	traversal-skip-long	g.V().skip(1)	g.V().skip(1L)
 GraphTraversal	split(Scope, String)	traversal-split-scope-string	g.V().split(Scope.local,'a')	g.V().split(Scope.local,"a")
@@ -279,18 +318,22 @@ GraphTraversal	substring(int, int)	traversal-substring-int-int	g.V().substring(1
 GraphTraversal	sum()	traversal-sum-none	g.V().sum()	g.V().sum()
 GraphTraversal	sum(Scope)	traversal-sum-scope	g.V().sum(Scope.local)	g.V().sum(Scope.local)
 GraphTraversal	tail()	traversal-tail-none	g.V().tail()	g.V().tail()
+GraphTraversal	tail(GValue<Long>)	traversal-tail-gvalue	g.V().tail(x0)	g.V().tail(x0)	['x0':1]
 GraphTraversal	tail(Scope)	traversal-tail-scope	g.V().tail(Scope.local)	g.V().tail(Scope.local)
+GraphTraversal	tail(Scope, GValue<Long>)	traversal-tail-scope-gvalue	g.V().tail(Scope.local,x0)	g.V().tail(Scope.local,x0)	['x0':1]
 GraphTraversal	tail(Scope, long)	traversal-tail-scope-long	g.V().tail(Scope.local,1)	g.V().tail(Scope.local,1L)
 GraphTraversal	tail(long)	traversal-tail-long	g.V().tail(1)	g.V().tail(1L)
 GraphTraversal	timeLimit(long)	traversal-timeLimit-long	g.V().timeLimit(1)	g.V().timeLimit(1L)
 GraphTraversal	times(int)	traversal-times-int	g.V().times(1)	g.V().times(1)
 GraphTraversal	to(Direction)	traversal-to-direction	g.V().to(Direction.OUT)	g.V().to(Direction.OUT)
+GraphTraversal	to(Direction, GValue<String>...)	traversal-to-direction-gvalues	g.V().to(Direction.OUT,x0,x1)	g.V().to(Direction.OUT,x0,x1)	['x0':'a','x1':'b']
 GraphTraversal	to(Direction, String...)	traversal-to-direction-strings	g.V().to(Direction.OUT,'a','b')	g.V().to(Direction.OUT,"a","b")
 GraphTraversal	to(Direction, String...)	traversal-to-direction-null	g.V().to(Direction.OUT,null)	g.V().to(Direction.OUT,null)
 GraphTraversal	to(String)	traversal-to-string	g.addE('x').to('a')	g.addE("x").to("a")
 GraphTraversal	to(Traversal<?, ?>)	traversal-to-traversal	g.addE('x').to(__.out())	g.addE("x").to(__.out())
 GraphTraversal	to(Vertex)	traversal-to-vertex	g.addE('x').from(__.V(1)).to(__.V(1))	g.addE("x").from(__.V(1)).to(__.V(1))
 GraphTraversal	toE(Direction)	traversal-toE-direction	g.V().toE(Direction.OUT)	g.V().toE(Direction.OUT)
+GraphTraversal	toE(Direction, GValue<String>...)	traversal-toE-direction-gvalues	g.V().toE(Direction.OUT,x0,x1)	g.V().toE(Direction.OUT,x0,x1)	['x0':'a','x1':'b']
 GraphTraversal	toE(Direction, String...)	traversal-toE-direction-strings	g.V().toE(Direction.OUT,'a','b')	g.V().toE(Direction.OUT,"a","b")
 GraphTraversal	toE(Direction, String...)	traversal-toE-direction-null	g.V().toE(Direction.OUT,null)	g.V().toE(Direction.OUT,null)
 GraphTraversal	toLower()	traversal-toLower-none	g.V().toLower()	g.V().toLower()
@@ -330,11 +373,17 @@ GraphTraversalSource	V(Object...)	source-V-none	g.V()	g.V()
 GraphTraversalSource	V(Traversal<?, ?>)	source-V-traversal	g.V(__.out())	g.V(__.out())
 GraphTraversalSource	V(Object...)	source-V-list	g.V(1,2)	g.V(1,2)
 GraphTraversalSource	V(Object...)	source-V-null	g.V(null)	g.V(null)
+GraphTraversalSource	addE(GValue<String>)	source-addE-gvalue	g.addE(x0)	g.addE(x0)	['x0':'a']
 GraphTraversalSource	addE(String)	source-addE-string	g.addE('a')	g.addE("a")
 GraphTraversalSource	addE(Traversal<?, String>)	source-addE-traversal	g.addE(__.out())	g.addE(__.out())
 GraphTraversalSource	addV()	source-addV-none	g.addV()	g.addV()
+GraphTraversalSource	addV(GValue<String>, GValue<String>...)	source-addV-gvalue	g.addV(x0)	g.addV(x0)	['x0':'a']
+GraphTraversalSource	addV(String, String...)	source-addV-strings	g.addV('a','b','c')	g.addV("a","b","c")
+GraphTraversalSource	addV(Traversal<?, ?>, Traversal<?, ?>...)	source-addV-traversals	g.addV(__.out(),__.out(),__.in())	g.addV(__.out(),__.out(),__.in())
 GraphTraversalSource	call()	source-call-none	g.call()	g.call()
 GraphTraversalSource	call(String)	source-call-string	g.call('a')	g.call("a")
+GraphTraversalSource	call(String, GValue<Map<?, ?>>)	source-call-string-gvalue	g.call('a',x0)	g.call("a",x0)	['x0':['a':1]]
+GraphTraversalSource	call(String, GValue<Map<?, ?>>, Traversal<S, Map<?, ?>>)	source-call-string-gvalue-traversal	g.call('a',x0,__.out())	g.call("a",x0,__.out())	['x0':['a':1]]
 GraphTraversalSource	call(String, Map)	source-call-string-map	g.call('a',['a':1])	g.call("a",["a":1])
 GraphTraversalSource	call(String, Map, Traversal<S, Map>)	source-call-string-map-traversal	g.call('a',['a':1],__.out())	g.call("a",["a":1],__.out())
 GraphTraversalSource	call(String, Traversal<S, Map>)	source-call-string-traversal	g.call('a',__.out())	g.call("a",__.out())
@@ -358,15 +407,23 @@ GraphTraversalSource	inject(S...)	source-inject-duration-neg-1.5	g.inject(Durati
 GraphTraversalSource	inject(S...)	source-inject-list	g.inject([1,2])	g.inject([1,2])
 GraphTraversalSource	inject(S...)	source-inject-null	g.inject(null)	g.inject(null)
 GraphTraversalSource	io(String)	source-io-string	g.io('a')	g.io("a")
+GraphTraversalSource	match(String)	source-match-string	g.match('MATCH (n) RETURN n')	g.match("MATCH (n) RETURN n")
+GraphTraversalSource	match(String, Map<String, Object>)	source-match-string-map	g.match('MATCH (n) RETURN n',['a':1])	g.match("MATCH (n) RETURN n",["a":1])
+GraphTraversalSource	mergeE(GValue<Map<Object, Object>>)	source-mergeE-gvalue	g.mergeE(x0)	g.mergeE(x0)	['x0':['a':1]]
 GraphTraversalSource	mergeE(Map<Object, Object>)	source-mergeE-map	g.mergeE(['a':1])	g.mergeE(["a":1])
+GraphTraversalSource	mergeE(Map<Object, Object>)	source-mergeE-direction-alias	g.mergeE([(Direction.OUT):1,(Direction.IN):2])	g.mergeE([(Direction.from):1,(Direction.to):2])
 GraphTraversalSource	mergeE(Traversal<?, Map<Object, Object>>)	source-mergeE-traversal	g.mergeE(__.out())	g.mergeE(__.out())
 GraphTraversalSource	mergeE(Map<Object, Object>)	source-mergeE-null	g.mergeE(null)	g.mergeE(null)
+GraphTraversalSource	mergeV(GValue<Map<?, ?>>)	source-mergeV-gvalue	g.mergeV(x0)	g.mergeV(x0)	['x0':['a':1]]
 GraphTraversalSource	mergeV(Map<Object, Object>)	source-mergeV-map	g.mergeV(['a':1])	g.mergeV(["a":1])
 GraphTraversalSource	mergeV(Traversal<?, Map<Object, Object>>)	source-mergeV-traversal	g.mergeV(__.out())	g.mergeV(__.out())
 GraphTraversalSource	mergeV(Map<Object, Object>)	source-mergeV-null	g.mergeV(null)	g.mergeV(null)
 GraphTraversalSource	union(Traversal<?, S>...)	source-union-traversals	g.union(__.out(),__.in())	g.union(__.out(),__.in())
 GraphTraversalSource	union(Traversal<?, S>...)	source-union-list	g.union(__.out(),__.in())	g.union(__.out(),__.in())
 GraphTraversalSource	with(String)	source-with-string	g.V()	g.V()
+GraphTraversalSource	with(String)	source-with-multilabel	g.with("multilabel").V()	g.with("multilabel").V()
+GraphTraversalSource	with(String)	source-with-multilabel-once	g.with("multilabel").V()	g.with("multilabel").with("multilabel").V()
+GraphTraversalSource	with(String)	source-with-singlelabel	g.with("singlelabel").V()	g.with("singlelabel").V()
 GraphTraversalSource	with(String, Object)	source-with-string-object	g.V()	g.V()
 GraphTraversalSource	with(String, Object)	source-with-string-null	g.V()	g.V()
 GraphTraversalSource	withBulk(boolean)	source-withBulk-boolean	g.withBulk(true).V()	g.V()
@@ -385,70 +442,101 @@ GraphTraversalSource	withStrategies(TraversalStrategy...)	source-withStrategies-
 GraphTraversalSource	withStrategies(TraversalStrategy...)	source-withStrategies-list	g.withStrategies(ReadOnlyStrategy,ReadOnlyStrategy).V()	g.withStrategies(ReadOnlyStrategy,ReadOnlyStrategy).V()
 GraphTraversalSource	withoutStrategies(Class<? extends TraversalStrategy>...)	source-withoutStrategies-classes	g.withoutStrategies(ReadOnlyStrategy,ReadOnlyStrategy).V()	g.withoutStrategies(ReadOnlyStrategy,ReadOnlyStrategy).V()
 GraphTraversalSource	withoutStrategies(Class<? extends TraversalStrategy>...)	source-withoutStrategies-list	g.withoutStrategies(ReadOnlyStrategy,ReadOnlyStrategy).V()	g.withoutStrategies(ReadOnlyStrategy,ReadOnlyStrategy).V()
+P	between(GValue<V>, GValue<V>)	p-between-gvalues	g.V().is(between(x0,x1))	g.V().is(P.gte(1).and(P.lt(2)))	['x0':1,'x1':2]
 P	between(V, V)	p-between	g.V().is(between(1,2))	g.V().is(P.gte(1).and(P.lt(2)))
 P	between(V, V)	p-between-null	g.V().is(between(1,null))	g.V().is(P.gte(1).and(P.lt(null)))
+P	eq(GValue<V>)	p-eq-gvalue	g.V().is(eq(x0))	g.V().is(P.eq(1))	['x0':1]
+P	eq(GValue<V>)	p-eq-gvalue-has	g.V().has('age',eq(x))	g.V().has("age",P.eq(29))	['x':29]
 P	eq(Traversal<?, ?>)	p-eq-traversal	g.V().is(eq(__.out()))	g.V().is(P.eq(__.out()))
 P	eq(V)	p-eq	g.V().is(eq(1))	g.V().is(P.eq(1))
 P	eq(V)	p-eq-null	g.V().is(eq(null))	g.V().is(P.eq(null))
+P	gt(GValue<V>)	p-gt-gvalue	g.V().is(gt(x0))	g.V().is(P.gt(1))	['x0':1]
 P	gt(Traversal<?, ?>)	p-gt-traversal	g.V().is(gt(__.out()))	g.V().is(P.gt(__.out()))
 P	gt(V)	p-gt	g.V().is(gt(1))	g.V().is(P.gt(1))
 P	gt(V)	p-gt-null	g.V().is(gt(null))	g.V().is(P.gt(null))
+P	gte(GValue<V>)	p-gte-gvalue	g.V().is(gte(x0))	g.V().is(P.gte(1))	['x0':1]
 P	gte(Traversal<?, ?>)	p-gte-traversal	g.V().is(gte(__.out()))	g.V().is(P.gte(__.out()))
 P	gte(V)	p-gte	g.V().is(gte(1))	g.V().is(P.gte(1))
 P	gte(V)	p-gte-null	g.V().is(gte(null))	g.V().is(P.gte(null))
+P	inside(GValue<V>, GValue<V>)	p-inside-gvalues	g.V().is(inside(x0,x1))	g.V().is(P.gt(1).and(P.lt(2)))	['x0':1,'x1':2]
 P	inside(V, V)	p-inside	g.V().is(inside(1,2))	g.V().is(P.gt(1).and(P.lt(2)))
+P	lt(GValue<V>)	p-lt-gvalue	g.V().is(lt(x0))	g.V().is(P.lt(1))	['x0':1]
 P	lt(Traversal<?, ?>)	p-lt-traversal	g.V().is(lt(__.out()))	g.V().is(P.lt(__.out()))
 P	lt(V)	p-lt	g.V().is(lt(1))	g.V().is(P.lt(1))
 P	lt(V)	p-lt-null	g.V().is(lt(null))	g.V().is(P.lt(null))
+P	lte(GValue<V>)	p-lte-gvalue	g.V().is(lte(x0))	g.V().is(P.lte(1))	['x0':1]
 P	lte(Traversal<?, ?>)	p-lte-traversal	g.V().is(lte(__.out()))	g.V().is(P.lte(__.out()))
 P	lte(V)	p-lte	g.V().is(lte(1))	g.V().is(P.lte(1))
 P	lte(V)	p-lte-null	g.V().is(lte(null))	g.V().is(P.lte(null))
+P	neq(GValue<V>)	p-neq-gvalue	g.V().is(neq(x0))	g.V().is(P.neq(1))	['x0':1]
 P	neq(Traversal<?, ?>)	p-neq-traversal	g.V().is(neq(__.out()))	g.V().is(P.neq(__.out()))
 P	neq(V)	p-neq	g.V().is(neq(1))	g.V().is(P.neq(1))
 P	neq(V)	p-neq-null	g.V().is(neq(null))	g.V().is(P.neq(null))
 P	not(P<V>)	p-not	g.V().is(not(gt(1)))	g.V().is(P.not(P.gt(1)))
+P	outside(GValue<V>, GValue<V>)	p-outside-gvalues	g.V().is(outside(x0,x1))	g.V().is(P.lt(1).or(P.gt(2)))	['x0':1,'x1':2]
 P	outside(V, V)	p-outside	g.V().is(outside(1,2))	g.V().is(P.lt(1).or(P.gt(2)))
 P	typeOf(GType)	p-typeOf-gtype	g.V().is(typeOf(GType.INT))	g.V().is(P.typeOf(GType.INT))
 P	typeOf(String)	p-typeOf-string	g.V().is(typeOf('INT'))	g.V().is(P.typeOf("INT"))
 P	within(Collection<V>)	p-within-collection	g.V().is(within([1,2]))	g.V().is(P.within([1,2]))
+P	within(GValue<V>...)	p-within-gvalues	g.V().is(within(x0,x1))	g.V().is(P.within([1,2]))	['x0':1,'x1':2]
 P	within(Traversal<?, ?>)	p-within-traversal	g.V().is(within([__.out()]))	g.V().is(P.within(__.out()))
 P	within(Traversal<?, ?>, Traversal<?, ?>...)	p-within-traversals	g.V().is(within([__.out(),__.in()]))	g.V().is(P.within(__.out(),__.in()))
 P	within(V...)	p-within-values	g.V().is(within([1,2]))	g.V().is(P.within([1,2]))
 P	without(Collection<V>)	p-without-collection	g.V().is(without([1,2]))	g.V().is(P.without([1,2]))
+P	without(GValue<V>...)	p-without-gvalues	g.V().is(without(x0,x1))	g.V().is(P.without([1,2]))	['x0':1,'x1':2]
 P	without(Traversal<?, ?>)	p-without-traversal	g.V().is(without([__.out()]))	g.V().is(P.without(__.out()))
 P	without(Traversal<?, ?>, Traversal<?, ?>...)	p-without-traversals	g.V().is(without([__.out(),__.in()]))	g.V().is(P.without(__.out(),__.in()))
 P	without(V...)	p-without-values	g.V().is(without([1,2]))	g.V().is(P.without([1,2]))
+TextP	containing(GValue<String>)	textp-containing-gvalue	g.V().has('a',containing(x0))	g.V().has("a",TextP.containing("a"))	['x0':'a']
+TextP	containing(GValue<String>)	textp-containing-gvalue-name	g.V().has('name',containing(x))	g.V().has("name",TextP.containing("ar"))	['x':'ar']
 TextP	containing(String)	textp-containing	g.V().has('a',containing('a'))	g.V().has("a",TextP.containing("a"))
 TextP	containing(Traversal<?, ?>)	textp-containing-traversal	g.V().has('name',containing(__.values('name')))	g.V().has("name",TextP.containing(__.values("name")))
+TextP	endingWith(GValue<String>)	textp-endingWith-gvalue	g.V().has('a',endingWith(x0))	g.V().has("a",TextP.endingWith("a"))	['x0':'a']
 TextP	endingWith(String)	textp-endingWith	g.V().has('a',endingWith('a'))	g.V().has("a",TextP.endingWith("a"))
 TextP	endingWith(Traversal<?, ?>)	textp-endingWith-traversal	g.V().has('name',endingWith(__.constant('m')))	g.V().has("name",TextP.endingWith(__.constant("m")))
+TextP	notContaining(GValue<String>)	textp-notContaining-gvalue	g.V().has('a',notContaining(x0))	g.V().has("a",TextP.notContaining("a"))	['x0':'a']
 TextP	notContaining(String)	textp-notContaining	g.V().has('a',notContaining('a'))	g.V().has("a",TextP.notContaining("a"))
 TextP	notContaining(Traversal<?, ?>)	textp-notContaining-traversal	g.V().has('name',notContaining(__.constant('m')))	g.V().has("name",TextP.notContaining(__.constant("m")))
+TextP	notEndingWith(GValue<String>)	textp-notEndingWith-gvalue	g.V().has('a',notEndingWith(x0))	g.V().has("a",TextP.notEndingWith("a"))	['x0':'a']
 TextP	notEndingWith(String)	textp-notEndingWith	g.V().has('a',notEndingWith('a'))	g.V().has("a",TextP.notEndingWith("a"))
 TextP	notEndingWith(Traversal<?, ?>)	textp-notEndingWith-traversal	g.V().has('name',notEndingWith(__.constant('m')))	g.V().has("name",TextP.notEndingWith(__.constant("m")))
+TextP	notRegex(GValue<String>)	textp-notRegex-gvalue	g.V().has('a',notRegex(x0))	g.V().has("a",TextP.notRegex("a"))	['x0':'a']
 TextP	notRegex(String)	textp-notRegex	g.V().has('a',notRegex('a'))	g.V().has("a",TextP.notRegex("a"))
+TextP	notStartingWith(GValue<String>)	textp-notStartingWith-gvalue	g.V().has('a',notStartingWith(x0))	g.V().has("a",TextP.notStartingWith("a"))	['x0':'a']
 TextP	notStartingWith(String)	textp-notStartingWith	g.V().has('a',notStartingWith('a'))	g.V().has("a",TextP.notStartingWith("a"))
 TextP	notStartingWith(Traversal<?, ?>)	textp-notStartingWith-traversal	g.V().has('name',notStartingWith(__.constant('m')))	g.V().has("name",TextP.notStartingWith(__.constant("m")))
+TextP	regex(GValue<String>)	textp-regex-gvalue	g.V().has('a',regex(x0))	g.V().has("a",TextP.regex("a"))	['x0':'a']
 TextP	regex(String)	textp-regex	g.V().has('a',regex('a'))	g.V().has("a",TextP.regex("a"))
+TextP	startingWith(GValue<String>)	textp-startingWith-gvalue	g.V().has('a',startingWith(x0))	g.V().has("a",TextP.startingWith("a"))	['x0':'a']
 TextP	startingWith(String)	textp-startingWith	g.V().has('a',startingWith('a'))	g.V().has("a",TextP.startingWith("a"))
 TextP	startingWith(Traversal<?, ?>)	textp-startingWith-traversal	g.V().has('name',startingWith(__.constant('m')))	g.V().has("name",TextP.startingWith(__.constant("m")))
 __	E(Object...)	anon-E-objects	g.inject(1).map(__.E(1,1))	g.inject(1).map(__.E(1,1))
 __	E(Traversal<?, ?>)	anon-E-traversal	g.inject(1).map(__.E(__.out()))	g.inject(1).map(__.E(__.out()))
 __	V(Object...)	anon-V-objects	g.inject(1).map(__.V(1,1))	g.inject(1).map(__.V(1,1))
 __	V(Traversal<?, ?>)	anon-V-traversal	g.inject(1).map(__.V(__.out()))	g.inject(1).map(__.V(__.out()))
+__	addE(GValue<String>)	anon-addE-gvalue	g.inject(1).map(__.addE(x0))	g.inject(1).map(__.addE(x0))	['x0':'a']
 __	addE(String)	anon-addE-string	g.inject(1).map(__.addE('a'))	g.inject(1).map(__.addE("a"))
 __	addE(Traversal<?, String>)	anon-addE-traversal	g.inject(1).map(__.addE(__.out()))	g.inject(1).map(__.addE(__.out()))
+__	addLabel(String, String...)	anon-addLabel-strings	g.inject(1).map(__.addLabel('a','b','c'))	g.inject(1).map(__.addLabel("a","b","c"))
+__	addLabel(Traversal<?, ?>, Traversal<?, ?>...)	anon-addLabel-traversals	g.inject(1).map(__.addLabel(__.out(),__.out(),__.in()))	g.inject(1).map(__.addLabel(__.out(),__.out(),__.in()))
 __	addV()	anon-addV-none	g.inject(1).map(__.addV())	g.inject(1).map(__.addV())
+__	addV(GValue<String>, GValue<String>...)	anon-addV-gvalue	g.inject(1).map(__.addV(x0))	g.inject(1).map(__.addV(x0))	['x0':'a']
+__	addV(String, String...)	anon-addV-strings	g.inject(1).map(__.addV('a','b','c'))	g.inject(1).map(__.addV("a","b","c"))
+__	addV(Traversal<?, ?>, Traversal<?, ?>...)	anon-addV-traversals	g.inject(1).map(__.addV(__.out(),__.out(),__.in()))	g.inject(1).map(__.addV(__.out(),__.out(),__.in()))
 __	aggregate(String)	anon-aggregate-string	g.inject(1).map(__.aggregate('a'))	g.inject(1).map(__.aggregate("a"))
 __	and(Traversal<?, ?>...)	anon-and-traversals	g.inject(1).map(__.and(__.out(),__.in()))	g.inject(1).map(__.and(__.out(),__.in()))
 __	as(String, String...)	anon-as-strings	g.inject(1).map(__.as('a','b','c'))	g.inject(1).map(__.as("a","b","c"))
 __	both()	anon-both-none	g.inject(1).map(__.both())	g.inject(1).map(__.both())
+__	both(GValue<String>...)	anon-both-gvalues	g.inject(1).map(__.both(x0,x1))	g.inject(1).map(__.both(x0,x1))	['x0':'a','x1':'b']
 __	both(String...)	anon-both-strings	g.inject(1).map(__.both('a','b'))	g.inject(1).map(__.both("a","b"))
 __	bothE()	anon-bothE-none	g.inject(1).map(__.bothE())	g.inject(1).map(__.bothE())
+__	bothE(GValue<String>...)	anon-bothE-gvalues	g.inject(1).map(__.bothE(x0,x1))	g.inject(1).map(__.bothE(x0,x1))	['x0':'a','x1':'b']
 __	bothE(String...)	anon-bothE-strings	g.inject(1).map(__.bothE('a','b'))	g.inject(1).map(__.bothE("a","b"))
 __	bothV()	anon-bothV-none	g.inject(1).map(__.bothV())	g.inject(1).map(__.bothV())
 __	branch(Traversal<?, M>)	anon-branch-traversal	g.inject(1).map(__.branch(__.out()))	g.inject(1).map(__.branch(__.out()))
 __	call(String)	anon-call-string	g.inject(1).map(__.call('a'))	g.inject(1).map(__.call("a"))
+__	call(String, GValue<Map<?, ?>>)	anon-call-string-gvalue	g.inject(1).map(__.call('a',x0))	g.inject(1).map(__.call("a",x0))	['x0':['a':1]]
+__	call(String, GValue<Map<?, ?>>, Traversal<A, Map<?, ?>>)	anon-call-string-gvalue-traversal	g.inject(1).map(__.call('a',x0,__.out()))	g.inject(1).map(__.call("a",x0,__.out()))	['x0':['a':1]]
 __	call(String, Map)	anon-call-string-map	g.inject(1).map(__.call('a',['a':1]))	g.inject(1).map(__.call("a",["a":1]))
 __	call(String, Map, Traversal<?, Map<?, ?>>)	anon-call-string-map-traversal	g.inject(1).map(__.call('a',['a':1],__.out()))	g.inject(1).map(__.call("a",["a":1],__.out()))
 __	call(String, Traversal<?, Map<?, ?>>)	anon-call-string-traversal	g.inject(1).map(__.call('a',__.out()))	g.inject(1).map(__.call("a",__.out()))
@@ -477,6 +565,9 @@ __	dedup(Scope, String...)	anon-dedup-scope-strings	g.inject(1).map(__.dedup(Sco
 __	dedup(String...)	anon-dedup-strings	g.inject(1).map(__.dedup('a','b'))	g.inject(1).map(__.dedup("a","b"))
 __	discard()	anon-discard-none	g.inject(1).map(__.discard())	g.inject(1).map(__.discard())
 __	drop()	anon-drop-none	g.inject(1).map(__.drop())	g.inject(1).map(__.drop())
+__	dropLabel(String, String...)	anon-dropLabel-strings	g.inject(1).map(__.dropLabel('a','b','c'))	g.inject(1).map(__.dropLabel("a","b","c"))
+__	dropLabel(Traversal<?, String>, Traversal<?, String>...)	anon-dropLabel-traversals	g.inject(1).map(__.dropLabel(__.out(),__.out(),__.in()))	g.inject(1).map(__.dropLabel(__.out(),__.out(),__.in()))
+__	dropLabels()	anon-dropLabels-none	g.inject(1).map(__.dropLabels())	g.inject(1).map(__.dropLabels())
 __	elementMap(String...)	anon-elementMap-list	g.inject(1).map(__.elementMap('a','b'))	g.inject(1).map(__.elementMap("a","b"))
 __	emit()	anon-emit-none	g.inject(1).map(__.emit())	g.inject(1).map(__.emit())
 __	emit(Predicate<Traverser<A>>)	anon-emit-predicate	g.inject(1).map(__.emit(gt(1)))	g.inject(1).map(__.emit(P.gt(1)))
@@ -492,6 +583,8 @@ __	group()	anon-group-none	g.inject(1).map(__.group())	g.inject(1).map(__.group(
 __	group(String)	anon-group-string	g.inject(1).map(__.group('a'))	g.inject(1).map(__.group("a"))
 __	groupCount()	anon-groupCount-none	g.inject(1).map(__.groupCount())	g.inject(1).map(__.groupCount())
 __	groupCount(String)	anon-groupCount-string	g.inject(1).map(__.groupCount('a'))	g.inject(1).map(__.groupCount("a"))
+__	has(GValue<String>, String, Object)	anon-has-gvalue-string-object	g.inject(1).map(__.has(x0,'a',1))	g.inject(1).map(__.has("a","a",1))	['x0':'a']
+__	has(GValue<String>, String, P<?>)	anon-has-gvalue-string-predicate	g.inject(1).map(__.has(x0,'a',gt(1)))	g.inject(1).map(__.has("a","a",P.gt(1)))	['x0':'a']
 __	has(String)	anon-has-string	g.inject(1).map(__.has('a'))	g.inject(1).map(__.has("a"))
 __	has(String, Object)	anon-has-string-object	g.inject(1).map(__.has('a',1))	g.inject(1).map(__.has("a",1))
 __	has(String, P<?>)	anon-has-string-predicate	g.inject(1).map(__.has('a',gt(1)))	g.inject(1).map(__.has("a",P.gt(1)))
@@ -504,6 +597,7 @@ __	has(T, P<?>)	anon-has-token-predicate	g.inject(1).map(__.has(T.id,gt(1)))	g.i
 __	has(T, Traversal<?, ?>)	anon-has-token-traversal	g.inject(1).map(__.has(T.id,__.out()))	g.inject(1).map(__.has(T.id,__.out()))
 __	hasId(Object, Object...)	anon-hasId-objects	g.inject(1).map(__.hasId(1,1,1))	g.inject(1).map(__.hasId(1,1,1))
 __	hasId(P<?>)	anon-hasId-predicate	g.inject(1).map(__.hasId(gt(1)))	g.inject(1).map(__.hasId(P.gt(1)))
+__	hasLabel(GValue<String>, GValue<String>...)	anon-hasLabel-gvalues	g.inject(1).map(__.hasLabel(x0,x1,x2))	g.inject(1).map(__.hasLabel(x0,x1,x2))	['x0':'a','x1':'b','x2':'c']
 __	hasLabel(P<String>)	anon-hasLabel-predicate	g.inject(1).map(__.hasLabel(eq('a')))	g.inject(1).map(__.hasLabel(P.eq("a")))
 __	hasLabel(String, String...)	anon-hasLabel-strings	g.inject(1).map(__.hasLabel('a','b','c'))	g.inject(1).map(__.hasLabel("a","b","c"))
 __	hasLabel(Traversal<?, ?>)	anon-hasLabel-traversal	g.inject(1).map(__.hasLabel(__.out()))	g.inject(1).map(__.hasLabel(__.out()))
@@ -511,8 +605,10 @@ __	hasNot(String)	anon-hasNot-string	g.inject(1).map(__.hasNot('a'))	g.inject(1)
 __	id()	anon-id-none	g.inject(1).map(__.id())	g.inject(1).map(__.id())
 __	identity()	anon-identity-none	g.inject(1).map(__.identity())	g.inject(1).map(__.identity())
 __	in()	anon-in-none	g.inject(1).map(__.in())	g.inject(1).map(__.in())
+__	in(GValue<String>...)	anon-in-gvalues	g.inject(1).map(__.in(x0,x1))	g.inject(1).map(__.in(x0,x1))	['x0':'a','x1':'b']
 __	in(String...)	anon-in-strings	g.inject(1).map(__.in('a','b'))	g.inject(1).map(__.in("a","b"))
 __	inE()	anon-inE-none	g.inject(1).map(__.inE())	g.inject(1).map(__.inE())
+__	inE(GValue<String>...)	anon-inE-gvalues	g.inject(1).map(__.inE(x0,x1))	g.inject(1).map(__.inE(x0,x1))	['x0':'a','x1':'b']
 __	inE(String...)	anon-inE-strings	g.inject(1).map(__.inE('a','b'))	g.inject(1).map(__.inE("a","b"))
 __	inV()	anon-inV-none	g.inject(1).map(__.inV())	g.inject(1).map(__.inV())
 __	inject(A...)	anon-inject-objects	g.inject(1).map(__.inject(1,1))	g.inject(1).map(__.inject(1,1))
@@ -520,16 +616,19 @@ __	intersect(Object)	anon-intersect-object	g.inject(1).map(__.intersect(1))	g.in
 __	is(Object)	anon-is-object	g.inject(1).map(__.is(1))	g.inject(1).map(__.is(1))
 __	is(P<A>)	anon-is-predicate	g.inject(1).map(__.is(gt(1)))	g.inject(1).map(__.is(P.gt(1)))
 __	label()	anon-label-none	g.inject(1).map(__.label())	g.inject(1).map(__.label())
+__	labels()	anon-labels-none	g.inject(1).map(__.labels())	g.inject(1).map(__.labels())
 __	length()	anon-length-none	g.inject(1).map(__.length())	g.inject(1).map(__.length())
 __	length(Scope)	anon-length-scope	g.inject(1).map(__.length(Scope.local))	g.inject(1).map(__.length(Scope.local))
+__	limit(GValue<Long>)	anon-limit-gvalue	g.inject(1).map(__.limit(x0))	g.inject(1).map(__.limit(x0))	['x0':1]
+__	limit(Scope, GValue<Long>)	anon-limit-scope-gvalue	g.inject(1).map(__.limit(Scope.local,x0))	g.inject(1).map(__.limit(Scope.local,x0))	['x0':1]
 __	limit(Scope, long)	anon-limit-scope-long	g.inject(1).map(__.limit(Scope.local,1))	g.inject(1).map(__.limit(Scope.local,1L))
 __	limit(long)	anon-limit-long	g.inject(1).map(__.limit(1))	g.inject(1).map(__.limit(1L))
 __	local(Traversal<?, B>)	anon-local-traversal	g.inject(1).map(__.local(__.out()))	g.inject(1).map(__.local(__.out()))
 __	loops()	anon-loops-none	g.inject(1).map(__.loops())	g.inject(1).map(__.loops())
 __	loops(String)	anon-loops-string	g.inject(1).map(__.loops('a'))	g.inject(1).map(__.loops("a"))
 __	map(Traversal<?, B>)	anon-map-traversal	g.inject(1).map(__.map(__.out()))	g.inject(1).map(__.map(__.out()))
-__	match(String)	anon-match-string	g.inject(1).map(__.match('a'))	g.inject(1).map(__.match("a"))
-__	match(String, Map<String, Object>)	anon-match-string-map	g.inject(1).map(__.match('a',['a':1]))	g.inject(1).map(__.match("a",["a":1]))
+__	match(String)	anon-match-string	g.inject(1).map(__.match('MATCH (n) RETURN n'))	g.inject(1).map(__.match("MATCH (n) RETURN n"))
+__	match(String, Map<String, Object>)	anon-match-string-map	g.inject(1).map(__.match('MATCH (n) RETURN n',['a':1]))	g.inject(1).map(__.match("MATCH (n) RETURN n",["a":1]))
 __	match(Traversal<?, ?>...)	anon-match-traversals	g.inject(1).map(__.match(__.as('a').out().as('b'),__.as('b').in().as('c')))	g.inject(1).map(__.match(__.as("a").out().as("b"),__.as("b").in().as("c")))
 __	math(String)	anon-math-string	g.inject(1).map(__.math('a'))	g.inject(1).map(__.math("a"))
 __	max()	anon-max-none	g.inject(1).map(__.max())	g.inject(1).map(__.max())
@@ -537,9 +636,11 @@ __	max(Scope)	anon-max-scope	g.inject(1).map(__.max(Scope.local))	g.inject(1).ma
 __	mean()	anon-mean-none	g.inject(1).map(__.mean())	g.inject(1).map(__.mean())
 __	mean(Scope)	anon-mean-scope	g.inject(1).map(__.mean(Scope.local))	g.inject(1).map(__.mean(Scope.local))
 __	mergeE()	anon-mergeE-none	g.inject(1).map(__.mergeE())	g.inject(1).map(__.mergeE())
+__	mergeE(GValue<Map<Object, Object>>)	anon-mergeE-gvalue	g.inject(1).map(__.mergeE(x0))	g.inject(1).map(__.mergeE(x0))	['x0':['a':1]]
 __	mergeE(Map<Object, Object>)	anon-mergeE-map	g.inject(1).map(__.mergeE(['a':1]))	g.inject(1).map(__.mergeE(["a":1]))
 __	mergeE(Traversal<?, Map<Object, Object>>)	anon-mergeE-traversal	g.inject(1).map(__.mergeE(__.out()))	g.inject(1).map(__.mergeE(__.out()))
 __	mergeV()	anon-mergeV-none	g.inject(1).map(__.mergeV())	g.inject(1).map(__.mergeV())
+__	mergeV(GValue<Map<Object, Object>>)	anon-mergeV-gvalue	g.inject(1).map(__.mergeV(x0))	g.inject(1).map(__.mergeV(x0))	['x0':['a':1]]
 __	mergeV(Map<Object, Object>)	anon-mergeV-map	g.inject(1).map(__.mergeV(['a':1]))	g.inject(1).map(__.mergeV(["a":1]))
 __	mergeV(Traversal<?, Map<Object, Object>>)	anon-mergeV-traversal	g.inject(1).map(__.mergeV(__.out()))	g.inject(1).map(__.mergeV(__.out()))
 __	min()	anon-min-none	g.inject(1).map(__.min())	g.inject(1).map(__.min())
@@ -551,8 +652,10 @@ __	order()	anon-order-none	g.inject(1).map(__.order())	g.inject(1).map(__.order(
 __	order(Scope)	anon-order-scope	g.inject(1).map(__.order(Scope.local))	g.inject(1).map(__.order(Scope.local))
 __	otherV()	anon-otherV-none	g.inject(1).map(__.otherV())	g.inject(1).map(__.otherV())
 __	out()	anon-out-none	g.inject(1).map(__.out())	g.inject(1).map(__.out())
+__	out(GValue<String>...)	anon-out-gvalues	g.inject(1).map(__.out(x0,x1))	g.inject(1).map(__.out(x0,x1))	['x0':'a','x1':'b']
 __	out(String...)	anon-out-string	g.inject(1).map(__.out('a'))	g.inject(1).map(__.out("a"))
 __	outE()	anon-outE-none	g.inject(1).map(__.outE())	g.inject(1).map(__.outE())
+__	outE(GValue<String>...)	anon-outE-gvalues	g.inject(1).map(__.outE(x0,x1))	g.inject(1).map(__.outE(x0,x1))	['x0':'a','x1':'b']
 __	outE(String...)	anon-outE-strings	g.inject(1).map(__.outE('a','b'))	g.inject(1).map(__.outE("a","b"))
 __	outV()	anon-outV-none	g.inject(1).map(__.outV())	g.inject(1).map(__.outV())
 __	path()	anon-path-none	g.inject(1).map(__.path())	g.inject(1).map(__.path())
@@ -563,6 +666,8 @@ __	property(Object, Object, Object...)	anon-property-objects	g.inject(1).map(__.
 __	property(Traversal<?, ?>)	anon-property-traversal	g.inject(1).map(__.property(__.out()))	g.inject(1).map(__.property(__.out()))
 __	property(VertexProperty.Cardinality, Object, Object, Object...)	anon-property-cardinality-objects	g.inject(1).map(__.property(Cardinality.list,1,1,1,1))	g.inject(1).map(__.property(Cardinality.list,1,1,1,1))
 __	propertyMap(String...)	anon-propertyMap-list	g.inject(1).map(__.propertyMap('a','b'))	g.inject(1).map(__.propertyMap("a","b"))
+__	range(GValue<Long>, GValue<Long>)	anon-range-gvalues	g.inject(1).map(__.range(x0,x1))	g.inject(1).map(__.range(x0,x1))	['x0':1,'x1':2]
+__	range(Scope, GValue<Long>, GValue<Long>)	anon-range-scope-gvalues	g.inject(1).map(__.range(Scope.local,x0,x1))	g.inject(1).map(__.range(Scope.local,x0,x1))	['x0':1,'x1':2]
 __	range(Scope, long, long)	anon-range-scope-long-long	g.inject(1).map(__.range(Scope.local,1,1))	g.inject(1).map(__.range(Scope.local,1L,1L))
 __	range(long, long)	anon-range-long-long	g.inject(1).map(__.range(1,1))	g.inject(1).map(__.range(1L,1L))
 __	repeat(String, Traversal<?, A>)	anon-repeat-string-traversal	g.inject(1).map(__.repeat('a',__.out()))	g.inject(1).map(__.repeat("a",__.out()))
@@ -580,6 +685,8 @@ __	select(String, String, String...)	anon-select-strings	g.inject(1).map(__.sele
 __	select(Traversal<A, B>)	anon-select-traversal	g.inject(1).map(__.select(__.out()))	g.inject(1).map(__.select(__.out()))
 __	sideEffect(Traversal<?, ?>)	anon-sideEffect-traversal	g.inject(1).map(__.sideEffect(__.out()))	g.inject(1).map(__.sideEffect(__.out()))
 __	simplePath()	anon-simplePath-none	g.inject(1).map(__.simplePath())	g.inject(1).map(__.simplePath())
+__	skip(GValue<Long>)	anon-skip-gvalue	g.inject(1).map(__.skip(x0))	g.inject(1).map(__.skip(x0))	['x0':1]
+__	skip(Scope, GValue<Long>)	anon-skip-scope-gvalue	g.inject(1).map(__.skip(Scope.local,x0))	g.inject(1).map(__.skip(Scope.local,x0))	['x0':1]
 __	skip(Scope, long)	anon-skip-scope-long	g.inject(1).map(__.skip(Scope.local,1))	g.inject(1).map(__.skip(Scope.local,1L))
 __	skip(long)	anon-skip-long	g.inject(1).map(__.skip(1))	g.inject(1).map(__.skip(1L))
 __	split(Scope, String)	anon-split-scope-string	g.inject(1).map(__.split(Scope.local,'a'))	g.inject(1).map(__.split(Scope.local,"a"))
@@ -587,7 +694,9 @@ __	split(String)	anon-split-string	g.inject(1).map(__.split('a'))	g.inject(1).ma
 __	sum()	anon-sum-none	g.inject(1).map(__.sum())	g.inject(1).map(__.sum())
 __	sum(Scope)	anon-sum-scope	g.inject(1).map(__.sum(Scope.local))	g.inject(1).map(__.sum(Scope.local))
 __	tail()	anon-tail-none	g.inject(1).map(__.tail())	g.inject(1).map(__.tail())
+__	tail(GValue<Long>)	anon-tail-gvalue	g.inject(1).map(__.tail(x0))	g.inject(1).map(__.tail(x0))	['x0':1]
 __	tail(Scope)	anon-tail-scope	g.inject(1).map(__.tail(Scope.local))	g.inject(1).map(__.tail(Scope.local))
+__	tail(Scope, GValue<Long>)	anon-tail-scope-gvalue	g.inject(1).map(__.tail(Scope.local,x0))	g.inject(1).map(__.tail(Scope.local,x0))	['x0':1]
 __	tail(Scope, long)	anon-tail-scope-long	g.inject(1).map(__.tail(Scope.local,1))	g.inject(1).map(__.tail(Scope.local,1L))
 __	tail(long)	anon-tail-long	g.inject(1).map(__.tail(1))	g.inject(1).map(__.tail(1L))
 __	times(int)	anon-times-int	g.inject(1).map(__.times(1))	g.inject(1).map(__.times(1))
@@ -597,6 +706,7 @@ __	unfold()	anon-unfold-none	g.inject(1).map(__.unfold())	g.inject(1).map(__.unf
 __	union(Traversal<?, B>...)	anon-union-traversals	g.inject(1).map(__.union(__.out(),__.in()))	g.inject(1).map(__.union(__.out(),__.in()))
 __	until(Predicate<Traverser<A>>)	anon-until-predicate	g.inject(1).map(__.until(gt(1)))	g.inject(1).map(__.until(P.gt(1)))
 __	until(Traversal<?, ?>)	anon-until-traversal	g.inject(1).map(__.until(__.out()))	g.inject(1).map(__.until(__.out()))
+__	value()	anon-value-none	g.inject(1).map(__.value())	g.inject(1).map(__.value())
 __	valueMap(String...)	anon-valueMap-list	g.inject(1).map(__.valueMap('a','b'))	g.inject(1).map(__.valueMap("a","b"))
 __	valueMap(boolean, String...)	anon-valueMap-boolean-list	g.inject(1).map(__.valueMap(true,'a','b'))	g.inject(1).map(__.valueMap(true,"a","b"))
 __	values(String...)	anon-values-strings	g.inject(1).map(__.values('a','b'))	g.inject(1).map(__.values("a","b"))

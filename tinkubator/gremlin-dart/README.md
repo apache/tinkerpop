@@ -51,27 +51,38 @@ import 'package:gremlin_dart/gremlin_dart.dart';
 
 Future<void> main() async {
   final conn = DriverRemoteConnection('http://localhost:8182/gremlin');
-  final g = traversal().withRemote(conn);
+  final g = traversal().with_(conn);
 
   await g.addV('person').property('name', 'stephen').iterate();
 
   final names = await g.V().hasLabel('person').values('name').toList<String>();
   print(names);
 
+  final people = g.V().hasLabel('person');
+  while (await people.hasNext()) {
+    print(await people.next<Vertex>());
+  }
+
+  await for (final name in g.V().values('name').toStream<String>()) {
+    print(name);
+  }
+
   await conn.close();
 }
 ```
 
-A longer example is described in [Application Examples](#application-examples).
+A traversal is read with `hasNext()`, `next()`, `nextN()`, `toList()`, `toSet()`, `iterate()` or `toStream()`; see
+[Differences](#differences) for how they behave. A longer example is described in
+[Application Examples](#application-examples).
 
 ## Connecting
 
 `DriverRemoteConnection` connects to a single server at the URL it is given. The traversal source `g` is created
-from it with `traversal().withRemote(conn)`, and `conn.close()` releases its HTTP connections:
+from it with `traversal().with_(conn)`, and `conn.close()` releases its HTTP connections:
 
 ```dart
 final conn = DriverRemoteConnection('http://localhost:8182/gremlin');
-final g = traversal().withRemote(conn);
+final g = traversal().with_(conn);
 final count = await g.V().count().next<int>();
 await conn.close();
 ```
@@ -85,7 +96,7 @@ final cluster = Cluster.build()
     .port(8182)
     .create();
 
-final g = traversal().withRemote(cluster.connect());
+final g = traversal().with_(cluster.connect());
 final count = await g.V().count().next<int>();
 await cluster.close();
 ```
@@ -192,7 +203,7 @@ Strategies are applied by the server: Gremlin-Dart sends each one with its confi
 
 ```dart
 final conn = DriverRemoteConnection('http://localhost:8182/gremlin');
-final g = traversal().withRemote(conn);
+final g = traversal().with_(conn);
 final partitioned = g.withStrategies(
   PartitionStrategy(
     partitionKey: 'partition',
@@ -214,7 +225,7 @@ map for other graph computer settings. Without `graphComputer` it asks for the g
 
 ```dart
 final conn = DriverRemoteConnection('http://localhost:8182/gremlin');
-final g = traversal().withRemote(conn);
+final g = traversal().with_(conn);
 final count = await g.withComputer(workers: 2).V().count().next<int>();
 await conn.close();
 ```
@@ -237,7 +248,29 @@ await conn.close();
 
 ## GValue Parameterization
 
-Gremlin-Dart does not support GValue parameterization yet.
+A `GValue` passes a step argument as a named parameter: the gremlin text carries the name, and the request carries
+the value in its `parameters` field.
+
+```dart
+final conn = DriverRemoteConnection('http://localhost:8182/gremlin');
+final g = traversal().with_(conn);
+final names = await g.V(GValue('id', 1)).values('name').toList();
+final young = await g.V().has('age', P.lt(GValue('age', 30))).toList();
+await conn.close();
+```
+
+`gremlinLang.parameters` holds the names and values a traversal uses, including those of its child traversals, and
+cannot be modified. Each of these throws an `ArgumentError` when the step is added, and leaves the traversal
+unchanged:
+
+- a name that is not an identifier (a letter, `_` or `$`, then letters, digits, `_` or `$`);
+- a name used again with a different value. Values compare by type as well as value, so `1` and `1.0` differ, and
+  lists, maps and sets compare element by element;
+- a value that cannot be sent, or a `GValue` inside a `GValue`;
+- a `GValue` passed to `coin`, `constant`, `from` or `to(target)`, where the grammar takes no variable;
+- a `GValue` passed to a `TextP` predicate whose value is not a `String`.
+
+The server rejects a name that is a Gremlin keyword, such as `min`, with a parse error.
 
 ## Submitting Scripts
 
@@ -269,19 +302,49 @@ await client.close();
 When `RequestOptions.parameters` and the `parameters:` argument of `submit()` or `stream()` are both given, the
 driver sends one map of parameters, and the argument's value wins for a key that both contain.
 
-For a traversal, `with_()` on the traversal source sets the same kind of settings. The driver sends the keys
-`timeoutMillis`, `batchSize`, `bulkResults` and `materializeProperties` as settings of the request, and no other
-key becomes a request setting:
+For a traversal, `with_()` on the traversal source, or an `OptionsStrategy` given to `withStrategies()`, sets the
+same kind of settings. The driver sends these keys as fields of the request, a later value winning for a key set
+more than once:
+
+| Key | Value |
+|---|---|
+| `timeoutMillis` | an `int`, `GInt` or `GLong` of 0 or more |
+| `batchSize` | an `int`, `GInt` or `GLong` from 1 to 2147483647 |
+| `materializeProperties` | `'tokens'` or `'all'` |
+| `bulkResults` | a `bool`; the driver sends `true` when no value is set |
+| `language` | a non-empty `String`, such as `'gremlin-groovy'` |
+
+A value of the wrong type or out of range throws an `ArgumentError` before anything is sent. `multilabel` and
+`singlelabel` take any value and are written into the gremlin text as `.with("multilabel")` and
+`.with("singlelabel")`. Every other key is accepted and dropped: it is neither sent nor written into the gremlin
+text, as in the other Gremlin drivers.
 
 ```dart
 final conn = DriverRemoteConnection('http://localhost:8182/gremlin');
-final g = traversal().withRemote(conn);
+final g = traversal().with_(conn);
 final names = await g
     .with_('timeoutMillis', 5000)
     .V()
     .values('name')
     .toList<String>();
 await conn.close();
+```
+
+A provider option reaches the server through a provider strategy class: a `TraversalStrategy` subclass with a
+`strategyName` and a `configuration`, which the driver writes as `new Name(key:value)` in `withStrategies()`, the
+way a strategy class of the other Gremlin drivers carries it:
+
+```dart
+import 'package:gremlin_dart/gremlin_dart.dart';
+
+class ProviderStrategy extends TraversalStrategy {
+  ProviderStrategy(int k)
+    : super(strategyName: 'ProviderStrategy', configuration: {'k': k});
+}
+
+// Sends g.withStrategies(new ProviderStrategy(k:1)).V()
+GraphTraversal withProviderOption(GraphTraversalSource g) =>
+    g.withStrategies(ProviderStrategy(1)).V();
 ```
 
 ## Domain Specific Languages
@@ -294,39 +357,67 @@ Gremlin-Dart follows canonical Gremlin closely, with a few changes forced by the
 
 * **Anonymous traversals** use `Anon` instead of `__`, because identifiers beginning with `_` are private in Dart:
   `g.V().repeat(Anon.out('knows')).times(2)`.
-* **Steps that collide with Dart keywords or core members** take a trailing underscore: `as_()`, `in_()`, `is_()`,
-  `not_()`, `and_()`, `or_()`, `from_()`, `with_()`, `map_()`, `filter_()` and others.
+* **Each step has one name, Java's**, except the three that are Dart keywords, which take a trailing underscore:
+  `in_()`, `is_()` and `with_()`. So the traversal source is created with `traversal().with_(conn)`. The predicate
+  connectives keep their names too: `P.gt(1).and(P.lt(3))`, `P.not(P.eq(1))` and
+  `TextP.containing('a').or(TextP.endingWith('b'))`.
+* **Deprecated API.** `label()` on a traversal and `ProductiveByStrategy` carry `@Deprecated` with Java's message,
+  so the analyzer reports `deprecated_member_use` where you use them. Java also deprecates `match()` with traversals
+  and `valueMap()` with a leading `bool`; Dart has one `match()` and one `valueMap()` for every form, so their
+  documentation names the deprecated form instead.
 * **Steps change the traversal they are called on** and return it, as in the other GLVs: after
   `final t = g.V(); t.has('name', 'marko');`, `t` renders `g.V().has('name','marko')`. To build two traversals from a
   shared start, call `clone()` and extend the copy. A step added after a terminal step throws a `StateError`.
-* **Terminal steps are asynchronous.** `toList()`, `next()` and `iterate()` return a `Future`. `toList<T>()` and
-  `next<T>()` take a type argument for the result type.
+* **Tokens are Dart enums with lowerCamel members**, where the other GLVs spell Java's names: `T.id`, `Order.desc`,
+  `Direction.out`, `Direction.in_`, `Direction.both`, `Column.values_`, `GType.int`, `GType.bigDecimal`,
+  `GType.dateTime` and `GType.null_`. A member takes an underscore only where Dart rejects the name: `in` and `null`
+  are keywords, and an enum cannot declare a member named `values`. `Direction.from` and `Direction.to` are the same
+  values as `Direction.out` and `Direction.in_`, as in Java. A token is sent under its Java name, so `GType.int` sends
+  `GType.INT` and `Direction.from` sends `Direction.OUT`. `WithOptions` and `IO` are classes of constants:
+  `WithOptions.tokens`, `IO.reader`.
+* **Terminal steps are asynchronous.** `hasNext()`, `next()`, `nextN(n)`, `toList()`, `toSet()` and `iterate()` return
+  a `Future`, and `toStream()` returns a `Stream`. All but `hasNext()` and `iterate()` take a type argument for the
+  result type, as in `next<int>()` and `toStream<String>()`; a result that is not of that type throws a `TypeError`
+  (an error event in a stream), and the results after it stay available. A traversal's results are read once: the
+  first terminal step sends the request, and the next ones read on from where the last one stopped, with a traverser
+  of bulk 3 read as three results. `next()` throws a `StateError` when no result is left, as Java's throws
+  `NoSuchElementException`, so test with `hasNext()` first; `nextN(n)`, Java's `next(int)` under another name because
+  Dart has no overloads, returns up to `n` results, an empty list at the end. `iterate()` called first sends the
+  traversal with `discard()` appended, so no results come back; the traversal itself does not change. `toStream()`
+  must be the first terminal step: it sends the request when the stream is listened to, the stream can be listened to
+  once, and every other terminal step on the traversal then throws a `StateError`. A server or transport error is
+  thrown by the call that met it and again by every later terminal step. A type parameter named `T` in your own code
+  hides the token `T`, so there import the library with a prefix and write the token through it:
+  `import 'package:gremlin_dart/gremlin_dart.dart' as gd;` and `gd.T.id`.
 * **Varargs steps take a fixed number of positional arguments, or a List.** Dart has no varargs, so a step that takes
   Java varargs declares a fixed number of optional positional parameters. On `GraphTraversalSource`, `V()` and `E()`
   take up to 6 ids, `union()` and `withStrategies()`/`withoutStrategies()` up to 4, `addV()` one label and `inject()`
   up to 30 values. For more, pass one `List` instead: `g.V([1, 2, 3, 4, 5, 6, 7])` sends `g.V(1,2,3,4,5,6,7)`, as Java
-  unrolls a collection passed to a varargs parameter. On `GraphTraversal`, `V()` and `E()` take 6 ids, `and_()` and
-  `or_()` 4 traversals, `property()` 8 arguments, and `out()`, `in_()`, `both()`, `outE()`, `inE()`, `bothE()`,
-  `hasId()`, `hasKey()`, `hasLabel()`, `hasValue()` and `dedup()` 3; `to()` and `toE()` take a direction and 3 labels,
-  and a `List` after the direction is spread: `to(direction.OUT, ['a', 'b', 'c', 'd'])`. `select()`, `propertyMap()`,
-  `elementMap()` and `valueMap()` take 4 arguments, `values()`, `properties()` and `concat()` 3, and `project()` a key
-  and 3 more; a `List` is spread after a `Pop` in `select()`, after the boolean in `valueMap()` and after the first key
-  in `project()`: `select(pop.last, ['a', 'b', 'c', 'd'])`. `union()` and `coalesce()` take 4 traversals and
-  `match_()` 6, `as_()` and `cap()` a label and 2 more, and a `List` after the first label is spread:
-  `as_('a', ['b', 'c', 'd'])`. `match_()` with a `String` query takes only a params map. `inject()`, `hasValue()`,
-  `has()`, `property()`, `option()` and `with_()` never spread a `List`, because there a list is one value:
-  `g.inject([1, 2])` sends `g.inject([1,2])`. Each `Anon` method takes the arguments of the `GraphTraversal` step
-  it starts, except that `propertyMap()` and `elementMap()` take one argument, `valueMap()` two and `cap()` a key
-  and one more, so pass the keys as one `List`: `Anon.valueMap(true, ['a', 'b'])` sends `__.valueMap(true,'a','b')`.
-  An argument left out is not sent, and an explicit `null` is sent as `null`: `g.addV(null)` sends
-  `g.addV(null)`, not `g.addV()`.
-* **A `Vertex` passed to `from_()` or `to()`** is sent as `__.V(id)`, as Java does.
+  unrolls a collection passed to a varargs parameter. On `GraphTraversal`, `V()` and `E()` take 6 ids, `and()` and
+  `or()` 4 traversals, `property()` 8 arguments, and `out()`, `in_()`, `both()`, `outE()`, `inE()`, `bothE()`,
+  `hasId()`, `hasKey()`, `hasLabel()`, `hasValue()`, `dedup()`, `addLabel()` and `dropLabel()` 3, and `addV()` one
+  label, so several labels go in one `List`: `g.addV(['a', 'b'])` sends `g.addV('a','b')`; `to()` and `toE()` take a
+  direction and 3 labels, and a `List` after the direction is spread: `to(Direction.out, ['a', 'b', 'c', 'd'])`.
+  `select()`, `propertyMap()`, `elementMap()` and `valueMap()` take 4 arguments, `values()`, `properties()` and
+  `concat()` 3, and `project()` a key and 3 more; a `List` is spread after a `Pop` in `select()`, after the boolean in
+  `valueMap()` and after the first key in `project()`: `select(Pop.last, ['a', 'b', 'c', 'd'])`. `union()` and
+  `coalesce()` take 4 traversals and `match()` 6, `as()` and `cap()` a label and 2 more, and a `List` after the first
+  label is spread: `as('a', ['b', 'c', 'd'])`. `match()` with a `String` query, on `GraphTraversalSource` as on
+  `GraphTraversal`, takes only a params map. `inject()`, `hasValue()`, `has()`, `property()`, `option()` and `with_()`
+  never spread a `List`, because there a list is one value: `g.inject([1, 2])` sends `g.inject([1,2])`. Each `Anon`
+  method takes the arguments of the `GraphTraversal` step it starts, except that `propertyMap()` and `elementMap()`
+  take one argument, `valueMap()` two and `cap()` a key and one more, so pass the keys as one `List`:
+  `Anon.valueMap(true, ['a', 'b'])` sends `__.valueMap(true,'a','b')`. An argument left out is not sent, and an
+  explicit `null` is sent as `null`: `g.addV(null)` sends `g.addV(null)`, not `g.addV()`.
+* **A `Vertex` passed to `from()` or `to()`** is sent as `__.V(id)`, as Java does.
 * **Predicates compare by value.** `P` and `TextP` implement `==` and `hashCode` on the operator and the operands,
   and an operand's type counts, as in Java: `P.gt(1) == P.gt(1)`, but `P.gt(1) != P.gt(1.0)`. A `TextP` is a `P`. The
-  `TextP` text factories (`containing()`, `startingWith()`, `endingWith()` and their negations) take a `String` or an
-  anonymous traversal, `regex()` and `notRegex()` a `String`; any other value throws an `ArgumentError`.
+  `TextP` text factories (`containing()`, `startingWith()`, `endingWith()` and their negations) take a `String`, a
+  `GValue<String>` or an anonymous traversal, `regex()` and `notRegex()` a `String` or a `GValue<String>`; any other
+  value throws an `ArgumentError`.
 * **Numeric types.** Dart has a single `int` and `double`, so use `GInt`, `GLong`, `GShort`, `GByte`, `GFloat`,
-  `GDouble`, `GDecimal` and `GChar` when the exact Gremlin type matters.
+  `GDouble`, `GDecimal` and `GChar` when the exact Gremlin type matters. These wrappers are equal when they have the
+  same class and value.
 * **BigDecimal, char and Duration values.** `GDecimal.parse('0.05')` builds a `BigDecimal` with the digits and scale
   of its string, as Java's `new BigDecimal(String)` does, and throws a `FormatException` for a malformed string.
   `GChar` holds one Java `char`, so a code point above 0xFFFF or a surrogate throws an `ArgumentError` when the step
@@ -363,9 +454,9 @@ Gremlin-Dart reads and writes GraphBinary 4 only. Every request is sent with `Co
 
 ### Streaming
 
-`Client.stream()` returns a `Stream` of results, and a remote traversal reads its results from such a stream. The
-driver still reads the whole HTTP response before it decodes the first result, so results arrive only after the
-server has finished the response:
+`Client.stream()` returns a `Stream` of results, and a remote traversal reads its results from such a stream, which
+`toStream()` hands to the caller (see [Differences](#differences)). The driver still reads the whole HTTP response
+before it decodes the first result, so results arrive only after the server has finished the response:
 
 ```dart
 final client = Client('http://localhost:8182/gremlin');
@@ -423,10 +514,12 @@ overload of `GraphTraversal`, `GraphTraversalSource` and `__` and every public s
 `target/java-overloads.actual.tsv`. Each listed overload has either a row in `src/test/resources/render-corpus.tsv`,
 with the gremlin Dart must send and Java's gremlin for the same call, or a row in `src/test/resources/exclusions.tsv`.
 A permanent exclusion gives the evidence that no request can carry the overload; a temporary one names the change that
-removes it. `test/unit/render_corpus_test.dart` renders each corpus row's Dart call, checks the rendering, and checks
+removes it. `test/unit/render_corpus_test.dart` renders each corpus row's Dart call, checks the rendering and the
+parameters it uses, and checks
 that every overload has exactly one corpus row or exclusion. It also analyzes `test/fixtures/excluded_overloads.dart`,
 which calls the excluded shapes Dart's types reject, and expects one error per call. `DartRenderCorpusTest` parses the
-Dart and the Java gremlin of every corpus row and checks that both build the same traversal. The `__` rows and their
+Dart and the Java gremlin of every corpus row, with the row's parameters bound as gremlin-server binds them, and checks
+that both build the same traversal. The `__` rows and their
 Dart calls (`test/unit/anon_corpus_cases.dart`) are generated from the `GraphTraversal` rows by
 `dart run tool/gen_anon_corpus.dart`, which wraps each call as `g.inject(1).map(__.step(...))` (for the steps whose
 `Anon` method takes fewer arguments, it wraps the overload's `-list` row instead), and the Dart test fails

@@ -55,7 +55,7 @@ public class DartTranslateVisitorTest {
         public static Collection<Object[]> data() {
             return Arrays.asList(new Object[][]{
                     {"g.V().out('knows')", "g.V().out('knows')"},
-                    {"g.V().has('age', 29).as('a')", "g.V().has('age', GInt(29)).as_('a')"},
+                    {"g.V().has('age', 29).as('a')", "g.V().has('age', GInt(29)).as('a')"},
                     {"g.V().where(__.in('created').count().is(1l))",
                             "g.V().where(Anon.in_('created').count().is_(GLong(1)))"},
                     {"g.inject(1.5d, 2.5f, 3b, 4s, 5n)",
@@ -67,19 +67,49 @@ public class DartTranslateVisitorTest {
                                     "Duration(seconds: 5, microseconds: 0 ~/ 1000))"},
                     {"g.inject('it\\'s $x')", "g.inject('it\\'s \\$x')"},
                     {"g.V(x).has('name', y)", "g.V(x).has('name', y)"},
-                    {"g.V().asNumber(GType.INT)", "g.V().asNumber(gtype.INT)"},
+                    {"g.V().asNumber(GType.INT)", "g.V().asNumber(GType.int)"},
+                    // tokens are Dart enums with lowerCamel members
+                    {"g.inject(1).asNumber(GType.NUMBER)", "g.inject(GInt(1)).asNumber(GType.number)"},
+                    {"g.inject(1).is(P.typeOf(GType.NULL))", "g.inject(GInt(1)).is_(P.typeOf(GType.null_))"},
+                    {"g.V().to(Direction.from)", "g.V().to(Direction.from)"},
+                    {"g.V().to(Direction.IN)", "g.V().to(Direction.in_)"},
+                    {"g.V().select(Column.values)", "g.V().select(Column.values_)"},
+                    {"g.V().property(list, 'a', 1)", "g.V().property(Cardinality.list, 'a', GInt(1))"},
+                    {"g.V().property(['a': Cardinality.set('b')])", "g.V().property({'a': Cardinality.set('b')})"},
+                    {"g.V().order().by(T.key, Order.desc)", "g.V().order().by(T.key, Order.desc)"},
+                    {"g.V().sack(Operator.and)", "g.V().sack(Operator.and)"},
+                    {"g.V().index().with(WithOptions.indexer, WithOptions.map)",
+                            "g.V().index().with_(WithOptions.indexer, WithOptions.map)"},
                     // dateAdd() takes a Dart int
-                    {"g.V().dateAdd(DT.day, 1)", "g.V().dateAdd(dt.day, 1)"},
+                    {"g.V().dateAdd(DT.day, 1)", "g.V().dateAdd(DT.day, 1)"},
                     // times() takes a Dart int
                     {"g.V().repeat(__.out()).times(2)", "g.V().repeat(Anon.out()).times(2)"},
                     // value() spawns from Anon only as the first step of a nested traversal
-                    {"g.V().properties().value()", "g.V().properties().value_()"},
-                    {"g.V().map(__.properties().value())", "g.V().map_(Anon.properties().value_())"},
-                    // addV with one label translates; only several labels are unsupported
+                    {"g.V().properties().value()", "g.V().properties().value()"},
+                    {"g.V().map(__.properties().value())", "g.V().map(Anon.properties().value())"},
+                    {"g.inject(1).map(__.value())", "g.inject(GInt(1)).map(Anon.value())"},
+                    {"g.V().properties().map(value())", "g.V().properties().map(Anon.value())"},
+                    // addV takes one label positionally; several are written in the List form
                     {"g.addV('person')", "g.addV('person')"},
-                    {"g.V().map(__.addV('person'))", "g.V().map_(Anon.addV('person'))"},
-                    // match(String) is unsupported on the source only
-                    {"g.V().match('MATCH (n) RETURN n')", "g.V().match_('MATCH (n) RETURN n')"},
+                    {"g.V().map(__.addV('person'))", "g.V().map(Anon.addV('person'))"},
+                    {"g.addV('a', 'b')", "g.addV(['a', 'b'])"},
+                    {"g.addV(__.constant('a'), __.constant('b'))",
+                            "g.addV([Anon.constant('a'), Anon.constant('b')])"},
+                    {"g.V().addV('a', 'b')", "g.V().addV(['a', 'b'])"},
+                    {"g.V().map(__.addV(__.constant('a'), __.constant('b')))",
+                            "g.V().map(Anon.addV([Anon.constant('a'), Anon.constant('b')]))"},
+                    // match(String) on the source and on a traversal
+                    {"g.match('MATCH (n) RETURN n')", "g.match('MATCH (n) RETURN n')"},
+                    {"g.match('MATCH (n) RETURN n', ['a':1])", "g.match('MATCH (n) RETURN n', {'a': GInt(1)})"},
+                    {"g.V().match('MATCH (n) RETURN n')", "g.V().match('MATCH (n) RETURN n')"},
+                    // the multi-label steps
+                    {"g.V().labels()", "g.V().labels()"},
+                    {"g.V().addLabel('a', 'b')", "g.V().addLabel('a', 'b')"},
+                    {"g.V().addLabel(__.constant('a'))", "g.V().addLabel(Anon.constant('a'))"},
+                    {"g.V().addLabel('a','b','c','d')", "g.V().addLabel(['a', 'b', 'c', 'd'])"},
+                    {"g.V().dropLabel('a')", "g.V().dropLabel('a')"},
+                    {"g.V().dropLabel(__.constant('a'))", "g.V().dropLabel(Anon.constant('a'))"},
+                    {"g.V().dropLabels()", "g.V().dropLabels()"},
                     // a varargs call that fits the Dart positional count stays positional
                     {"g.V().out('a','b','c')", "g.V().out('a', 'b', 'c')"},
                     {"g.inject(1,2)", "g.inject(GInt(1), GInt(2))"},
@@ -89,9 +119,9 @@ public class DartTranslateVisitorTest {
                             "g.V([GInt(1), GInt(2), GInt(3), GInt(4), GInt(5), GInt(6), GInt(7)])"},
                     {"g.union(__.out(),__.in(),__.both(),__.out(),__.in())",
                             "g.union([Anon.out(), Anon.in_(), Anon.both(), Anon.out(), Anon.in_()])"},
-                    {"g.V().as('a','b','c','d')", "g.V().as_('a', ['b', 'c', 'd'])"},
-                    {"g.V().dedup(Scope.local,'a','b','c')", "g.V().dedup(scope.local, ['a', 'b', 'c'])"},
-                    {"g.V().map(__.valueMap('a','b'))", "g.V().map_(Anon.valueMap(['a', 'b']))"},
+                    {"g.V().as('a','b','c','d')", "g.V().as('a', ['b', 'c', 'd'])"},
+                    {"g.V().dedup(Scope.local,'a','b','c')", "g.V().dedup(Scope.local, ['a', 'b', 'c'])"},
+                    {"g.V().map(__.valueMap('a','b'))", "g.V().map(Anon.valueMap(['a', 'b']))"},
             });
         }
 
@@ -113,22 +143,6 @@ public class DartTranslateVisitorTest {
                 {"g.V().has('loc', geoWithin(Geometry(\"POINT(1 2)\")))", Unsupported.GEO_PREDICATE},
                 {"g.V().has('loc', GeoP.geoContains(Geometry(\"POINT(1 2)\")))", Unsupported.GEO_PREDICATE},
                 {"g.inject(0..5)", Unsupported.RANGE_LITERAL},
-                {"g.match('MATCH (n) RETURN n')", Unsupported.SOURCE_MATCH},
-                {"g.match('MATCH (n) RETURN n', ['a':1])", Unsupported.SOURCE_MATCH},
-                {"g.V().labels()", Unsupported.MULTI_LABEL_STEP},
-                {"g.V().addLabel('a', 'b')", Unsupported.MULTI_LABEL_STEP},
-                {"g.V().addLabel(__.constant('a'))", Unsupported.MULTI_LABEL_STEP},
-                {"g.V().dropLabel('a')", Unsupported.MULTI_LABEL_STEP},
-                {"g.V().dropLabel(__.constant('a'))", Unsupported.MULTI_LABEL_STEP},
-                {"g.V().dropLabels()", Unsupported.MULTI_LABEL_STEP},
-                {"g.addV('a', 'b')", Unsupported.MULTI_LABEL_ADDV},
-                {"g.addV(__.constant('a'), __.constant('b'))", Unsupported.MULTI_LABEL_ADDV},
-                {"g.V().addV('a', 'b')", Unsupported.MULTI_LABEL_ADDV},
-                {"g.V().map(__.addV(__.constant('a'), __.constant('b')))", Unsupported.MULTI_LABEL_ADDV},
-                {"g.inject(1).map(__.value())", Unsupported.ANONYMOUS_VALUE},
-                {"g.V().properties().map(value())", Unsupported.ANONYMOUS_VALUE},
-                {"g.inject(1).asNumber(GType.NUMBER)", Unsupported.GTYPE_NUMBER},
-                {"g.inject(1).is(P.typeOf(number))", Unsupported.GTYPE_NUMBER},
         };
 
         @Parameterized.Parameter(value = 0)

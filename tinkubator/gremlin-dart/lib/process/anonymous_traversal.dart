@@ -29,7 +29,8 @@ class AnonymousTraversalSource {
   static AnonymousTraversalSource traversal() =>
       const AnonymousTraversalSource._();
 
-  GraphTraversalSource withRemote(dynamic connection) {
+  /// A source that sends its traversals over [connection].
+  GraphTraversalSource with_(dynamic connection) {
     final strategies = TraversalStrategies();
     strategies.addStrategy(RemoteStrategy(connection));
     return GraphTraversalSource(
@@ -42,9 +43,6 @@ class AnonymousTraversalSource {
           : null,
     );
   }
-
-  // Alias kept for API symmetry with other language drivers.
-  GraphTraversalSource with_(dynamic connection) => withRemote(connection);
 }
 
 // Top-level factory function matching other drivers' `traversal()` call.
@@ -148,6 +146,17 @@ class Anon {
   static GraphTraversal addV([dynamic label = _anonUnspecified]) =>
       _a().addV(label);
   static GraphTraversal addE(dynamic label) => _a().addE(label);
+  static GraphTraversal addLabel(
+    dynamic first, [
+    dynamic second = _anonUnspecified,
+    dynamic third = _anonUnspecified,
+  ]) => _a().addLabel(first, second, third);
+  static GraphTraversal dropLabel(
+    dynamic first, [
+    dynamic second = _anonUnspecified,
+    dynamic third = _anonUnspecified,
+  ]) => _a().dropLabel(first, second, third);
+  static GraphTraversal dropLabels() => _a().dropLabels();
 
   // Vertex/edge traversal steps
   static GraphTraversal out([
@@ -191,6 +200,7 @@ class Anon {
     dynamic second = _anonUnspecified,
     dynamic third = _anonUnspecified,
   ]) => _a().values(first, second, third);
+  static GraphTraversal value() => _a().value();
   static GraphTraversal properties([
     dynamic first = _anonUnspecified,
     dynamic second = _anonUnspecified,
@@ -203,6 +213,10 @@ class Anon {
 
   /// Takes the property keys as one List after a leading bool:
   /// `valueMap(true, ['a', 'b'])` sends `valueMap(true,'a','b')`.
+  ///
+  /// Java deprecates the form with a leading `bool`: as of release 3.4.0,
+  /// deprecated in favor of valueMap(String...) in conjunction with
+  /// with(String, Object).
   static GraphTraversal valueMap([
     dynamic first = _anonUnspecified,
     dynamic second = _anonUnspecified,
@@ -229,7 +243,10 @@ class Anon {
 
   // Identity / navigation
   static GraphTraversal id() => _a().id();
+  // Java's __.label() is not deprecated.
+  // ignore: deprecated_member_use_from_same_package
   static GraphTraversal label() => _a().label();
+  static GraphTraversal labels() => _a().labels();
   static GraphTraversal identity() => _a().identity();
   static GraphTraversal constant(dynamic value) => _a().constant(value);
 
@@ -256,8 +273,8 @@ class Anon {
   ]) => _a().where(predicateOrTraversal, predicate);
   static GraphTraversal is_(dynamic predicateOrValue) =>
       _a().is_(predicateOrValue);
-  static GraphTraversal not_(GraphTraversal notTraversal) =>
-      _a().not_(notTraversal);
+  static GraphTraversal not(GraphTraversal notTraversal) =>
+      _a().not(notTraversal);
   static GraphTraversal dedup([
     dynamic first = _anonUnspecified,
     dynamic second = _anonUnspecified,
@@ -266,7 +283,6 @@ class Anon {
   static GraphTraversal simplePath() => _a().simplePath();
   static GraphTraversal cyclicPath() => _a().cyclicPath();
   static GraphTraversal filter(dynamic first) => _a().filter(first);
-  static GraphTraversal filter_(dynamic first) => filter(first);
 
   // Aggregation / reduction
   static GraphTraversal count([dynamic scope = _anonUnspecified]) =>
@@ -286,8 +302,8 @@ class Anon {
   static GraphTraversal unfold() => _a().unfold();
 
   // Map / select
-  static GraphTraversal map_(GraphTraversal mapTraversal) =>
-      _a().map_(mapTraversal);
+  static GraphTraversal map(GraphTraversal mapTraversal) =>
+      _a().map(mapTraversal);
   static GraphTraversal flatMap(GraphTraversal flatMapTraversal) =>
       _a().flatMap(flatMapTraversal);
   static GraphTraversal select(
@@ -304,18 +320,18 @@ class Anon {
   ]) => _a().project(projectKey, second, third, fourth);
 
   // Logic
-  static GraphTraversal and_([
+  static GraphTraversal and([
     dynamic first = _anonUnspecified,
     dynamic second = _anonUnspecified,
     dynamic third = _anonUnspecified,
     dynamic fourth = _anonUnspecified,
-  ]) => _a().and_(first, second, third, fourth);
-  static GraphTraversal or_([
+  ]) => _a().and(first, second, third, fourth);
+  static GraphTraversal or([
     dynamic first = _anonUnspecified,
     dynamic second = _anonUnspecified,
     dynamic third = _anonUnspecified,
     dynamic fourth = _anonUnspecified,
-  ]) => _a().or_(first, second, third, fourth);
+  ]) => _a().or(first, second, third, fourth);
 
   // Ordering
   static GraphTraversal order([dynamic scope = _anonUnspecified]) =>
@@ -381,19 +397,21 @@ class Anon {
       _a().local(localTraversal);
 
   // Matching
-  static GraphTraversal match_(
+  /// Java deprecates the traversal form of `__.match()`: as of release 4.0.0,
+  /// replaced by match(String) for declarative pattern matching.
+  static GraphTraversal match(
     dynamic first, [
     dynamic second = _anonUnspecified,
     dynamic third = _anonUnspecified,
     dynamic fourth = _anonUnspecified,
     dynamic fifth = _anonUnspecified,
     dynamic sixth = _anonUnspecified,
-  ]) => _a().match_(first, second, third, fourth, fifth, sixth);
-  static GraphTraversal as_(
+  ]) => _a().match(first, second, third, fourth, fifth, sixth);
+  static GraphTraversal as(
     String label, [
     dynamic second = _anonUnspecified,
     dynamic third = _anonUnspecified,
-  ]) => _a().as_(label, second, third);
+  ]) => _a().as(label, second, third);
 
   // Group / aggregate
   static GraphTraversal group([dynamic sideEffectKey = _anonUnspecified]) =>
@@ -419,7 +437,7 @@ class Anon {
       _a().mergeE(args);
 
   // Math & misc
-  static GraphTraversal math_(String expression) => _a().math_(expression);
+  static GraphTraversal math(String expression) => _a().math(expression);
   static GraphTraversal concat([
     dynamic first = _anonUnspecified,
     dynamic second = _anonUnspecified,
@@ -454,5 +472,4 @@ class Anon {
 
   // Mutation steps
   static GraphTraversal drop() => _a().drop();
-  static GraphTraversal addE_(dynamic label) => _a().addE_(label);
 }

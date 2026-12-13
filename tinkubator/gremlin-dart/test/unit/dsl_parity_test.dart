@@ -243,7 +243,7 @@ void main() {
 
     test('withSack two-argument form is not serialized as a nested list', () {
       final gremlin = g()
-          .withSack(GInt(1), operator_.sum)
+          .withSack(GInt(1), Operator.sum)
           .V()
           .gremlinLang
           .getGremlin();
@@ -329,7 +329,7 @@ void main() {
       );
       expect(
         Anon.property(
-          cardinality.single,
+          Cardinality.single,
           'age',
           GInt(22),
         ).gremlinLang.getGremlin('__'),
@@ -354,7 +354,7 @@ void main() {
     test('newly widened steps accept their full generated arity', () {
       expect(g().V(1, 2, 3, 4).gremlinLang.getGremlin(), 'g.V(1,2,3,4)');
       expect(
-        g().V().to(direction.OUT, 'knows').gremlinLang.getGremlin(),
+        g().V().to(Direction.out, 'knows').gremlinLang.getGremlin(),
         "g.V().to(Direction.OUT,'knows')",
       );
       expect(
@@ -508,7 +508,7 @@ void main() {
       expect(
         g()
             .mergeV({'name': 'marko'})
-            .option(merge.onMatch, {'age': cardinality.list(GInt(33))})
+            .option(Merge.onMatch, {'age': Cardinality.list(GInt(33))})
             .gremlinLang
             .getGremlin(),
         "g.mergeV(['name':'marko']).option(Merge.onMatch,['age':Cardinality.list(33)])",
@@ -519,9 +519,9 @@ void main() {
       expect(
         g()
             .mergeE({
-              t.label: 'self',
-              direction.OUT: merge.outV,
-              direction.IN: merge.inV,
+              T.label: 'self',
+              Direction.out: Merge.outV,
+              Direction.in_: Merge.inV,
             })
             .gremlinLang
             .getGremlin(),
@@ -533,7 +533,7 @@ void main() {
       expect(
         g()
             .mergeV({'name': 'alice'})
-            .option(merge.onCreate, {'age': cardinality.single(GInt(81))})
+            .option(Merge.onCreate, {'age': Cardinality.single(GInt(81))})
             .gremlinLang
             .getGremlin(),
         "g.mergeV(['name':'alice']).option(Merge.onCreate,['age':Cardinality.single(81)])",
@@ -604,7 +604,7 @@ void main() {
     });
 
     test('disjunct is chainable', () {
-      final t = g().V().fold().disjunct(['x']).count(scope.local);
+      final t = g().V().fold().disjunct(['x']).count(Scope.local);
       final gremlin = t.gremlinLang.getGremlin();
       expect(gremlin, contains('disjunct'));
       expect(gremlin, contains('count'));

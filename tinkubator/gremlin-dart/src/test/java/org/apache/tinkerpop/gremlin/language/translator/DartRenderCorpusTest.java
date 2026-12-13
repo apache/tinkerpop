@@ -40,8 +40,10 @@ import static org.junit.Assert.assertEquals;
 
 /**
  * Parses the expected Dart gremlin and the Java gremlin of every {@code render-corpus.tsv} row with the parser
- * gremlin-server uses, binding the row's parameters, and checks that both build the same traversal: the same steps
- * and the same strategies with the same configuration.
+ * gremlin-server uses, binding the row's parameters with its default {@code DirectVariableResolver}, and checks that
+ * both build the same traversal: the same steps and the same strategies with the same configuration. The resolver
+ * puts each value in place of its variable, so a variable is compared by its value, and {@code TextP} takes a
+ * variable, which {@code DefaultVariableResolver} hands it as a {@code GValue} it cannot cast to String.
  */
 @RunWith(Parameterized.class)
 public class DartRenderCorpusTest {
@@ -83,7 +85,7 @@ public class DartRenderCorpusTest {
     private Traversal.Admin<?, ?> parse(final String gremlin) {
         final Map<String, Object> bindings = GremlinQueryParser.parseParameters(parameters);
         final GremlinAntlrToJava visitor = new GremlinAntlrToJava(EmptyGraph.instance(),
-                new VariableResolver.DefaultVariableResolver(bindings));
+                new VariableResolver.DirectVariableResolver(bindings));
         return ((Traversal<?, ?>) GremlinQueryParser.parse(gremlin, visitor)).asAdmin();
     }
 

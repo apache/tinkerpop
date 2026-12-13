@@ -62,7 +62,7 @@ temporaryDartGremlinFile.toFile().withWriter('UTF-8') { Writer writer ->
             '// Unless required by applicable law or agreed to in writing, software distributed under the License is distributed\n' +
             '// on an "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.  See the License\n' +
             '// for the specific language governing permissions and limitations under the License.\n' +
-            '// ignore_for_file: non_constant_identifier_names\n' +
+            '// ignore_for_file: non_constant_identifier_names, deprecated_member_use_from_same_package\n' +
             '// AUTO-GENERATED - do not edit. Run build/generate.groovy to regenerate.\n' +
             // dart format would rewrap the generated code, so the committed file could no longer match a fresh run
             '// dart format off\n')

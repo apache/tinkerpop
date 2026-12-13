@@ -132,7 +132,7 @@ Future<void> _testTransactionCommit() async {
     'http://localhost:45940/gremlin',
     const ConnectionOptions(traversalSource: 'gtx'),
   );
-  final g = traversal().withRemote(connection);
+  final g = traversal().with_(connection);
   final tx = g.tx();
 
   try {
@@ -159,7 +159,7 @@ Future<void> _testTransactionRollback() async {
     'http://localhost:45940/gremlin',
     const ConnectionOptions(traversalSource: 'gtx'),
   );
-  final g = traversal().withRemote(connection);
+  final g = traversal().with_(connection);
   final tx = g.tx();
 
   try {
@@ -182,7 +182,7 @@ Future<void> _testTransactionClosedAfterCommit() async {
     'http://localhost:45940/gremlin',
     const ConnectionOptions(traversalSource: 'gtx'),
   );
-  final g = traversal().withRemote(connection);
+  final g = traversal().with_(connection);
   final tx = g.tx();
 
   try {

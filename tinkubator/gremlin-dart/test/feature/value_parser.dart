@@ -75,9 +75,15 @@ class ValueParser {
     if (_matches(value, 'p')) {
       return Path(<List<String>>[<String>[]], _list(_inner(value, 'p')));
     }
-    if (_matches(value, 't')) return EnumValue('T', _inner(value, 't'));
-    if (_matches(value, 'D')) return EnumValue('Direction', _inner(value, 'D'));
-    if (_matches(value, 'M')) return EnumValue('Merge', _inner(value, 'M'));
+    if (_matches(value, 't')) return _token(T.values, _inner(value, 't'));
+    if (_matches(value, 'D')) {
+      return switch (_inner(value, 'D')) {
+        'from' => Direction.from,
+        'to' => Direction.to,
+        final name => _token(Direction.values, name),
+      };
+    }
+    if (_matches(value, 'M')) return _token(Merge.values, _inner(value, 'M'));
     if (_matches(value, 'prop')) {
       final parts = splitTopLevel(_inner(value, 'prop'));
       return Property(parts.first, parse(parts.sublist(1).join(',')));
@@ -125,6 +131,10 @@ class ValueParser {
     if (current.isNotEmpty) result.add(current.toString().trim());
     return result;
   }
+
+  // The token of [values] with the Gremlin name [name].
+  GremlinEnum _token(List<GremlinEnum> values, String name) =>
+      values.firstWhere((token) => token.gremlinName == name);
 
   bool _matches(String value, String prefix) =>
       value.startsWith('$prefix[') && value.endsWith(']');
