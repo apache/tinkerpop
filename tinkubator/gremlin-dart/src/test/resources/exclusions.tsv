@@ -1,0 +1,430 @@
+# Licensed to the Apache Software Foundation (ASF) under one
+# or more contributor license agreements.  See the NOTICE file
+# distributed with this work for additional information
+# regarding copyright ownership.  The ASF licenses this file
+# to you under the Apache License, Version 2.0 (the
+# "License"); you may not use this file except in compliance
+# with the License.  You may obtain a copy of the License at
+#
+#   http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing,
+# software distributed under the License is distributed on an
+# "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY
+# KIND, either express or implied.  See the License for the
+# specific language governing permissions and limitations
+# under the License.
+#
+# Overloads of java-overloads.tsv that have no render-corpus.tsv row. Columns: class, Java overload, kind,
+# owner-or-evidence. A permanent row gives the evidence that no request the grammar accepts can carry the overload.
+# A temporary row names the one change that removes it (render_corpus_test.dart lists the accepted owners); after
+# that it names a JIRA issue (TINKERPOP-<n>). Rows are sorted by class and Java overload.
+# A comment line above a temporary row may give the measured failure of today's Dart call that keeps it excluded.
+GraphTraversal	addE(GValue<String>)	temporary	A2
+# g.V().addLabel('a', 'b', 'c') does not compile: The method 'addLabel' isn't defined for the type 'GraphTraversal'.
+GraphTraversal	addLabel(String, String...)	temporary	A4a
+# g.V().addLabel(Anon.out(), Anon.out(), Anon.in_()) does not compile: The method 'addLabel' isn't defined for the type 'GraphTraversal'.
+GraphTraversal	addLabel(Traversal<?, ?>, Traversal<?, ?>...)	temporary	A4a
+GraphTraversal	addV(GValue<String>, GValue<String>...)	temporary	A2
+# g.V().addV('a', 'b', 'c') does not compile: Too many positional arguments: 1 expected, but 3 found.
+GraphTraversal	addV(String, String...)	temporary	A4a
+# g.V().addV(Anon.out(), Anon.out(), Anon.in_()) does not compile: Too many positional arguments: 1 expected, but 3 found.
+GraphTraversal	addV(Traversal<?, ?>, Traversal<?, ?>...)	temporary	A4a
+GraphTraversal	both(GValue<String>...)	temporary	A2
+GraphTraversal	bothE(GValue<String>...)	temporary	A2
+GraphTraversal	branch(Function<Traverser<E>, M>)	permanent	only a lambda fits; with the token sample Java renders g.V().branch(T.id) and the grammar rejects it: Gremlin.g4:404 (traversal only). The Dart parameter is typed GraphTraversal
+GraphTraversal	call(String, GValue<Map<?, ?>>)	temporary	A2
+GraphTraversal	call(String, GValue<Map<?, ?>>, Traversal<S, Map<?, ?>>)	temporary	A2
+GraphTraversal	coin(GValue<Double>)	permanent	Java GValue overload the grammar cannot carry as a variable: Gremlin.g4:445 (numericLiteral only, no variable); a GValue argument here throws ArgumentError in Dart (A2)
+GraphTraversal	constant(GValue<E2>)	permanent	Java GValue overload the grammar cannot carry as a variable: Gremlin.g4:466 (genericLiteral only, no variable); a GValue argument here throws ArgumentError in Dart (A2)
+# g.V().dropLabel('a', 'b', 'c') does not compile: The method 'dropLabel' isn't defined for the type 'GraphTraversal'.
+GraphTraversal	dropLabel(String, String...)	temporary	A4a
+# g.V().dropLabel(Anon.out(), Anon.out(), Anon.in_()) does not compile: The method 'dropLabel' isn't defined for the type 'GraphTraversal'.
+GraphTraversal	dropLabel(Traversal<?, String>, Traversal<?, String>...)	temporary	A4a
+# g.V().dropLabels() does not compile: The method 'dropLabels' isn't defined for the type 'GraphTraversal'.
+GraphTraversal	dropLabels()	temporary	A4a
+GraphTraversal	flatMap(Function<Traverser<E>, Iterator<E2>>)	permanent	only a lambda fits; with the token sample Java renders g.V().flatMap(T.id) and the grammar rejects it: Gremlin.g4:533 (traversal only). The Dart parameter is typed GraphTraversal
+GraphTraversal	from(GValue<?>)	permanent	Java GValue overload the grammar cannot carry as a variable: Gremlin.g4:546-547 (string or traversal only); a GValue argument here throws ArgumentError in Dart (A2)
+# g.addE('x').from_(Vertex(1, 'v')) renders g.addE('x').from(1), which the grammar rejects: no viable alternative at input 'g.addE('x').from(1'.
+GraphTraversal	from(Vertex)	temporary	A5b
+GraphTraversal	has(GValue<String>, String, Object)	temporary	A2
+GraphTraversal	has(GValue<String>, String, P<?>)	temporary	A2
+GraphTraversal	hasLabel(GValue<String>, GValue<String>...)	temporary	A2
+GraphTraversal	in(GValue<String>...)	temporary	A2
+GraphTraversal	inE(GValue<String>...)	temporary	A2
+# g.V().labels() does not compile: The method 'labels' isn't defined for the type 'GraphTraversal'.
+GraphTraversal	labels()	temporary	A4a
+GraphTraversal	limit(GValue<Long>)	temporary	A2
+GraphTraversal	limit(Scope, GValue<Long>)	temporary	A2
+GraphTraversal	map(Function<Traverser<E>, E2>)	permanent	only a lambda fits; with the token sample Java renders g.V().map(T.id) and the grammar rejects it: Gremlin.g4:688 (traversal only). The Dart parameter is typed GraphTraversal
+GraphTraversal	mergeE(GValue<Map<Object, Object>>)	temporary	A2
+GraphTraversal	mergeV(GValue<Map<Object, Object>>)	temporary	A2
+GraphTraversal	option(M, GValue<Map<?, ?>>)	temporary	A2
+GraphTraversal	out(GValue<String>...)	temporary	A2
+GraphTraversal	outE(GValue<String>...)	temporary	A2
+GraphTraversal	program(VertexProgram<?>)	permanent	no program rule in the grammar (Gremlin.g4:184-330); no GLV has it
+GraphTraversal	range(GValue<Long>, GValue<Long>)	temporary	A2
+GraphTraversal	range(Scope, GValue<Long>, GValue<Long>)	temporary	A2
+# g.V().select(pop.last, 'a', 'b', 'c', 'd') does not compile: Too many positional arguments: 4 expected, but 5 found.
+GraphTraversal	select(Pop, String, String, String...)	temporary	A5c
+GraphTraversal	sideEffect(Consumer<Traverser<E>>)	permanent	only a lambda fits; with the token sample Java renders g.V().sideEffect(Barrier.normSack) and the grammar rejects it: Gremlin.g4:875 (traversal only). The Dart parameter is typed GraphTraversal
+GraphTraversal	skip(GValue<Long>)	temporary	A2
+GraphTraversal	skip(Scope, GValue<Long>)	temporary	A2
+GraphTraversal	tail(GValue<Long>)	temporary	A2
+GraphTraversal	tail(Scope, GValue<Long>)	temporary	A2
+GraphTraversal	to(Direction, GValue<String>...)	temporary	A2
+GraphTraversal	to(GValue<?>)	permanent	Java GValue overload the grammar cannot carry as a variable: Gremlin.g4:924-926 (direction, string or traversal only); a GValue argument here throws ArgumentError in Dart (A2)
+# g.addE('x').to(Vertex(1, 'v')) renders g.addE('x').to(1), which the grammar rejects: no viable alternative at input 'g.addE('x').to(1'.
+GraphTraversal	to(Vertex)	temporary	A5b
+GraphTraversal	toE(Direction, GValue<String>...)	temporary	A2
+GraphTraversalSource	addE(GValue<String>)	temporary	A2
+GraphTraversalSource	addV(GValue<String>, GValue<String>...)	temporary	A2
+# g.addV('a', 'b', 'c') does not compile: Too many positional arguments: 1 expected, but 3 found.
+GraphTraversalSource	addV(String, String...)	temporary	A4a
+# g.addV(Anon.out(), Anon.out(), Anon.in_()) does not compile: Too many positional arguments: 1 expected, but 3 found.
+GraphTraversalSource	addV(Traversal<?, ?>, Traversal<?, ?>...)	temporary	A4a
+GraphTraversalSource	call(String, GValue<Map<?, ?>>)	temporary	A2
+GraphTraversalSource	call(String, GValue<Map<?, ?>>, Traversal<S, Map<?, ?>>)	temporary	A2
+# g.match('a') does not compile: The method 'match' isn't defined for the type 'GraphTraversalSource'.
+GraphTraversalSource	match(String)	temporary	A4a
+# g.match('a', {'a': 1}) does not compile: The method 'match' isn't defined for the type 'GraphTraversalSource'.
+GraphTraversalSource	match(String, Map<String, Object>)	temporary	A4a
+GraphTraversalSource	mergeE(GValue<Map<Object, Object>>)	temporary	A2
+GraphTraversalSource	mergeV(GValue<Map<?, ?>>)	temporary	A2
+# g.withComputer() does not compile: The method 'withComputer' isn't defined for the type 'GraphTraversalSource'.
+GraphTraversalSource	withComputer()	temporary	A3
+GraphTraversalSource	withComputer(Class<? extends GraphComputer>)	permanent	takes a Java GraphComputer class; the remote form is withComputer()/withComputer(Computer), which Java renders as withStrategies(VertexProgramStrategy(...))
+# g.withComputer() does not compile: The method 'withComputer' isn't defined for the type 'GraphTraversalSource'.
+GraphTraversalSource	withComputer(Computer)	temporary	A3
+GraphTraversalSource	withSack(A, UnaryOperator<A>)	permanent	needs a Java lambda (Supplier/UnaryOperator): no Gremlin token implements it; Java writes the lambda with toString() and the grammar rejects it, Gremlin.g4:77-80 (genericLiteral [, traversalBiFunction] only)
+GraphTraversalSource	withSack(A, UnaryOperator<A>, BinaryOperator<A>)	permanent	needs a Java lambda (Supplier/UnaryOperator): no Gremlin token implements it; Java writes the lambda with toString() and the grammar rejects it, Gremlin.g4:77-80 (genericLiteral [, traversalBiFunction] only)
+GraphTraversalSource	withSack(Supplier<A>)	permanent	needs a Java lambda (Supplier/UnaryOperator): no Gremlin token implements it; Java writes the lambda with toString() and the grammar rejects it, Gremlin.g4:77-80 (genericLiteral [, traversalBiFunction] only)
+GraphTraversalSource	withSack(Supplier<A>, BinaryOperator<A>)	permanent	needs a Java lambda (Supplier/UnaryOperator): no Gremlin token implements it; Java writes the lambda with toString() and the grammar rejects it, Gremlin.g4:77-80 (genericLiteral [, traversalBiFunction] only)
+GraphTraversalSource	withSack(Supplier<A>, UnaryOperator<A>)	permanent	needs a Java lambda (Supplier/UnaryOperator): no Gremlin token implements it; Java writes the lambda with toString() and the grammar rejects it, Gremlin.g4:77-80 (genericLiteral [, traversalBiFunction] only)
+GraphTraversalSource	withSack(Supplier<A>, UnaryOperator<A>, BinaryOperator<A>)	permanent	needs a Java lambda (Supplier/UnaryOperator): no Gremlin token implements it; Java writes the lambda with toString() and the grammar rejects it, Gremlin.g4:77-80 (genericLiteral [, traversalBiFunction] only)
+GraphTraversalSource	withSideEffect(String, Supplier<A>)	permanent	needs a Java lambda (Supplier/UnaryOperator): no Gremlin token implements it; Java writes the lambda with toString() and the grammar rejects it, Gremlin.g4:82-85 (string, genericLiteral [, traversalBiFunction] only)
+GraphTraversalSource	withSideEffect(String, Supplier<A>, BinaryOperator<A>)	permanent	needs a Java lambda (Supplier/UnaryOperator): no Gremlin token implements it; Java writes the lambda with toString() and the grammar rejects it, Gremlin.g4:82-85 (string, genericLiteral [, traversalBiFunction] only)
+P	between(GValue<V>, GValue<V>)	temporary	A2
+P	between(V, V)	temporary	A5b
+P	eq(GValue<V>)	temporary	A2
+P	eq(Traversal<?, ?>)	temporary	A5b
+P	eq(V)	temporary	A5b
+P	gt(GValue<V>)	temporary	A2
+P	gt(Traversal<?, ?>)	temporary	A5b
+P	gt(V)	temporary	A5b
+P	gte(GValue<V>)	temporary	A2
+P	gte(Traversal<?, ?>)	temporary	A5b
+P	gte(V)	temporary	A5b
+P	inside(GValue<V>, GValue<V>)	temporary	A2
+P	inside(V, V)	temporary	A5b
+P	lt(GValue<V>)	temporary	A2
+P	lt(Traversal<?, ?>)	temporary	A5b
+P	lt(V)	temporary	A5b
+P	lte(GValue<V>)	temporary	A2
+P	lte(Traversal<?, ?>)	temporary	A5b
+P	lte(V)	temporary	A5b
+P	neq(GValue<V>)	temporary	A2
+P	neq(Traversal<?, ?>)	temporary	A5b
+P	neq(V)	temporary	A5b
+P	not(P<V>)	temporary	A5b
+P	outside(GValue<V>, GValue<V>)	temporary	A2
+P	outside(V, V)	temporary	A5b
+P	test(PBiPredicate, Object)	temporary	A5b
+P	typeOf(Class<?>)	temporary	A5b
+P	typeOf(GType)	temporary	A5b
+P	typeOf(String)	temporary	A5b
+P	within(Collection<V>)	temporary	A5b
+P	within(GValue<V>...)	temporary	A2
+P	within(Traversal<?, ?>)	temporary	A5b
+P	within(Traversal<?, ?>, Traversal<?, ?>...)	temporary	A5b
+P	within(V...)	temporary	A5b
+P	without(Collection<V>)	temporary	A5b
+P	without(GValue<V>...)	temporary	A2
+P	without(Traversal<?, ?>)	temporary	A5b
+P	without(Traversal<?, ?>, Traversal<?, ?>...)	temporary	A5b
+P	without(V...)	temporary	A5b
+TextP	containing(GValue<String>)	temporary	A2
+TextP	containing(String)	temporary	A5b
+TextP	containing(Traversal<?, ?>)	temporary	A5b
+TextP	endingWith(GValue<String>)	temporary	A2
+TextP	endingWith(String)	temporary	A5b
+TextP	endingWith(Traversal<?, ?>)	temporary	A5b
+TextP	notContaining(GValue<String>)	temporary	A2
+TextP	notContaining(String)	temporary	A5b
+TextP	notContaining(Traversal<?, ?>)	temporary	A5b
+TextP	notEndingWith(GValue<String>)	temporary	A2
+TextP	notEndingWith(String)	temporary	A5b
+TextP	notEndingWith(Traversal<?, ?>)	temporary	A5b
+TextP	notRegex(GValue<String>)	temporary	A2
+TextP	notRegex(String)	temporary	A5b
+TextP	notStartingWith(GValue<String>)	temporary	A2
+TextP	notStartingWith(String)	temporary	A5b
+TextP	notStartingWith(Traversal<?, ?>)	temporary	A5b
+TextP	regex(GValue<String>)	temporary	A2
+TextP	regex(String)	temporary	A5b
+TextP	startingWith(GValue<String>)	temporary	A2
+TextP	startingWith(String)	temporary	A5b
+TextP	startingWith(Traversal<?, ?>)	temporary	A5b
+__	__(A...)	permanent	__.__(starts) returns inject(starts) (__.java:69) and renders as __.inject(...); a public Dart member cannot be named __ (a leading _ makes it library-private), so Anon.inject is the Dart form. Not one of the 128 __ step names
+__	addE(GValue<String>)	temporary	A2
+# g.inject(1).map_(Anon.addLabel('a', 'b', 'c')) does not compile: The method 'addLabel' isn't defined for the type 'Anon'.
+__	addLabel(String, String...)	temporary	A4a
+# g.inject(1).map_(Anon.addLabel(Anon.out(), Anon.out(), Anon.in_())) does not compile: The method 'addLabel' isn't defined for the type 'Anon'.
+__	addLabel(Traversal<?, ?>, Traversal<?, ?>...)	temporary	A4a
+__	addV(GValue<String>, GValue<String>...)	temporary	A2
+# g.inject(1).map_(Anon.addV('a', 'b', 'c')) does not compile: Too many positional arguments: 1 expected, but 3 found.
+__	addV(String, String...)	temporary	A4a
+# g.inject(1).map_(Anon.addV(Anon.out(), Anon.out(), Anon.in_())) does not compile: Too many positional arguments: 1 expected, but 3 found.
+__	addV(Traversal<?, ?>, Traversal<?, ?>...)	temporary	A4a
+# g.inject(1).map_(Anon.all(P.gt(1))) does not compile: The method 'all' isn't defined for the type 'Anon'.
+__	all(P<A>)	temporary	A4b-2
+# g.inject(1).map_(Anon.any(P.gt(1))) does not compile: The method 'any' isn't defined for the type 'Anon'.
+__	any(P<A>)	temporary	A4b-2
+# g.inject(1).map_(Anon.asBool()) does not compile: The method 'asBool' isn't defined for the type 'Anon'.
+__	asBool()	temporary	A4b-2
+# g.inject(1).map_(Anon.asDate()) does not compile: The method 'asDate' isn't defined for the type 'Anon'.
+__	asDate()	temporary	A4b-2
+# g.inject(1).map_(Anon.asNumber()) does not compile: The method 'asNumber' isn't defined for the type 'Anon'.
+__	asNumber()	temporary	A4b-2
+# g.inject(1).map_(Anon.asNumber(gtype.INT)) does not compile: The method 'asNumber' isn't defined for the type 'Anon'.
+__	asNumber(GType)	temporary	A4b-2
+# g.inject(1).map_(Anon.asString()) does not compile: The method 'asString' isn't defined for the type 'Anon'.
+__	asString()	temporary	A4b-2
+# g.inject(1).map_(Anon.asString(scope.local)) does not compile: The method 'asString' isn't defined for the type 'Anon'.
+__	asString(Scope)	temporary	A4b-2
+# g.inject(1).map_(Anon.barrier()) does not compile: The method 'barrier' isn't defined for the type 'Anon'.
+__	barrier()	temporary	A4b-2
+# g.inject(1).map_(Anon.barrier(barrier.normSack)) does not compile: The method 'barrier' isn't defined for the type 'Anon'.
+__	barrier(Consumer<TraverserSet<Object>>)	temporary	A4b-2
+# g.inject(1).map_(Anon.barrier(1)) does not compile: The method 'barrier' isn't defined for the type 'Anon'.
+__	barrier(int)	temporary	A4b-2
+__	both(GValue<String>...)	temporary	A2
+__	bothE(GValue<String>...)	temporary	A2
+__	branch(Function<Traverser<A>, M>)	permanent	only a lambda fits; with the token sample Java renders g.inject(1).map(__.branch(T.id)) and the grammar rejects it: Gremlin.g4:404 (traversal only). The Dart parameter is typed GraphTraversal
+__	call(String, GValue<Map<?, ?>>)	temporary	A2
+__	call(String, GValue<Map<?, ?>>, Traversal<A, Map<?, ?>>)	temporary	A2
+# g.inject(1).map_(Anon.cap('a', 'b', 'c')) does not compile: The argument type 'String' can't be assigned to the parameter type 'List<String>?'. Too many positional arguments: 2 expected, but 3 found.
+__	cap(String, String...)	temporary	A5e
+__	coin(GValue<Double>)	permanent	Java GValue overload the grammar cannot carry as a variable: Gremlin.g4:445 (numericLiteral only, no variable); a GValue argument here throws ArgumentError in Dart (A2)
+# g.inject(1).map_(Anon.coin(0.5)) does not compile: The method 'coin' isn't defined for the type 'Anon'.
+__	coin(double)	temporary	A4b-2
+# g.inject(1).map_(Anon.combine(1)) does not compile: The method 'combine' isn't defined for the type 'Anon'.
+__	combine(Object)	temporary	A4b-2
+# g.inject(1).map_(Anon.conjoin('a')) does not compile: The method 'conjoin' isn't defined for the type 'Anon'.
+__	conjoin(String)	temporary	A4b-2
+__	constant(GValue<A>)	permanent	Java GValue overload the grammar cannot carry as a variable: Gremlin.g4:466 (genericLiteral only, no variable); a GValue argument here throws ArgumentError in Dart (A2)
+# g.inject(1).map_(Anon.difference(1)) does not compile: The method 'difference' isn't defined for the type 'Anon'.
+__	difference(Object)	temporary	A4b-2
+# g.inject(1).map_(Anon.disjunct(1)) does not compile: The method 'disjunct' isn't defined for the type 'Anon'.
+__	disjunct(Object)	temporary	A4b-2
+# g.inject(1).map_(Anon.dropLabel('a', 'b', 'c')) does not compile: The method 'dropLabel' isn't defined for the type 'Anon'.
+__	dropLabel(String, String...)	temporary	A4a
+# g.inject(1).map_(Anon.dropLabel(Anon.out(), Anon.out(), Anon.in_())) does not compile: The method 'dropLabel' isn't defined for the type 'Anon'.
+__	dropLabel(Traversal<?, String>, Traversal<?, String>...)	temporary	A4a
+# g.inject(1).map_(Anon.dropLabels()) does not compile: The method 'dropLabels' isn't defined for the type 'Anon'.
+__	dropLabels()	temporary	A4a
+# g.inject(1).map_(Anon.element()) does not compile: The method 'element' isn't defined for the type 'Anon'.
+__	element()	temporary	A4b-2
+# g.inject(1).map_(Anon.elementMap('a', 'b')) does not compile: Too many positional arguments: 1 expected, but 2 found.
+__	elementMap(String...)	temporary	A5e
+# g.inject(1).map_(Anon.filter(P.gt(1))) does not compile: The method 'filter' isn't defined for the type 'Anon'.
+__	filter(Predicate<Traverser<A>>)	temporary	A5e
+# g.inject(1).map_(Anon.filter(Anon.out())) does not compile: The method 'filter' isn't defined for the type 'Anon'.
+__	filter(Traversal<?, ?>)	temporary	A5e
+__	flatMap(Function<Traverser<A>, Iterator<B>>)	permanent	only a lambda fits; with the token sample Java renders g.inject(1).map(__.flatMap(T.id)) and the grammar rejects it: Gremlin.g4:533 (traversal only). The Dart parameter is typed GraphTraversal
+# g.inject(1).map_(Anon.format_('a')) does not compile: The method 'format_' isn't defined for the type 'Anon'.
+__	format(String)	temporary	A4b-2
+__	has(GValue<String>, String, Object)	temporary	A2
+__	has(GValue<String>, String, P<?>)	temporary	A2
+# g.inject(1).map_(Anon.hasKey(P.eq('a'))) does not compile: The method 'hasKey' isn't defined for the type 'Anon'.
+__	hasKey(P<String>)	temporary	A4b-2
+# g.inject(1).map_(Anon.hasKey('a', 'b', 'c')) does not compile: The method 'hasKey' isn't defined for the type 'Anon'.
+__	hasKey(String, String...)	temporary	A4b-2
+# g.inject(1).map_(Anon.hasKey(Anon.out())) does not compile: The method 'hasKey' isn't defined for the type 'Anon'.
+__	hasKey(Traversal<?, ?>)	temporary	A4b-2
+__	hasLabel(GValue<String>, GValue<String>...)	temporary	A2
+# g.inject(1).map_(Anon.hasValue(1, 1, 1)) does not compile: The method 'hasValue' isn't defined for the type 'Anon'.
+__	hasValue(Object, Object...)	temporary	A4b-2
+# g.inject(1).map_(Anon.hasValue(P.gt(1))) does not compile: The method 'hasValue' isn't defined for the type 'Anon'.
+__	hasValue(P<?>)	temporary	A4b-2
+# g.inject(1).map_(Anon.hasValue(Anon.out())) does not compile: The method 'hasValue' isn't defined for the type 'Anon'.
+__	hasValue(Traversal<?, ?>)	temporary	A4b-2
+__	in(GValue<String>...)	temporary	A2
+__	inE(GValue<String>...)	temporary	A2
+# g.inject(1).map_(Anon.index()) does not compile: The method 'index' isn't defined for the type 'Anon'.
+__	index()	temporary	A4b-2
+# g.inject(1).map_(Anon.key_()) does not compile: The method 'key_' isn't defined for the type 'Anon'.
+__	key()	temporary	A4b-2
+# g.inject(1).map_(Anon.lTrim()) does not compile: The method 'lTrim' isn't defined for the type 'Anon'.
+__	lTrim()	temporary	A4b-2
+# g.inject(1).map_(Anon.lTrim(scope.local)) does not compile: The method 'lTrim' isn't defined for the type 'Anon'.
+__	lTrim(Scope)	temporary	A4b-2
+# g.inject(1).map_(Anon.labels()) does not compile: The method 'labels' isn't defined for the type 'Anon'.
+__	labels()	temporary	A4a
+__	limit(GValue<Long>)	temporary	A2
+__	limit(Scope, GValue<Long>)	temporary	A2
+__	map(Function<Traverser<A>, B>)	permanent	only a lambda fits; with the token sample Java renders g.inject(1).map(__.map(T.id)) and the grammar rejects it: Gremlin.g4:688 (traversal only). The Dart parameter is typed GraphTraversal
+# g.inject(1).map_(Anon.merge_(1)) does not compile: The method 'merge_' isn't defined for the type 'Anon'.
+__	merge(Object)	temporary	A4b-2
+__	mergeE(GValue<Map<Object, Object>>)	temporary	A2
+__	mergeV(GValue<Map<Object, Object>>)	temporary	A2
+# g.inject(1).map_(Anon.none(P.gt(1))) does not compile: The method 'none' isn't defined for the type 'Anon'.
+__	none(P<A>)	temporary	A4b-2
+__	out(GValue<String>...)	temporary	A2
+__	outE(GValue<String>...)	temporary	A2
+# g.inject(1).map_(Anon.product(1)) does not compile: The method 'product' isn't defined for the type 'Anon'.
+__	product(Object)	temporary	A4b-2
+# g.inject(1).map_(Anon.propertyMap('a', 'b')) does not compile: Too many positional arguments: 1 expected, but 2 found.
+__	propertyMap(String...)	temporary	A5e
+# g.inject(1).map_(Anon.rTrim()) does not compile: The method 'rTrim' isn't defined for the type 'Anon'.
+__	rTrim()	temporary	A4b-2
+# g.inject(1).map_(Anon.rTrim(scope.local)) does not compile: The method 'rTrim' isn't defined for the type 'Anon'.
+__	rTrim(Scope)	temporary	A4b-2
+__	range(GValue<Long>, GValue<Long>)	temporary	A2
+__	range(Scope, GValue<Long>, GValue<Long>)	temporary	A2
+# g.inject(1).map_(Anon.replace(scope.local, 'a', 'b')) does not compile: The method 'replace' isn't defined for the type 'Anon'.
+__	replace(Scope, String, String)	temporary	A4b-2
+# g.inject(1).map_(Anon.replace('a', 'b')) does not compile: The method 'replace' isn't defined for the type 'Anon'.
+__	replace(String, String)	temporary	A4b-2
+# g.inject(1).map_(Anon.reverse()) does not compile: The method 'reverse' isn't defined for the type 'Anon'.
+__	reverse()	temporary	A4b-2
+# g.inject(1).map_(Anon.select(pop.last, 'a', 'b', 'c', 'd')) does not compile: Too many positional arguments: 4 expected, but 5 found.
+__	select(Pop, String, String, String...)	temporary	A5e
+__	sideEffect(Consumer<Traverser<A>>)	permanent	only a lambda fits; with the token sample Java renders g.inject(1).map(__.sideEffect(Barrier.normSack)) and the grammar rejects it: Gremlin.g4:875 (traversal only). The Dart parameter is typed GraphTraversal
+__	skip(GValue<Long>)	temporary	A2
+__	skip(Scope, GValue<Long>)	temporary	A2
+# g.inject(1).map_(Anon.subgraph('a')) does not compile: The method 'subgraph' isn't defined for the type 'Anon'.
+__	subgraph(String)	temporary	A4b-2
+# g.inject(1).map_(Anon.substring(scope.local, 1)) does not compile: The method 'substring' isn't defined for the type 'Anon'.
+__	substring(Scope, int)	temporary	A4b-2
+# g.inject(1).map_(Anon.substring(scope.local, 1, 1)) does not compile: The method 'substring' isn't defined for the type 'Anon'.
+__	substring(Scope, int, int)	temporary	A4b-2
+# g.inject(1).map_(Anon.substring(1)) does not compile: The method 'substring' isn't defined for the type 'Anon'.
+__	substring(int)	temporary	A4b-2
+# g.inject(1).map_(Anon.substring(1, 1)) does not compile: The method 'substring' isn't defined for the type 'Anon'.
+__	substring(int, int)	temporary	A4b-2
+__	tail(GValue<Long>)	temporary	A2
+__	tail(Scope, GValue<Long>)	temporary	A2
+# g.inject(1).map_(Anon.timeLimit(1)) does not compile: The method 'timeLimit' isn't defined for the type 'Anon'.
+__	timeLimit(long)	temporary	A4b-2
+# g.inject(1).map_(Anon.to(direction.OUT)) does not compile: The method 'to' isn't defined for the type 'Anon'.
+__	to(Direction)	temporary	A4b-2
+__	to(Direction, GValue<String>...)	temporary	A2
+# g.inject(1).map_(Anon.to(direction.OUT, 'a', 'b')) does not compile: The method 'to' isn't defined for the type 'Anon'.
+__	to(Direction, String...)	temporary	A4b-2
+# g.inject(1).map_(Anon.toE(direction.OUT)) does not compile: The method 'toE' isn't defined for the type 'Anon'.
+__	toE(Direction)	temporary	A4b-2
+__	toE(Direction, GValue<String>...)	temporary	A2
+# g.inject(1).map_(Anon.toE(direction.OUT, 'a', 'b')) does not compile: The method 'toE' isn't defined for the type 'Anon'.
+__	toE(Direction, String...)	temporary	A4b-2
+# g.inject(1).map_(Anon.toLower()) does not compile: The method 'toLower' isn't defined for the type 'Anon'.
+__	toLower()	temporary	A4b-2
+# g.inject(1).map_(Anon.toLower(scope.local)) does not compile: The method 'toLower' isn't defined for the type 'Anon'.
+__	toLower(Scope)	temporary	A4b-2
+# g.inject(1).map_(Anon.toUpper()) does not compile: The method 'toUpper' isn't defined for the type 'Anon'.
+__	toUpper()	temporary	A4b-2
+# g.inject(1).map_(Anon.toUpper(scope.local)) does not compile: The method 'toUpper' isn't defined for the type 'Anon'.
+__	toUpper(Scope)	temporary	A4b-2
+# g.inject(1).map_(Anon.toV(direction.OUT)) does not compile: The method 'toV' isn't defined for the type 'Anon'.
+__	toV(Direction)	temporary	A4b-2
+# g.inject(1).map_(Anon.trim()) does not compile: The method 'trim' isn't defined for the type 'Anon'.
+__	trim()	temporary	A4b-2
+# g.inject(1).map_(Anon.trim(scope.local)) does not compile: The method 'trim' isn't defined for the type 'Anon'.
+__	trim(Scope)	temporary	A4b-2
+# g.inject(1).map_(Anon.value_()) does not compile: The method 'value_' isn't defined for the type 'Anon'.
+__	value()	temporary	A4a
+# g.inject(1).map_(Anon.valueMap('a', 'b')) does not compile: Too many positional arguments: 1 expected, but 2 found.
+__	valueMap(String...)	temporary	A5e
+# g.inject(1).map_(Anon.valueMap(true, 'a', 'b')) does not compile: Too many positional arguments: 1 expected, but 3 found.
+__	valueMap(boolean, String...)	temporary	A5e
+#
+# Token and strategy rows (token_parity_test.dart): entries of java-tokens.txt and java-strategies.txt that have no
+# Dart counterpart, keyed by their first two columns, in the same columns and sorted by class and name.
+ConnectedComponent	component	temporary	A8
+ConnectedComponent	edges	temporary	A8
+ConnectedComponent	propertyName	temporary	A8
+Direction	from	temporary	A6a
+Direction	to	temporary	A6a
+ElementIdStrategy	idMaker	permanent	a JVM Supplier, which no request can carry; gremlin-python's ElementIdStrategy takes no configuration: strategies.py:42-45
+ElementIdStrategy	idPropertyKey	permanent	gremlin-python's ElementIdStrategy takes no configuration: strategies.py:42-45
+GType	CARTESIAN	temporary	A6a
+GType	GEOGRAPHIC	temporary	A6a
+GType	GEOMETRY	temporary	A6a
+GType	GEOMETRYCOLLECTION	temporary	A6a
+GType	LINESTRING	temporary	A6a
+GType	MULTILINESTRING	temporary	A6a
+GType	MULTIPOINT	temporary	A6a
+GType	MULTIPOLYGON	temporary	A6a
+GType	NUMBER	temporary	A6a
+GType	POINT	temporary	A6a
+GType	POLYGON	temporary	A6a
+GremlinParser	connectedComponentConstants	temporary	A8
+GremlinParser	connectedComponentConstants_component	temporary	A8
+GremlinParser	connectedComponentConstants_edges	temporary	A8
+GremlinParser	connectedComponentConstants_propertyName	temporary	A8
+GremlinParser	connectedComponentStringConstant	temporary	A8
+GremlinParser	durationLiteral	temporary	A6a
+GremlinParser	emptyQuery	temporary	A6a
+GremlinParser	genericRangeLiteral	temporary	A6a
+GremlinParser	geoModel	temporary	A6a
+GremlinParser	geometryArgument	temporary	A6a
+GremlinParser	geometryLiteral	temporary	A6a
+GremlinParser	geometryModel	temporary	A6a
+GremlinParser	keyword	temporary	A6a
+GremlinParser	pageRankConstants	temporary	A8
+GremlinParser	pageRankConstants_edges	temporary	A8
+GremlinParser	pageRankConstants_propertyName	temporary	A8
+GremlinParser	pageRankConstants_times	temporary	A8
+GremlinParser	pageRankStringConstant	temporary	A8
+GremlinParser	pdtLiteral	temporary	A6a
+GremlinParser	peerPressureConstants	temporary	A8
+GremlinParser	peerPressureConstants_edges	temporary	A8
+GremlinParser	peerPressureConstants_propertyName	temporary	A8
+GremlinParser	peerPressureConstants_times	temporary	A8
+GremlinParser	peerPressureStringConstant	temporary	A8
+GremlinParser	shortestPathConstants	temporary	A8
+GremlinParser	shortestPathConstants_distance	temporary	A8
+GremlinParser	shortestPathConstants_edges	temporary	A8
+GremlinParser	shortestPathConstants_includeEdges	temporary	A8
+GremlinParser	shortestPathConstants_maxDistance	temporary	A8
+GremlinParser	shortestPathConstants_target	temporary	A8
+GremlinParser	shortestPathStringConstant	temporary	A8
+GremlinParser	traversalMethod_addLabel	temporary	A4a
+GremlinParser	traversalMethod_dropLabel	temporary	A4a
+GremlinParser	traversalMethod_dropLabels	temporary	A4a
+GremlinParser	traversalMethod_labels	temporary	A4a
+GremlinParser	traversalPredicate_geoContains	temporary	A6a
+GremlinParser	traversalPredicate_geoWithin	temporary	A6a
+GremlinParser	traversalSourceSpawnMethod_match	temporary	A4a
+GremlinParser	traversalTerminalMethod_explain	temporary	A6a
+GremlinParser	traversalTerminalMethod_hasNext	temporary	A6a
+GremlinParser	traversalTerminalMethod_toBulkSet	temporary	A6a
+GremlinParser	traversalTerminalMethod_toSet	temporary	A6a
+GremlinParser	traversalTerminalMethod_tryNext	temporary	A6a
+GremlinParser	variable	temporary	A2
+IO	registry	temporary	A6a
+LazyBarrierStrategy	~gremlin.lazyBarrier.copyLabels	permanent	a hidden step label the strategy sets, not a configuration key: LazyBarrierStrategy.java:60; gremlin-python's LazyBarrierStrategy takes no configuration: strategies.py:178-180
+LazyBarrierStrategy	~gremlin.lazyBarrier.position	permanent	a hidden step label the strategy sets, not a configuration key: LazyBarrierStrategy.java:59; gremlin-python's LazyBarrierStrategy takes no configuration: strategies.py:178-180
+PageRank	edges	temporary	A8
+PageRank	propertyName	temporary	A8
+PageRank	times	temporary	A8
+PeerPressure	edges	temporary	A8
+PeerPressure	propertyName	temporary	A8
+PeerPressure	times	temporary	A8
+ProductiveByStrategy	productiveKeys	permanent	Java deprecates the strategy, not replaced: strategies.py:205-208; the Dart class becomes @Deprecated (A6b)
+ShortestPath	distance	temporary	A8
+ShortestPath	edges	temporary	A8
+ShortestPath	includeEdges	temporary	A8
+ShortestPath	maxDistance	temporary	A8
+ShortestPath	target	temporary	A8
+TraversalStrategies	EventStrategy	permanent	listens to JVM graph mutation events; gremlin-python leaves it out: strategies.py:48 (EventStrategy doesn't make sense outside JVM traversal machine)
+TraversalStrategies	GValueReductionStrategy	permanent	no official GLV declares it: none of gremlin-python, gremlin-javascript, gremlin-go or gremlin-dotnet names it
+VertexProgramStrategy	edges	temporary	A3
+VertexProgramStrategy	graphComputer	temporary	A3
+VertexProgramStrategy	persist	temporary	A3
+VertexProgramStrategy	result	temporary	A3
+VertexProgramStrategy	vertices	temporary	A3
+VertexProgramStrategy	workers	temporary	A3
+WithOptions	MULTILABEL_KEY	temporary	A6a
+WithOptions	SINGLELABEL_KEY	temporary	A6a
+WithOptions	queryLanguage	temporary	A6a

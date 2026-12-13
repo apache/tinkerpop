@@ -51,11 +51,14 @@ services:
       - ../../gremlin-test/src/main/resources/org/apache/tinkerpop/gremlin/test/features:/gremlin-test
     environment:
       - GREMLIN_SERVER_URL=http://gremlin-server-test-dart:45940/gremlin
+      - GREMLIN_SERVER_BASIC_AUTH_URL=https://gremlin-server-test-dart:45941/gremlin
       - CUCUMBER_FEATURE_FOLDER=/gremlin-test
     working_dir: /dart_app
     command: >
       bash -c "dart pub get --enforce-lockfile
+      && dart analyze
       && dart test test/unit/
+      && dart test test/integration/
       && dart test test/feature/ --timeout=120s
       && echo 'Running examples...'
       && dart run example/basic.dart

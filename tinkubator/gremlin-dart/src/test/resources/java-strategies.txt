@@ -1,0 +1,82 @@
+# Licensed to the Apache Software Foundation (ASF) under one
+# or more contributor license agreements.  See the NOTICE file
+# distributed with this work for additional information
+# regarding copyright ownership.  The ASF licenses this file
+# to you under the Apache License, Version 2.0 (the
+# "License"); you may not use this file except in compliance
+# with the License.  You may obtain a copy of the License at
+#
+#   http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing,
+# software distributed under the License is distributed on an
+# "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY
+# KIND, either express or implied.  See the License for the
+# specific language governing permissions and limitations
+# under the License.
+#
+# The strategies of TraversalStrategies.GlobalCache's registry, read by reflection (JavaTokenListTest). Columns: a
+# TraversalStrategies row gives a registered strategy name; any other row gives a strategy and the value of one of its
+# public static String fields (its configuration keys; LazyBarrierStrategy's two are step labels). Sorted. When Java
+# changes, JavaTokenListTest fails and writes the current list to target/java-strategies.actual.txt; review it, copy
+# it here, and map each new entry in test/unit/token_parity_test.dart or exclude it in exclusions.tsv.
+ElementIdStrategy	idMaker
+ElementIdStrategy	idPropertyKey
+HaltedTraverserStrategy	haltedTraverserFactory
+LazyBarrierStrategy	~gremlin.lazyBarrier.copyLabels
+LazyBarrierStrategy	~gremlin.lazyBarrier.position
+PartitionStrategy	includeMetaProperties
+PartitionStrategy	partitionKey
+PartitionStrategy	readPartitions
+PartitionStrategy	writePartition
+ProductiveByStrategy	productiveKeys
+ReservedKeysVerificationStrategy	keys
+SeedStrategy	seed
+SubgraphStrategy	checkAdjacentVertices
+SubgraphStrategy	edges
+SubgraphStrategy	vertexProperties
+SubgraphStrategy	vertices
+TraversalStrategies	AdjacentToIncidentStrategy
+TraversalStrategies	ByModulatorOptimizationStrategy
+TraversalStrategies	ComputerFinalizationStrategy
+TraversalStrategies	ComputerVerificationStrategy
+TraversalStrategies	ConnectiveStrategy
+TraversalStrategies	CountStrategy
+TraversalStrategies	EarlyLimitStrategy
+TraversalStrategies	EdgeLabelVerificationStrategy
+TraversalStrategies	ElementIdStrategy
+TraversalStrategies	EventStrategy
+TraversalStrategies	FilterRankingStrategy
+TraversalStrategies	GValueReductionStrategy
+TraversalStrategies	GraphFilterStrategy
+TraversalStrategies	HaltedTraverserStrategy
+TraversalStrategies	IdentityRemovalStrategy
+TraversalStrategies	IncidentToAdjacentStrategy
+TraversalStrategies	InlineFilterStrategy
+TraversalStrategies	LambdaRestrictionStrategy
+TraversalStrategies	LazyBarrierStrategy
+TraversalStrategies	MatchAlgorithmStrategy
+TraversalStrategies	MatchPredicateStrategy
+TraversalStrategies	MessagePassingReductionStrategy
+TraversalStrategies	OptionsStrategy
+TraversalStrategies	OrderLimitStrategy
+TraversalStrategies	PartitionStrategy
+TraversalStrategies	PathProcessorStrategy
+TraversalStrategies	PathRetractionStrategy
+TraversalStrategies	ProductiveByStrategy
+TraversalStrategies	ProfileStrategy
+TraversalStrategies	ReadOnlyStrategy
+TraversalStrategies	ReferenceElementStrategy
+TraversalStrategies	RepeatUnrollStrategy
+TraversalStrategies	ReservedKeysVerificationStrategy
+TraversalStrategies	SeedStrategy
+TraversalStrategies	StandardVerificationStrategy
+TraversalStrategies	SubgraphStrategy
+TraversalStrategies	VertexProgramRestrictionStrategy
+TraversalStrategies	VertexProgramStrategy
+VertexProgramStrategy	edges
+VertexProgramStrategy	graphComputer
+VertexProgramStrategy	persist
+VertexProgramStrategy	result
+VertexProgramStrategy	vertices
+VertexProgramStrategy	workers

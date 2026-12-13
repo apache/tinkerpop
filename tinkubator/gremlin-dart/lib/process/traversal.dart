@@ -35,6 +35,10 @@ class Traversal {
 
   GremlinLang getGremlinLang() => gremlinLang;
 
+  /// Whether the traversal has been submitted. No step can be added to a
+  /// submitted traversal.
+  bool get isLocked => _strategiesApplied != null;
+
   Future<void> applyStrategies() {
     _strategiesApplied ??=
         traversalStrategies?.applyStrategies(this) ?? Future.value();
@@ -66,7 +70,7 @@ class Traversal {
   }
 
   Future<void> iterate() async {
-    gremlinLang.addStep('discard');
+    if (!isLocked) gremlinLang.addStep('discard');
     await applyStrategies();
     await resultsStream?.drain<void>();
   }

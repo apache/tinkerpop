@@ -334,20 +334,27 @@ List<dynamic>? _normalizeLiteralVarArgs(List<dynamic> args) {
 
 // ---------------------------------------------------------------------------
 // GraphTraversal — the core DSL
-// All step methods follow the same pattern:
-//   - Clone current GremlinLang
-//   - Add the step
-//   - Return a new GraphTraversal with same graph/strategies
+// Step methods append to this traversal's GremlinLang and return this, as in
+// Java and the other GLVs. Use clone() to branch from a partial traversal.
 // ---------------------------------------------------------------------------
 
 class GraphTraversal extends Traversal {
   GraphTraversal(super.graph, super.strategies, super.gl);
 
-  GraphTraversal _step(String name, [List<dynamic>? args]) => GraphTraversal(
-    graph,
-    traversalStrategies,
-    GremlinLang(gremlinLang)..addStep(name, args),
-  );
+  GraphTraversal _step(String name, [List<dynamic>? args]) {
+    if (isLocked) {
+      throw StateError(
+        'The traversal has already been submitted; use clone() to build another',
+      );
+    }
+    gremlinLang.addStep(name, args);
+    return this;
+  }
+
+  /// Returns a copy of this traversal that has not been submitted, so it
+  /// can be extended without changing this one.
+  GraphTraversal clone() =>
+      GraphTraversal(graph, traversalStrategies, GremlinLang(gremlinLang));
 
   static List<dynamic> _toTraversalList(
     dynamic first, [

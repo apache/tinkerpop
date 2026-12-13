@@ -447,10 +447,10 @@ void main() {
       expect(gremlin, contains('count'));
     });
 
-    test('does not mutate parent traversal', () {
+    test('does not mutate a cloned parent traversal', () {
       final base = g().V().fold();
-      final t1 = base.disjunct(['x']);
-      final t2 = base.disjunct(['y']);
+      final t1 = base.clone().disjunct(['x']);
+      final t2 = base.clone().disjunct(['y']);
       expect(
         t1.gremlinLang.getGremlin(),
         isNot(equals(t2.gremlinLang.getGremlin())),

@@ -1,0 +1,453 @@
+# Licensed to the Apache Software Foundation (ASF) under one
+# or more contributor license agreements.  See the NOTICE file
+# distributed with this work for additional information
+# regarding copyright ownership.  The ASF licenses this file
+# to you under the Apache License, Version 2.0 (the
+# "License"); you may not use this file except in compliance
+# with the License.  You may obtain a copy of the License at
+#
+#   http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing,
+# software distributed under the License is distributed on an
+# "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY
+# KIND, either express or implied.  See the License for the
+# specific language governing permissions and limitations
+# under the License.
+#
+# The grammar tokens of the Java API, read by reflection (JavaTokenListTest). Columns: class, name and, for a String
+# field, its value. Rows: each public static constant of the token enums the grammar uses (T, Direction, Order, Scope,
+# Pop, Column, Cardinality, Merge, Operator, DT, Barrier, Pick, GType), each public static String field of
+# WithOptions, IO, ConnectedComponent, PageRank, PeerPressure and ShortestPath, and each GremlinParser rule name.
+# Sorted. When Java or the grammar changes, JavaTokenListTest fails and writes the current list to
+# target/java-tokens.actual.txt; review it, copy it here, and map each new entry in test/unit/token_parity_test.dart
+# or exclude it in exclusions.tsv.
+Barrier	normSack
+Cardinality	list
+Cardinality	set
+Cardinality	single
+Column	keys
+Column	values
+ConnectedComponent	component	gremlin.connectedComponentVertexProgram.component
+ConnectedComponent	edges	~tinkerpop.connectedComponent.edges
+ConnectedComponent	propertyName	~tinkerpop.connectedComponent.propertyName
+DT	day
+DT	hour
+DT	minute
+DT	second
+Direction	BOTH
+Direction	IN
+Direction	OUT
+Direction	from
+Direction	to
+GType	BIGDECIMAL
+GType	BIGINT
+GType	BINARY
+GType	BOOLEAN
+GType	BYTE
+GType	CARTESIAN
+GType	CHAR
+GType	DATETIME
+GType	DOUBLE
+GType	DURATION
+GType	EDGE
+GType	FLOAT
+GType	GEOGRAPHIC
+GType	GEOMETRY
+GType	GEOMETRYCOLLECTION
+GType	GRAPH
+GType	INT
+GType	LINESTRING
+GType	LIST
+GType	LONG
+GType	MAP
+GType	MULTILINESTRING
+GType	MULTIPOINT
+GType	MULTIPOLYGON
+GType	NULL
+GType	NUMBER
+GType	PATH
+GType	POINT
+GType	POLYGON
+GType	PROPERTY
+GType	SET
+GType	SHORT
+GType	STRING
+GType	TREE
+GType	UUID
+GType	VERTEX
+GType	VPROPERTY
+GremlinParser	binaryLiteral
+GremlinParser	booleanArgument
+GremlinParser	booleanLiteral
+GremlinParser	chainedTraversal
+GremlinParser	characterLiteral
+GremlinParser	classType
+GremlinParser	classTypeExpr
+GremlinParser	classTypeList
+GremlinParser	configuration
+GremlinParser	connectedComponentConstants
+GremlinParser	connectedComponentConstants_component
+GremlinParser	connectedComponentConstants_edges
+GremlinParser	connectedComponentConstants_propertyName
+GremlinParser	connectedComponentStringConstant
+GremlinParser	dateArgument
+GremlinParser	dateLiteral
+GremlinParser	durationLiteral
+GremlinParser	emptyQuery
+GremlinParser	floatLiteral
+GremlinParser	genericArgument
+GremlinParser	genericArgumentVarargs
+GremlinParser	genericCollectionLiteral
+GremlinParser	genericLiteral
+GremlinParser	genericLiteralExpr
+GremlinParser	genericLiteralVarargs
+GremlinParser	genericMapArgument
+GremlinParser	genericMapLiteral
+GremlinParser	genericMapNullableArgument
+GremlinParser	genericMapNullableLiteral
+GremlinParser	genericRangeLiteral
+GremlinParser	genericSetLiteral
+GremlinParser	geoModel
+GremlinParser	geometryArgument
+GremlinParser	geometryLiteral
+GremlinParser	geometryModel
+GremlinParser	infLiteral
+GremlinParser	integerArgument
+GremlinParser	integerLiteral
+GremlinParser	ioOptionsConstants_graphml
+GremlinParser	ioOptionsConstants_graphson
+GremlinParser	ioOptionsConstants_gryo
+GremlinParser	ioOptionsConstants_reader
+GremlinParser	ioOptionsConstants_writer
+GremlinParser	ioOptionsKeys
+GremlinParser	ioOptionsStringConstant
+GremlinParser	ioOptionsValues
+GremlinParser	keyword
+GremlinParser	mapEntry
+GremlinParser	mapKey
+GremlinParser	nakedKey
+GremlinParser	nanLiteral
+GremlinParser	nestedTraversal
+GremlinParser	nestedTraversalExpr
+GremlinParser	nestedTraversalList
+GremlinParser	nullLiteral
+GremlinParser	nullableGenericLiteralMap
+GremlinParser	numericLiteral
+GremlinParser	pageRankConstants
+GremlinParser	pageRankConstants_edges
+GremlinParser	pageRankConstants_propertyName
+GremlinParser	pageRankConstants_times
+GremlinParser	pageRankStringConstant
+GremlinParser	pdtLiteral
+GremlinParser	peerPressureConstants
+GremlinParser	peerPressureConstants_edges
+GremlinParser	peerPressureConstants_propertyName
+GremlinParser	peerPressureConstants_times
+GremlinParser	peerPressureStringConstant
+GremlinParser	query
+GremlinParser	queryList
+GremlinParser	rootTraversal
+GremlinParser	shortestPathConstants
+GremlinParser	shortestPathConstants_distance
+GremlinParser	shortestPathConstants_edges
+GremlinParser	shortestPathConstants_includeEdges
+GremlinParser	shortestPathConstants_maxDistance
+GremlinParser	shortestPathConstants_target
+GremlinParser	shortestPathStringConstant
+GremlinParser	stringArgument
+GremlinParser	stringArgumentVarargs
+GremlinParser	stringLiteral
+GremlinParser	stringLiteralVarargs
+GremlinParser	stringNullableArgument
+GremlinParser	stringNullableArgumentVarargs
+GremlinParser	stringNullableLiteral
+GremlinParser	stringNullableLiteralVarargs
+GremlinParser	terminatedTraversal
+GremlinParser	transactionPart
+GremlinParser	traversalBarrier
+GremlinParser	traversalBiFunction
+GremlinParser	traversalCardinality
+GremlinParser	traversalColumn
+GremlinParser	traversalComparator
+GremlinParser	traversalDT
+GremlinParser	traversalDirection
+GremlinParser	traversalDirectionLong
+GremlinParser	traversalDirectionShort
+GremlinParser	traversalFunction
+GremlinParser	traversalGType
+GremlinParser	traversalMerge
+GremlinParser	traversalMethod
+GremlinParser	traversalMethod_E
+GremlinParser	traversalMethod_V
+GremlinParser	traversalMethod_addE
+GremlinParser	traversalMethod_addLabel
+GremlinParser	traversalMethod_addV
+GremlinParser	traversalMethod_aggregate
+GremlinParser	traversalMethod_all
+GremlinParser	traversalMethod_and
+GremlinParser	traversalMethod_any
+GremlinParser	traversalMethod_as
+GremlinParser	traversalMethod_asBool
+GremlinParser	traversalMethod_asDate
+GremlinParser	traversalMethod_asNumber
+GremlinParser	traversalMethod_asString
+GremlinParser	traversalMethod_barrier
+GremlinParser	traversalMethod_both
+GremlinParser	traversalMethod_bothE
+GremlinParser	traversalMethod_bothV
+GremlinParser	traversalMethod_branch
+GremlinParser	traversalMethod_by
+GremlinParser	traversalMethod_call
+GremlinParser	traversalMethod_cap
+GremlinParser	traversalMethod_choose
+GremlinParser	traversalMethod_coalesce
+GremlinParser	traversalMethod_coin
+GremlinParser	traversalMethod_combine
+GremlinParser	traversalMethod_concat
+GremlinParser	traversalMethod_conjoin
+GremlinParser	traversalMethod_connectedComponent
+GremlinParser	traversalMethod_constant
+GremlinParser	traversalMethod_count
+GremlinParser	traversalMethod_cyclicPath
+GremlinParser	traversalMethod_dateAdd
+GremlinParser	traversalMethod_dateDiff
+GremlinParser	traversalMethod_dedup
+GremlinParser	traversalMethod_difference
+GremlinParser	traversalMethod_discard
+GremlinParser	traversalMethod_disjunct
+GremlinParser	traversalMethod_drop
+GremlinParser	traversalMethod_dropLabel
+GremlinParser	traversalMethod_dropLabels
+GremlinParser	traversalMethod_element
+GremlinParser	traversalMethod_elementMap
+GremlinParser	traversalMethod_emit
+GremlinParser	traversalMethod_fail
+GremlinParser	traversalMethod_filter
+GremlinParser	traversalMethod_flatMap
+GremlinParser	traversalMethod_fold
+GremlinParser	traversalMethod_format
+GremlinParser	traversalMethod_from
+GremlinParser	traversalMethod_group
+GremlinParser	traversalMethod_groupCount
+GremlinParser	traversalMethod_has
+GremlinParser	traversalMethod_hasId
+GremlinParser	traversalMethod_hasKey
+GremlinParser	traversalMethod_hasLabel
+GremlinParser	traversalMethod_hasNot
+GremlinParser	traversalMethod_hasValue
+GremlinParser	traversalMethod_id
+GremlinParser	traversalMethod_identity
+GremlinParser	traversalMethod_in
+GremlinParser	traversalMethod_inE
+GremlinParser	traversalMethod_inV
+GremlinParser	traversalMethod_index
+GremlinParser	traversalMethod_inject
+GremlinParser	traversalMethod_intersect
+GremlinParser	traversalMethod_is
+GremlinParser	traversalMethod_key
+GremlinParser	traversalMethod_lTrim
+GremlinParser	traversalMethod_label
+GremlinParser	traversalMethod_labels
+GremlinParser	traversalMethod_length
+GremlinParser	traversalMethod_limit
+GremlinParser	traversalMethod_local
+GremlinParser	traversalMethod_loops
+GremlinParser	traversalMethod_map
+GremlinParser	traversalMethod_match
+GremlinParser	traversalMethod_math
+GremlinParser	traversalMethod_max
+GremlinParser	traversalMethod_mean
+GremlinParser	traversalMethod_merge
+GremlinParser	traversalMethod_mergeE
+GremlinParser	traversalMethod_mergeV
+GremlinParser	traversalMethod_min
+GremlinParser	traversalMethod_none
+GremlinParser	traversalMethod_not
+GremlinParser	traversalMethod_option
+GremlinParser	traversalMethod_optional
+GremlinParser	traversalMethod_or
+GremlinParser	traversalMethod_order
+GremlinParser	traversalMethod_otherV
+GremlinParser	traversalMethod_out
+GremlinParser	traversalMethod_outE
+GremlinParser	traversalMethod_outV
+GremlinParser	traversalMethod_pageRank
+GremlinParser	traversalMethod_path
+GremlinParser	traversalMethod_peerPressure
+GremlinParser	traversalMethod_product
+GremlinParser	traversalMethod_profile
+GremlinParser	traversalMethod_project
+GremlinParser	traversalMethod_properties
+GremlinParser	traversalMethod_property
+GremlinParser	traversalMethod_propertyMap
+GremlinParser	traversalMethod_rTrim
+GremlinParser	traversalMethod_range
+GremlinParser	traversalMethod_read
+GremlinParser	traversalMethod_repeat
+GremlinParser	traversalMethod_replace
+GremlinParser	traversalMethod_reverse
+GremlinParser	traversalMethod_sack
+GremlinParser	traversalMethod_sample
+GremlinParser	traversalMethod_select
+GremlinParser	traversalMethod_shortestPath
+GremlinParser	traversalMethod_sideEffect
+GremlinParser	traversalMethod_simplePath
+GremlinParser	traversalMethod_skip
+GremlinParser	traversalMethod_split
+GremlinParser	traversalMethod_subgraph
+GremlinParser	traversalMethod_substring
+GremlinParser	traversalMethod_sum
+GremlinParser	traversalMethod_tail
+GremlinParser	traversalMethod_timeLimit
+GremlinParser	traversalMethod_times
+GremlinParser	traversalMethod_to
+GremlinParser	traversalMethod_toE
+GremlinParser	traversalMethod_toLower
+GremlinParser	traversalMethod_toUpper
+GremlinParser	traversalMethod_toV
+GremlinParser	traversalMethod_tree
+GremlinParser	traversalMethod_trim
+GremlinParser	traversalMethod_unfold
+GremlinParser	traversalMethod_union
+GremlinParser	traversalMethod_until
+GremlinParser	traversalMethod_value
+GremlinParser	traversalMethod_valueMap
+GremlinParser	traversalMethod_values
+GremlinParser	traversalMethod_where
+GremlinParser	traversalMethod_with
+GremlinParser	traversalMethod_write
+GremlinParser	traversalOperator
+GremlinParser	traversalOrder
+GremlinParser	traversalPick
+GremlinParser	traversalPop
+GremlinParser	traversalPredicate
+GremlinParser	traversalPredicate_between
+GremlinParser	traversalPredicate_containing
+GremlinParser	traversalPredicate_endingWith
+GremlinParser	traversalPredicate_eq
+GremlinParser	traversalPredicate_geoContains
+GremlinParser	traversalPredicate_geoWithin
+GremlinParser	traversalPredicate_gt
+GremlinParser	traversalPredicate_gte
+GremlinParser	traversalPredicate_inside
+GremlinParser	traversalPredicate_lt
+GremlinParser	traversalPredicate_lte
+GremlinParser	traversalPredicate_neq
+GremlinParser	traversalPredicate_not
+GremlinParser	traversalPredicate_notContaining
+GremlinParser	traversalPredicate_notEndingWith
+GremlinParser	traversalPredicate_notRegex
+GremlinParser	traversalPredicate_notStartingWith
+GremlinParser	traversalPredicate_outside
+GremlinParser	traversalPredicate_regex
+GremlinParser	traversalPredicate_startingWith
+GremlinParser	traversalPredicate_typeOf
+GremlinParser	traversalPredicate_within
+GremlinParser	traversalPredicate_without
+GremlinParser	traversalSackMethod
+GremlinParser	traversalScope
+GremlinParser	traversalSource
+GremlinParser	traversalSourceSelfMethod
+GremlinParser	traversalSourceSelfMethod_with
+GremlinParser	traversalSourceSelfMethod_withBulk
+GremlinParser	traversalSourceSelfMethod_withPath
+GremlinParser	traversalSourceSelfMethod_withSack
+GremlinParser	traversalSourceSelfMethod_withSideEffect
+GremlinParser	traversalSourceSelfMethod_withStrategies
+GremlinParser	traversalSourceSelfMethod_withoutStrategies
+GremlinParser	traversalSourceSpawnMethod
+GremlinParser	traversalSourceSpawnMethod_E
+GremlinParser	traversalSourceSpawnMethod_V
+GremlinParser	traversalSourceSpawnMethod_addE
+GremlinParser	traversalSourceSpawnMethod_addV
+GremlinParser	traversalSourceSpawnMethod_call
+GremlinParser	traversalSourceSpawnMethod_inject
+GremlinParser	traversalSourceSpawnMethod_io
+GremlinParser	traversalSourceSpawnMethod_match
+GremlinParser	traversalSourceSpawnMethod_mergeE
+GremlinParser	traversalSourceSpawnMethod_mergeV
+GremlinParser	traversalSourceSpawnMethod_union
+GremlinParser	traversalStrategy
+GremlinParser	traversalStrategyExpr
+GremlinParser	traversalStrategyVarargs
+GremlinParser	traversalT
+GremlinParser	traversalTLong
+GremlinParser	traversalTShort
+GremlinParser	traversalTerminalMethod
+GremlinParser	traversalTerminalMethod_explain
+GremlinParser	traversalTerminalMethod_hasNext
+GremlinParser	traversalTerminalMethod_iterate
+GremlinParser	traversalTerminalMethod_next
+GremlinParser	traversalTerminalMethod_toBulkSet
+GremlinParser	traversalTerminalMethod_toList
+GremlinParser	traversalTerminalMethod_toSet
+GremlinParser	traversalTerminalMethod_tryNext
+GremlinParser	uuidLiteral
+GremlinParser	variable
+GremlinParser	withOptionKeys
+GremlinParser	withOptionsConstants_all
+GremlinParser	withOptionsConstants_ids
+GremlinParser	withOptionsConstants_indexer
+GremlinParser	withOptionsConstants_keys
+GremlinParser	withOptionsConstants_labels
+GremlinParser	withOptionsConstants_list
+GremlinParser	withOptionsConstants_map
+GremlinParser	withOptionsConstants_none
+GremlinParser	withOptionsConstants_tokens
+GremlinParser	withOptionsConstants_values
+GremlinParser	withOptionsStringConstant
+GremlinParser	withOptionsValues
+IO	graphml	graphml
+IO	graphson	graphson
+IO	gryo	gryo
+IO	reader	~tinkerpop.io.reader
+IO	registry	~tinkerpop.io.registry
+IO	writer	~tinkerpop.io.writer
+Merge	inV
+Merge	onCreate
+Merge	onMatch
+Merge	outV
+Operator	addAll
+Operator	and
+Operator	assign
+Operator	div
+Operator	max
+Operator	min
+Operator	minus
+Operator	mult
+Operator	or
+Operator	sum
+Operator	sumLong
+Order	asc
+Order	desc
+Order	shuffle
+PageRank	edges	~tinkerpop.pageRank.edges
+PageRank	propertyName	~tinkerpop.pageRank.propertyName
+PageRank	times	~tinkerpop.pageRank.times
+PeerPressure	edges	~tinkerpop.peerPressure.edges
+PeerPressure	propertyName	~tinkerpop.peerPressure.propertyName
+PeerPressure	times	~tinkerpop.peerPressure.times
+Pick	any
+Pick	none
+Pick	unproductive
+Pop	all
+Pop	first
+Pop	last
+Pop	mixed
+Scope	global
+Scope	local
+ShortestPath	distance	~tinkerpop.shortestPath.distance
+ShortestPath	edges	~tinkerpop.shortestPath.edges
+ShortestPath	includeEdges	~tinkerpop.shortestPath.includeEdges
+ShortestPath	maxDistance	~tinkerpop.shortestPath.maxDistance
+ShortestPath	target	~tinkerpop.shortestPath.target
+T	id
+T	key
+T	label
+T	value
+WithOptions	MULTILABEL_KEY	multilabel
+WithOptions	SINGLELABEL_KEY	singlelabel
+WithOptions	indexer	~tinkerpop.index.indexer
+WithOptions	queryLanguage	queryLanguage
+WithOptions	tokens	~tinkerpop.valueMap.tokens
