@@ -212,6 +212,8 @@ final Map<String, Object> grammarRules = {
   'GremlinParser\tpageRankConstants_propertyName': PageRank.propertyName,
   'GremlinParser\tpageRankConstants_times': PageRank.times,
   'GremlinParser\tpageRankStringConstant': PageRank,
+  // PDT("name", [map]) is a CompositePdt; PDT("name", "value") a PrimitivePdt.
+  'GremlinParser\tpdtLiteral': CompositePdt,
   'GremlinParser\tpeerPressureConstants': PeerPressure,
   'GremlinParser\tpeerPressureConstants_edges': PeerPressure.edges,
   'GremlinParser\tpeerPressureConstants_propertyName':
@@ -449,9 +451,11 @@ final Map<String, Object> grammarRules = {
   'GremlinParser\ttraversalTLong': T,
   'GremlinParser\ttraversalTShort': T,
   'GremlinParser\ttraversalTerminalMethod': Traversal,
+  'GremlinParser\ttraversalTerminalMethod_hasNext': _t.hasNext,
   'GremlinParser\ttraversalTerminalMethod_iterate': _t.iterate,
   'GremlinParser\ttraversalTerminalMethod_next': _t.next,
   'GremlinParser\ttraversalTerminalMethod_toList': _t.toList,
+  'GremlinParser\ttraversalTerminalMethod_toSet': _t.toSet,
   'GremlinParser\tuuidLiteral': UuidValue,
   'GremlinParser\tvariable': GValue,
   'GremlinParser\twithOptionKeys': WithOptions,

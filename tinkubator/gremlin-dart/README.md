@@ -106,8 +106,8 @@ final count = await g.V().count().next<int>();
 await cluster.close();
 ```
 
-`ClusterBuilder` also sets the path, TLS, the reconnect interval, the result batch size, the load balancing strategy,
-authentication and the `ConnectionOptions` used for every host.
+`ClusterBuilder` also sets the path, TLS, the reconnect interval, the result batch size, authentication and the
+`ConnectionOptions` used for every host. Load balancing is always round-robin and cannot be configured.
 
 ## Common Imports
 
@@ -141,6 +141,7 @@ example `import 'dart:io' hide HttpRequest;`.
 | `ssl` | `null` | `SslOptions`: trusted certificates, a client certificate and key, or skipping certificate verification. |
 | `compression` | `Compression.deflate` | `Compression.deflate` asks the server to deflate each response (`Accept-Encoding: deflate`) and inflates it as it arrives; `Compression.none` asks for no compression. |
 | `readLimits` | `GraphBinaryReadLimits()` | Bounds on each response; see [Read Limits](#read-limits). |
+| `pdtRegistry` | `null` | A `PdtRegistry` that reads and writes provider-defined types as your own Dart types; see [Provider Defined Types](#provider-defined-types). |
 | `enableUserAgentOnConnect` | `true` | Sends a `User-Agent` header such as `NotAvailable Gremlin-Dart.0.1.0 3.14.0 linux.<os version> x64`: the driver version, the Dart version, the operating system and its version, and the CPU architecture. |
 
 Each `Client` and `DriverRemoteConnection`, and each host of a `Cluster`, keeps its own pool of HTTP connections, so
@@ -220,8 +221,8 @@ A request that fails throws one of two exceptions:
   failure status at the end of the results. It carries the `statusCode`, the server's `serverMessage` and, when the
   server names one, its `serverException`. The connection stays usable.
 * `ConnectionException` when the server could not be reached or the response could not be read: a refused
-  connection, an unknown host, a failed TLS handshake, a connect or read timeout, or a reset. It carries the `uri`,
-  a `message` and the original error as `cause`.
+  connection, an unknown host, a failed TLS handshake, a connect or read timeout, a reset, or a 2xx response with an
+  empty body. It carries the `uri`, a `message` and the original error as `cause`.
 
 A response the driver cannot decode, or one that goes past a [read limit](#read-limits), throws a
 `FormatException`. Invalid settings throw an `ArgumentError` when the connection is created, as described above.
@@ -543,7 +544,7 @@ example.
 
 ## Differences
 
-Gremlin-Dart follows canonical Gremlin closely, with a few changes forced by the Dart language:
+Gremlin-Dart follows canonical Gremlin closely. Most of its differences are forced by the Dart language:
 
 * **Anonymous traversals** use `Anon` instead of `__`, because identifiers beginning with `_` are private in Dart:
   `g.V().repeat(Anon.out('knows')).times(2)`.
@@ -616,6 +617,21 @@ Gremlin-Dart follows canonical Gremlin closely, with a few changes forced by the
   `GChar` holds one Java `char`, so a code point above 0xFFFF or a surrogate throws an `ArgumentError` when the step
   is added. A Dart `Duration` is sent as a Gremlin `Duration`; Dart keeps microseconds, so use `GDuration(seconds, nanos)`
   for nanoseconds below that precision (see [Serialization](#serialization)).
+* **A `DateTime` read from the server is in UTC.** A Dart `DateTime` is either UTC or local time and has no offset,
+  so a `DateTime` with an offset is read as the UTC `DateTime` of the same instant, and a `DateTime` is written with
+  offset 0. Use `GDateTime` to keep the offset (see [Serialization](#serialization)).
+* **`with_()` drops an unknown key.** On the traversal source, `with_()` checks the value of each request key it
+  sends (`timeoutMillis`, `batchSize`, `materializeProperties`, `bulkResults`, `language`) and throws an
+  `ArgumentError` for a wrong one. Any other key except `multilabel` and `singlelabel` is neither sent nor written into
+  the gremlin text (see [Per Request Settings](#per-request-settings)).
+* **GraphBinary only.** The driver reads and writes GraphBinary 4 and nothing else: there is no GraphSON serializer
+  and the serializer cannot be replaced.
+* **Round-robin load balancing only.** Java's `Cluster` takes a pluggable `LoadBalancingStrategy`. `Cluster` here
+  always uses round-robin, because a strategy interface would expose the driver's host and connection internals.
+* **No public `Connection` or SigV4 signer.** As in the JavaScript and Python drivers, the connection is internal to
+  `Client`, and SigV4 signing is available only as the interceptor `Auth.sigv4()` returns.
+* **`HttpRequest` shares its name with the server-side `HttpRequest` of `dart:io`**, because Java and JavaScript use
+  that name. A file that imports both hides one of them (see [Common Imports](#common-imports)).
 
 ## Limitations
 
@@ -775,10 +791,11 @@ the repository. The module needs a local `4.0.0-SNAPSHOT` build of the TinkerPop
 from the repository root:
 
 ```bash
-mvn clean install -DskipTests -pl gremlin-server,gremlin-test,gremlin-language -am
+mvn clean install -DskipTests -pl gremlin-server,gremlin-test,gremlin-language,gremlin-tools/gremlin-socket-server -am
 ```
 
-This also builds the Gremlin Server test Docker image that `mvn verify` uses. The build fails early if the version in
+This also builds the Gremlin Server test Docker image that `mvn verify` uses, and the `gremlin-socket-server` jar that
+its socket server image is built from. The build fails early if the version in
 `tinkubator/gremlin-dart/pom.xml` differs from the version of the root `pom.xml`.
 
 The unit tests need only the Dart SDK:
@@ -787,6 +804,16 @@ The unit tests need only the Dart SDK:
 cd tinkubator/gremlin-dart
 dart pub get
 dart test test/unit/
+```
+
+`test/unit/CHECKLIST.md` lists the behaviors the unit tests must cover (strategies, tokens and predicates, graph
+elements and paths, `ResultSet`, `RequestMessage`) and names the test of each.
+
+To print the line coverage of `lib/` by the unit tests (there is no threshold):
+
+```bash
+dart run coverage:test_with_coverage --out .dart_tool/coverage -- test/unit
+dart run tool/coverage_summary.dart .dart_tool/coverage/lcov.info
 ```
 
 `test/unit/readme_snippets_test.dart` checks the Dart examples in this README. It writes every `dart` code block to
@@ -815,8 +842,8 @@ overload of `GraphTraversal`, `GraphTraversalSource` and `__` and every public s
 `JavaOverloadListTest` fails when the Java API no longer matches it; the current list is then written to
 `target/java-overloads.actual.tsv`. Each listed overload has either a row in `src/test/resources/render-corpus.tsv`,
 with the gremlin Dart must send and Java's gremlin for the same call, or a row in `src/test/resources/exclusions.tsv`.
-A permanent exclusion gives the evidence that no request can carry the overload; a temporary one names the change that
-removes it. `test/unit/render_corpus_test.dart` renders each corpus row's Dart call, checks the rendering and the
+A permanent exclusion gives the evidence that no request can carry the overload; a temporary one names the JIRA issue
+(TINKERPOP-<n>) whose work removes it. `test/unit/render_corpus_test.dart` renders each corpus row's Dart call, checks the rendering and the
 parameters it uses, and checks
 that every overload has exactly one corpus row or exclusion. It also analyzes `test/fixtures/excluded_overloads.dart`,
 which calls the excluded shapes Dart's types reject, and expects one error per call. `DartRenderCorpusTest` parses the
@@ -840,19 +867,38 @@ To run all of the tests, including the feature tests and the example, against Gr
 mvn verify -f tinkubator/gremlin-dart/pom.xml
 ```
 
-This starts a test server on port 45940 with `docker compose` and, in a `dart:3.14` container, runs `dart analyze`,
-the unit tests, the integration tests in `test/integration`, the feature tests and `example/basic.dart` (set
-`DART_VERSION` to use another Dart image tag). Do not run it at the same time as another GLV's integration tests,
+This starts a test server on port 45940 and `gremlin-socket-server` on port 45943 with `docker compose` and, in a
+`dart:3.14` container, runs
+`dart format --output=none --set-exit-if-changed lib test example tool`, `dart analyze --fatal-infos`, the unit
+tests, the coverage commands above (they only report: a failure to collect coverage prints a notice and does not fail
+the run), the integration tests in `test/integration`, the feature tests and `example/basic.dart` (set `DART_VERSION` to
+use another Dart image tag). The feature tests run twice: the second run sets `PARAMETERIZE=true`, which passes each
+scenario parameter as a `GValue` so that it is sent in the request's parameters (a `P` or `TextP` parameter is passed
+as it is), and logs how many requests carried parameters. A file that `dart format` would change, or any analyzer error, warning or info, fails the
+run, so format the code with `dart format lib test example tool` before committing. The `dart` job of the GitHub
+Actions build runs the same command. Do not run it at the same time as another GLV's integration tests,
 because they all use the same ports and the tests change the server's graphs.
 
-To run the integration or feature tests against a server you started yourself, set `GREMLIN_SERVER_URL`:
+To run the integration or feature tests against a server you started yourself, set `GREMLIN_SERVER_URL`, and for the
+integration tests also `GREMLIN_SOCKET_SERVER_URL`:
 
 ```bash
-GREMLIN_SERVER_URL=http://localhost:45940/gremlin dart test test/integration/
+GREMLIN_SERVER_URL=http://localhost:45940/gremlin GREMLIN_SOCKET_SERVER_URL=http://localhost:45943/gremlin \
+  dart test test/integration/
 GREMLIN_SERVER_URL=http://localhost:45940/gremlin dart test test/feature/ --timeout=120s
 ```
 
-The integration tests fail when `GREMLIN_SERVER_URL` is not set.
+The integration tests fail when `GREMLIN_SERVER_URL` or `GREMLIN_SOCKET_SERVER_URL` is not set.
+`test/integration/driver_behavior_test.dart` checks how the driver handles each canned response of
+`gremlin-socket-server` (a close before or during the response, an error status, a malformed or empty body, a slow
+response, no response) and that the client is usable afterwards.
+
+The unit test `test/unit/graphbinary/model_test.dart` reads every `*-v4.gbin` fixture in gremlin-test and compares it
+with its Dart value in `test/unit/graphbinary/model.dart`, then writes that value and compares the bytes. The fixtures
+whose value has no Dart type that keeps the difference (Byte, Short and Float, Long ids, typed nulls, bulked lists and
+the ordered map) are only read; the comment on each entry names the reason. The GraphBinary tests read the fixtures
+from `IO_TEST_DIRECTORY` when it is set, as the other GLVs' model tests do, then from `GREMLIN_TEST_GRAPHBINARY`
+(which docker compose sets), else from the gremlin-test source tree.
 
 If `GREMLIN_SERVER_URL` is not set and no server is listening on `http://localhost:45940/gremlin`, the feature tests
 are reported as skipped.
@@ -861,9 +907,22 @@ A scenario is also reported as skipped when it has one of the tags that every of
 (`@AllowNullPropertyValues`, `@MultiLabelDefault`, `@StepWrite`, `@DataGeometry`), or when the registry in
 `test/feature/ignores.dart` lists it or one of its tags. Each registry entry records the failure the scenario showed
 and why it is skipped, and `test/unit/ignores_registry_test.dart` checks that every entry has the fields its kind
-requires. A scenario whose traversal is a placeholder is reported as skipped with the placeholder's reason. The
+requires: a temporary entry names a JIRA issue (TINKERPOP-<n>) as its owner, an inherent one an official GLV's
+precedent. A scenario whose traversal is a placeholder is reported as skipped with the placeholder's reason. The
 feature tests print the registry size and every skipped scenario with its reason when they start and
 when they finish.
+
+### Keeping gremlin-dart current
+
+Until gremlin-dart graduates from the Tinkubator, a failing `dart` job does not block a merge. Report the failure on
+dev@tinkerpop.apache.org and in a JIRA issue with component gremlin-dart (or under TINKERPOP-3251).
+
+1. until graduation, a master change that adds or changes a step, overload, predicate, token or scenario need not
+   touch gremlin-dart;
+2. the follow-up gremlin-dart PR, by whoever picks up the JIRA issue the failing `dart` job leads to, either
+   implements it or adds a temporary `ignores.dart` or `exclusions.tsv` entry whose owner is the JIRA issue
+   (TINKERPOP-<n>) whose work removes it; the registry and exclusion tests reject any other owner;
+3. at graduation the duty to update the GLV moves to whoever changes the step, as for the other GLVs.
 
 [tk]: https://tinkerpop.apache.org
 [gremlin]: https://tinkerpop.apache.org/gremlin.html

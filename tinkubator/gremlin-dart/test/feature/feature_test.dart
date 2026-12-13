@@ -67,7 +67,13 @@ void main() {
   });
 
   final skipped = <String>[];
-  tearDownAll(() => _printSkipReport(skipped));
+  tearDownAll(() {
+    _printSkipReport(skipped);
+    stdout.writeln(
+      'Feature run with PARAMETERIZE=$parameterize: '
+      '$parameterizedRequestCount requests with parameters',
+    );
+  });
 
   group('Gremlin language feature tests', () {
     for (final file in featureFiles) {

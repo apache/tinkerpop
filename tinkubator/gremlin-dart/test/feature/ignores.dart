@@ -42,8 +42,8 @@ class FeatureIgnore {
 
   final IgnoreKind kind;
 
-  /// The change set whose work removes the entry; required for a temporary
-  /// entry.
+  /// The JIRA issue (TINKERPOP-<n>) whose work removes the entry; required
+  /// for a temporary entry.
   final String? owner;
 
   /// An official GLV file:line that makes the same exception; required for an

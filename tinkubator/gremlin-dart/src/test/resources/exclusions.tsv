@@ -17,8 +17,8 @@
 #
 # Overloads of java-overloads.tsv that have no render-corpus.tsv row. Columns: class, Java overload, kind,
 # owner-or-evidence. A permanent row gives the evidence that no request the grammar accepts can carry the overload.
-# A temporary row names the one change that removes it (render_corpus_test.dart lists the accepted owners); after
-# that it names a JIRA issue (TINKERPOP-<n>). Rows are sorted by class and Java overload.
+# A temporary row names the JIRA issue (TINKERPOP-<n>) whose work removes it. Rows are sorted by class and Java
+# overload.
 # A comment line above a temporary row may give the measured failure of today's Dart call that keeps it excluded.
 GraphTraversal	branch(Function<Traverser<E>, M>)	permanent	only a lambda fits; with the token sample Java renders g.V().branch(T.id) and the grammar rejects it: Gremlin.g4:404 (traversal only). The Dart parameter is typed GraphTraversal
 GraphTraversal	coin(GValue<Double>)	permanent	Java GValue overload the grammar cannot carry as a variable: Gremlin.g4:445 (numericLiteral only, no variable); a GValue argument here throws ArgumentError in Dart (A2)
@@ -68,16 +68,10 @@ GremlinParser	geoModel	permanent	geometry: Dart has no geometry type, so the tra
 GremlinParser	geometryArgument	permanent	geometry: Dart has no geometry type, so the translator rejects it (DartTranslateVisitor Unsupported.GEOMETRY_LITERAL, GEO_MODEL, GEO_PREDICATE) and DataGeometry scenarios are skipped; gremlin-python has none either: PythonTranslateVisitor.java:258-264
 GremlinParser	geometryLiteral	permanent	geometry: Dart has no geometry type, so the translator rejects it (DartTranslateVisitor Unsupported.GEOMETRY_LITERAL, GEO_MODEL, GEO_PREDICATE) and DataGeometry scenarios are skipped; gremlin-python has none either: PythonTranslateVisitor.java:258-264
 GremlinParser	geometryModel	permanent	geometry: Dart has no geometry type, so the translator rejects it (DartTranslateVisitor Unsupported.GEOMETRY_LITERAL, GEO_MODEL, GEO_PREDICATE) and DataGeometry scenarios are skipped; gremlin-python has none either: PythonTranslateVisitor.java:258-264
-# Dart has no PDT rendering until A9 (S6); T9 maps the row to it.
-GremlinParser	pdtLiteral	temporary	T9
 GremlinParser	traversalPredicate_geoContains	permanent	geometry: Dart has no geometry type, so the translator rejects it (DartTranslateVisitor Unsupported.GEOMETRY_LITERAL, GEO_MODEL, GEO_PREDICATE) and DataGeometry scenarios are skipped; gremlin-python has none either: PythonTranslateVisitor.java:258-264
 GremlinParser	traversalPredicate_geoWithin	permanent	geometry: Dart has no geometry type, so the translator rejects it (DartTranslateVisitor Unsupported.GEOMETRY_LITERAL, GEO_MODEL, GEO_PREDICATE) and DataGeometry scenarios are skipped; gremlin-python has none either: PythonTranslateVisitor.java:258-264
 GremlinParser	traversalTerminalMethod_explain	permanent	a JVM-side terminal method no GLV declares: gremlin-python's Traversal has to_list, to_set, iterate, has_next and next only: traversal.py:79-147
-# Traversal has no hasNext() until A7; T9 maps the row to it.
-GremlinParser	traversalTerminalMethod_hasNext	temporary	T9
 GremlinParser	traversalTerminalMethod_toBulkSet	permanent	a JVM-side terminal method no GLV declares: gremlin-python's Traversal has to_list, to_set, iterate, has_next and next only: traversal.py:79-147
-# Traversal has no toSet() until A7; T9 maps the row to it.
-GremlinParser	traversalTerminalMethod_toSet	temporary	T9
 GremlinParser	traversalTerminalMethod_tryNext	permanent	a JVM-side terminal method no GLV declares: gremlin-python's Traversal has to_list, to_set, iterate, has_next and next only: traversal.py:79-147
 LazyBarrierStrategy	~gremlin.lazyBarrier.copyLabels	permanent	a hidden step label the strategy sets, not a configuration key: LazyBarrierStrategy.java:60; gremlin-python's LazyBarrierStrategy takes no configuration: strategies.py:178-180
 LazyBarrierStrategy	~gremlin.lazyBarrier.position	permanent	a hidden step label the strategy sets, not a configuration key: LazyBarrierStrategy.java:59; gremlin-python's LazyBarrierStrategy takes no configuration: strategies.py:178-180

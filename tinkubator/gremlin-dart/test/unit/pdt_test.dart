@@ -83,7 +83,8 @@ const _uint8Bytes = [
 
 Directory _graphBinaryFixtureDir() {
   final dir = Directory(
-    Platform.environment['GREMLIN_TEST_GRAPHBINARY'] ??
+    Platform.environment['IO_TEST_DIRECTORY'] ??
+        Platform.environment['GREMLIN_TEST_GRAPHBINARY'] ??
         '../../gremlin-test/src/main/resources/org/apache/tinkerpop/gremlin/'
             'structure/io/graphbinary',
   );

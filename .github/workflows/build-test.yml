@@ -474,3 +474,21 @@ jobs:
       - name: Go-Vet
         working-directory: ./gremlin-go
         run: go vet ./...
+  dart:
+    name: dart
+    timeout-minutes: 20
+    needs: cache-gremlin-server-docker-image
+    runs-on: ubuntu-26.04
+    steps:
+      - uses: actions/checkout@v7
+      - name: Set up JDK 17
+        uses: actions/setup-java@v6
+        with:
+          java-version: '17'
+          distribution: 'temurin'
+      - name: Build with Maven
+        working-directory: .
+        run: |
+          EXCLUDE="$EXCLUDE_MODULES,$EXCLUDE_FOR_GLV"
+          mvn clean install -pl $EXCLUDE -q -DskipTests -Dci
+          mvn verify -f tinkubator/gremlin-dart/pom.xml
