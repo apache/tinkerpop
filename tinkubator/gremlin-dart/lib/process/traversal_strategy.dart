@@ -16,6 +16,7 @@
 // under the License.
 
 import '../driver/transaction.dart';
+import 'graph_traversal.dart';
 import 'gremlin_lang.dart';
 import 'traversal.dart';
 
@@ -195,9 +196,51 @@ class ReadOnlyStrategy extends TraversalStrategy {
   ReadOnlyStrategy() : super(strategyName: 'ReadOnlyStrategy');
 }
 
+/// Runs the traversal on a graph computer. Each named parameter sets the
+/// field of the same name; [configuration] adds further graph computer
+/// settings. A [configuration] key that repeats a non-null named parameter
+/// throws an [ArgumentError].
 class VertexProgramStrategy extends TraversalStrategy {
-  VertexProgramStrategy([Map<String, dynamic>? options])
-    : super(strategyName: 'VertexProgramStrategy', configuration: options);
+  VertexProgramStrategy({
+    String? graphComputer,
+    int? workers,
+    String? persist,
+    String? result,
+    GraphTraversal? vertices,
+    GraphTraversal? edges,
+    Map<String, dynamic>? configuration,
+  }) : super(
+         strategyName: 'VertexProgramStrategy',
+         configuration: _vertexProgramConfiguration({
+           'graphComputer': graphComputer,
+           'workers': workers,
+           'persist': persist,
+           'result': result,
+           'vertices': vertices,
+           'edges': edges,
+         }, configuration),
+       );
+
+  static Map<String, dynamic> _vertexProgramConfiguration(
+    Map<String, dynamic> fields,
+    Map<String, dynamic>? configuration,
+  ) {
+    final merged = <String, dynamic>{
+      for (final MapEntry(:key, :value) in fields.entries)
+        if (value != null) key: value,
+    };
+    for (final MapEntry(:key, :value) in (configuration ?? const {}).entries) {
+      if (merged.containsKey(key)) {
+        throw ArgumentError.value(
+          configuration,
+          'configuration',
+          "repeats the named argument '$key'",
+        );
+      }
+      merged[key] = value;
+    }
+    return merged;
+  }
 }
 
 // Strategies without configuration.

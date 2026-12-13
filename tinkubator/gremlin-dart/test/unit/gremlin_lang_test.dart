@@ -194,6 +194,113 @@ void main() {
     });
   });
 
+  group('GDecimal', () {
+    String render(GDecimal d) => GremlinLang.valueToGremlinLiteral(d);
+
+    test('renders with the scale it was given', () {
+      expect(render(GDecimal(2, BigInt.from(5))), '0.05M');
+      expect(render(GDecimal(2, BigInt.from(-5))), '-0.05M');
+      expect(render(GDecimal(2, BigInt.zero)), '0.00M');
+      expect(render(GDecimal(0, BigInt.from(123))), '123M');
+      expect(render(GDecimal(-2, BigInt.from(12))), '12E2M');
+      expect(render(GDecimal(-2, BigInt.from(-12))), '-12E2M');
+    });
+
+    test('parse round-trips each decimal literal', () {
+      for (final literal in [
+        '123.45',
+        '0.05',
+        '-0.05',
+        '0',
+        '0.00',
+        '123',
+        '12E2',
+        '-12E2',
+      ]) {
+        expect(render(GDecimal.parse(literal)), '${literal}M');
+      }
+    });
+
+    test('parse sets scale and unscaled as Java BigDecimal does', () {
+      final d = GDecimal.parse('1e-3');
+      expect(d.scale, 3);
+      expect(d.unscaled, BigInt.one);
+      expect(render(d), '0.001M');
+      expect(GDecimal.parse('+.5').scale, 1);
+      expect(GDecimal.parse('1.').scale, 0);
+    });
+
+    test('parse throws FormatException for a malformed decimal', () {
+      for (final source in ['', '1.2.3', '1e', 'abc']) {
+        expect(
+          () => GDecimal.parse(source),
+          throwsFormatException,
+          reason: source,
+        );
+      }
+    });
+  });
+
+  group('GChar', () {
+    String render(int codePoint) =>
+        GremlinLang.valueToGremlinLiteral(GChar(codePoint));
+
+    test('renders a char literal with Java escapes', () {
+      expect(render(0x61), "'a'c");
+      expect(render(0x27), r"'\''c");
+      expect(render(0x5C), r"'\\'c");
+      expect(render(0x0A), r"'\n'c");
+      expect(render(0x0D), r"'\r'c");
+      expect(render(0x09), r"'\t'c");
+      expect(render(0x01), r"'\u0001'c");
+      expect(render(0x7F), r"'\u007f'c");
+      expect(render(0xE9), r"'\u00e9'c");
+      expect(render(0xFFFF), r"'\uffff'c");
+    });
+
+    test('throws for a code point that is not one Java char', () {
+      for (final codePoint in [0xD800, 0xDFFF, 0x1F600, -1, 0x10000]) {
+        expect(() => render(codePoint), throwsArgumentError);
+      }
+    });
+
+    test('a step with an invalid char leaves the traversal unchanged', () {
+      final g = GraphTraversalSource(Graph(), TraversalStrategies());
+      final t = g.inject(1);
+      expect(() => t.is_(GChar(0x1F600)), throwsArgumentError);
+      expect(t.toString(), 'g.inject(1)');
+    });
+  });
+
+  group('Duration', () {
+    String render(Duration d) => GremlinLang.valueToGremlinLiteral(d);
+
+    test('renders seconds and nanos, with false when negative', () {
+      expect(render(Duration.zero), 'Duration(0,0)');
+      expect(render(Duration(seconds: 5)), 'Duration(5,0)');
+      expect(render(Duration(microseconds: 1)), 'Duration(0,1000)');
+      expect(
+        render(Duration(milliseconds: -500)),
+        'Duration(0,500000000,false)',
+      );
+      expect(
+        render(Duration(milliseconds: -1500)),
+        'Duration(1,500000000,false)',
+      );
+    });
+  });
+
+  group('Binary in a predicate', () {
+    test('renders as Binary, not as a list of bytes', () {
+      final bytes = Uint8List.fromList([1, 2, 3]);
+      final g = GraphTraversalSource(Graph(), TraversalStrategies());
+      expect(
+        g.inject(bytes).is_(P.eq(bytes)).toString(),
+        'g.inject(Binary("AQID")).is(eq(Binary("AQID")))',
+      );
+    });
+  });
+
   group('BasicAuth', () {
     test('headerValue encodes username:password as Base64 Basic', () {
       final auth = BasicAuth(username: 'alice', password: 'secret');

@@ -43,6 +43,12 @@ const _exclusionsFile = 'src/test/resources/exclusions.tsv';
 const _overloadsFile = 'src/test/resources/java-overloads.tsv';
 const _testFile = 'test/unit/render_corpus_test.dart';
 
+/// The steps whose Anon static takes fewer positional arguments than the
+/// GraphTraversal method (today's counts, as DartTranslateVisitor's
+/// ANONYMOUS_COUNTS): their `__` rows take the sample of the overload's List
+/// row (case id ending in `-list`), which fits the Anon count.
+const _anonListForm = {'cap', 'elementMap', 'propertyMap', 'valueMap'};
+
 /// The type variables of the GraphTraversal and `__` declarations; they erase
 /// to Object.
 const _typeVariables = {'A', 'B', 'E', 'E2', 'M', 'S', 'S2', 'U', 'V'};
@@ -60,27 +66,36 @@ Map<String, String> generateAnonCorpus() {
   ]..sort();
 
   final traversalRows = <String, List<String>>{};
+  final listRows = <String, List<String>>{};
   for (final cols in _rows(corpusFile)) {
     if (cols[0] != 'GraphTraversal') continue;
+    if (cols[2].endsWith('-list')) listRows[erase(cols[1])] ??= cols;
+    // The first row of an overload gives the `__` sample; later rows of the
+    // same overload (its null and List forms) have no `__` row.
     final key = erase(cols[1]);
-    if (traversalRows.containsKey(key)) {
-      throw StateError('two GraphTraversal rows erase to $key');
+    final previous = traversalRows[key];
+    if (previous == null) {
+      traversalRows[key] = cols;
+    } else if (previous[1] != cols[1]) {
+      throw StateError('two GraphTraversal overloads erase to $key');
     }
-    traversalRows[key] = cols;
   }
   final calls = _traversalCalls(File(_testFile).readAsStringSync());
 
   final rows = <String>[];
   final cases = <String>[];
   for (final overload in anonOverloads) {
-    final source = traversalRows[erase(overload)];
+    final step = overload.substring(0, overload.indexOf('('));
+    final source = _anonListForm.contains(step)
+        ? listRows[erase(overload)]
+        : traversalRows[erase(overload)];
     if (source == null) {
       throw StateError(
-        '__ $overload has no GraphTraversal corpus row; '
+        '__ $overload has no GraphTraversal corpus row'
+        '${_anonListForm.contains(step) ? ' in the List form' : ''}; '
         'give it one or an exclusion',
       );
     }
-    final step = overload.substring(0, overload.indexOf('('));
     final caseId = 'anon-${source[2].substring('traversal-'.length)}';
     final call = calls[source[2]];
     if (call == null) throw StateError('no Dart call for ${source[2]}');

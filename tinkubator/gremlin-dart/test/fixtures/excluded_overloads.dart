@@ -16,9 +16,10 @@
 // under the License.
 
 // One call per permanently excluded Java overload whose shape Dart's types
-// reject (exclusions.tsv). This file is excluded from package analysis;
-// render_corpus_test.dart analyzes it and expects exactly one error on each
-// line marked "rejected". A line marked "accepted until <change>" is a shape
+// reject (exclusions.tsv), and one for the aggregate(Scope, String) form the
+// grammar rejects. This file is excluded from package analysis;
+// render_corpus_test.dart analyzes it and expects an error on each line
+// marked "rejected" and on no other line. A line marked "accepted until <change>" is a shape
 // today's dynamic parameter still accepts: it must analyze without error
 // until that change types the parameter, which then marks it "rejected".
 // A Java lambda is written as a Dart closure.
@@ -32,20 +33,23 @@ void excludedOverloads(GraphTraversalSource g) {
   g.withSack(1, (x) => x, (a, b) => a); // rejected
   // GraphTraversalSource.withSack(Supplier<A>, UnaryOperator<A>, BinaryOperator<A>)
   g.withSack(() => 1, (x) => x, (a, b) => a); // rejected
+  // aggregate(Scope, String): Java has no such overload and the grammar
+  // rejects it; aggregate takes one key
+  g.V().aggregate(scope.local, 'a'); // rejected
   // GraphTraversal.branch(Function<Traverser<E>, M>)
-  g.V().branch((x) => x); // accepted until A5d
+  g.V().branch((x) => x); // rejected
   // GraphTraversal.flatMap(Function<Traverser<E>, Iterator<E2>>)
-  g.V().flatMap((x) => x); // accepted until A5c
+  g.V().flatMap((x) => x); // rejected
   // GraphTraversal.map(Function<Traverser<E>, E2>)
   g.V().map((x) => x); // rejected
   // GraphTraversal.sideEffect(Consumer<Traverser<E>>)
-  g.V().sideEffect((x) => x); // accepted until A5d
+  g.V().sideEffect((x) => x); // rejected
   // __.branch(Function<Traverser<A>, M>)
-  Anon.branch((x) => x); // accepted until A5e
+  Anon.branch((x) => x); // rejected
   // __.flatMap(Function<Traverser<A>, Iterator<B>>)
-  Anon.flatMap((x) => x); // accepted until A5e
+  Anon.flatMap((x) => x); // rejected
   // __.map(Function<Traverser<A>, B>)
   Anon.map((x) => x); // rejected
   // __.sideEffect(Consumer<Traverser<A>>)
-  Anon.sideEffect((x) => x); // accepted until A5e
+  Anon.sideEffect((x) => x); // rejected
 }

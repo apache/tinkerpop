@@ -481,6 +481,16 @@ final Map<String, TraversalStrategy Function()> strategyFields = {
   'SubgraphStrategy\tvertexProperties': () =>
       SubgraphStrategy(vertexProperties: Anon.out()),
   'SubgraphStrategy\tvertices': () => SubgraphStrategy(vertices: Anon.out()),
+  'VertexProgramStrategy\tedges': () =>
+      VertexProgramStrategy(edges: Anon.outE()),
+  'VertexProgramStrategy\tgraphComputer': () =>
+      VertexProgramStrategy(graphComputer: 'a'),
+  'VertexProgramStrategy\tpersist': () =>
+      VertexProgramStrategy(persist: 'VERTEX_PROPERTIES'),
+  'VertexProgramStrategy\tresult': () => VertexProgramStrategy(result: 'NEW'),
+  'VertexProgramStrategy\tvertices': () =>
+      VertexProgramStrategy(vertices: Anon.out()),
+  'VertexProgramStrategy\tworkers': () => VertexProgramStrategy(workers: 2),
 };
 
 /// Entries of [listed] (`class<TAB>name` keys) with no mapping and no

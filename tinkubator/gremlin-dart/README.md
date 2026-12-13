@@ -207,6 +207,18 @@ final count = await unoptimized.V().count().next<int>();
 await conn.close();
 ```
 
+`withComputer()` runs a traversal on the server's graph computer. It adds a `VertexProgramStrategy` and takes the
+same named parameters: `graphComputer`, `workers`, `persist`, `result`, `vertices`, `edges`, and a `configuration`
+map for other graph computer settings. Without `graphComputer` it asks for the graph's default computer, as Java's
+`withComputer()` does. A `configuration` key that repeats a named parameter throws an `ArgumentError`.
+
+```dart
+final conn = DriverRemoteConnection('http://localhost:8182/gremlin');
+final g = traversal().withRemote(conn);
+final count = await g.withComputer(workers: 2).V().count().next<int>();
+await conn.close();
+```
+
 ## Transactions
 
 On a graph that supports transactions, start one from the connection and use the traversal source it returns:
@@ -289,8 +301,37 @@ Gremlin-Dart follows canonical Gremlin closely, with a few changes forced by the
   shared start, call `clone()` and extend the copy. A step added after a terminal step throws a `StateError`.
 * **Terminal steps are asynchronous.** `toList()`, `next()` and `iterate()` return a `Future`. `toList<T>()` and
   `next<T>()` take a type argument for the result type.
+* **Varargs steps take a fixed number of positional arguments, or a List.** Dart has no varargs, so a step that takes
+  Java varargs declares a fixed number of optional positional parameters. On `GraphTraversalSource`, `V()` and `E()`
+  take up to 6 ids, `union()` and `withStrategies()`/`withoutStrategies()` up to 4, `addV()` one label and `inject()`
+  up to 30 values. For more, pass one `List` instead: `g.V([1, 2, 3, 4, 5, 6, 7])` sends `g.V(1,2,3,4,5,6,7)`, as Java
+  unrolls a collection passed to a varargs parameter. On `GraphTraversal`, `V()` and `E()` take 6 ids, `and_()` and
+  `or_()` 4 traversals, `property()` 8 arguments, and `out()`, `in_()`, `both()`, `outE()`, `inE()`, `bothE()`,
+  `hasId()`, `hasKey()`, `hasLabel()`, `hasValue()` and `dedup()` 3; `to()` and `toE()` take a direction and 3 labels,
+  and a `List` after the direction is spread: `to(direction.OUT, ['a', 'b', 'c', 'd'])`. `select()`, `propertyMap()`,
+  `elementMap()` and `valueMap()` take 4 arguments, `values()`, `properties()` and `concat()` 3, and `project()` a key
+  and 3 more; a `List` is spread after a `Pop` in `select()`, after the boolean in `valueMap()` and after the first key
+  in `project()`: `select(pop.last, ['a', 'b', 'c', 'd'])`. `union()` and `coalesce()` take 4 traversals and
+  `match_()` 6, `as_()` and `cap()` a label and 2 more, and a `List` after the first label is spread:
+  `as_('a', ['b', 'c', 'd'])`. `match_()` with a `String` query takes only a params map. `inject()`, `hasValue()`,
+  `has()`, `property()`, `option()` and `with_()` never spread a `List`, because there a list is one value:
+  `g.inject([1, 2])` sends `g.inject([1,2])`. Each `Anon` method takes the arguments of the `GraphTraversal` step
+  it starts, except that `propertyMap()` and `elementMap()` take one argument, `valueMap()` two and `cap()` a key
+  and one more, so pass the keys as one `List`: `Anon.valueMap(true, ['a', 'b'])` sends `__.valueMap(true,'a','b')`.
+  An argument left out is not sent, and an explicit `null` is sent as `null`: `g.addV(null)` sends
+  `g.addV(null)`, not `g.addV()`.
+* **A `Vertex` passed to `from_()` or `to()`** is sent as `__.V(id)`, as Java does.
+* **Predicates compare by value.** `P` and `TextP` implement `==` and `hashCode` on the operator and the operands,
+  and an operand's type counts, as in Java: `P.gt(1) == P.gt(1)`, but `P.gt(1) != P.gt(1.0)`. A `TextP` is a `P`. The
+  `TextP` text factories (`containing()`, `startingWith()`, `endingWith()` and their negations) take a `String` or an
+  anonymous traversal, `regex()` and `notRegex()` a `String`; any other value throws an `ArgumentError`.
 * **Numeric types.** Dart has a single `int` and `double`, so use `GInt`, `GLong`, `GShort`, `GByte`, `GFloat`,
   `GDouble`, `GDecimal` and `GChar` when the exact Gremlin type matters.
+* **BigDecimal, char and Duration values.** `GDecimal.parse('0.05')` builds a `BigDecimal` with the digits and scale
+  of its string, as Java's `new BigDecimal(String)` does, and throws a `FormatException` for a malformed string.
+  `GChar` holds one Java `char`, so a code point above 0xFFFF or a surrogate throws an `ArgumentError` when the step
+  is added. A Dart `Duration` is sent as a Gremlin `Duration`; Dart keeps microseconds, so a duration cannot carry
+  nanoseconds below that precision.
 
 ## Limitations
 
@@ -370,6 +411,8 @@ mvn generate-test-sources -f tinkubator/gremlin-dart/pom.xml
 `DartTranslateVisitor` throws a `TranslatorException` for the Gremlin that Dart cannot express yet, listed with a
 reason and an owner in its `Unsupported` enum. For a scenario that uses one, `build/generate.groovy` writes a
 placeholder that throws `UnsupportedError` with that reason, and lists the scenario in `generatedPlaceholders`.
+A varargs call with more arguments than the Dart step takes positionally is written in the List form, and when the
+step does not spread a List (`inject()`, `hasValue()`, `property()`) the generation fails and names the scenario.
 `test/unit/placeholders_test.dart` fails when a placeholder is neither skipped by one of the standard tags below nor
 owned by a change that adds the missing API. `mvn test -f tinkubator/gremlin-dart/pom.xml` also runs the translator's
 Java tests in `src/test/java`.
@@ -385,7 +428,8 @@ that every overload has exactly one corpus row or exclusion. It also analyzes `t
 which calls the excluded shapes Dart's types reject, and expects one error per call. `DartRenderCorpusTest` parses the
 Dart and the Java gremlin of every corpus row and checks that both build the same traversal. The `__` rows and their
 Dart calls (`test/unit/anon_corpus_cases.dart`) are generated from the `GraphTraversal` rows by
-`dart run tool/gen_anon_corpus.dart`, which wraps each call as `g.inject(1).map(__.step(...))`, and the Dart test fails
+`dart run tool/gen_anon_corpus.dart`, which wraps each call as `g.inject(1).map(__.step(...))` (for the steps whose
+`Anon` method takes fewer arguments, it wraps the overload's `-list` row instead), and the Dart test fails
 when either file differs from a fresh run; edit the `GraphTraversal` rows or `exclusions.tsv` and run it again.
 
 The token lists check the tokens and strategies the same way. `src/test/resources/java-tokens.txt` lists the constants
