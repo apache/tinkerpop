@@ -16,6 +16,7 @@
 // under the License.
 
 import '../process/gremlin_lang.dart';
+import '../structure/pdt.dart';
 
 class RequestMessage {
   final String gremlin;
@@ -135,9 +136,25 @@ class RequestMessageBuilder {
     return this;
   }
 
-  RequestMessage create() {
+  RequestMessage create() => createRequestMessage(this, null);
+}
+
+/// Builds the request of [builder], rendering its parameters with
+/// [pdtRegistry] so that a value of a registered type is sent as the PDT its
+/// adapter gives. Not exported: [Client] calls it with its connection's
+/// registry.
+RequestMessage createRequestMessage(
+  RequestMessageBuilder builder,
+  PdtRegistry? pdtRegistry,
+) => builder._create(pdtRegistry);
+
+extension on RequestMessageBuilder {
+  RequestMessage _create(PdtRegistry? pdtRegistry) {
     final String? parameters = _parameters.isNotEmpty
-        ? GremlinLang.valueToGremlinLiteral(Map.unmodifiable(_parameters))
+        ? GremlinLang.valueToGremlinLiteral(
+            Map.unmodifiable(_parameters),
+            pdtRegistry,
+          )
         : null;
     return RequestMessage._(
       gremlin: _gremlin,

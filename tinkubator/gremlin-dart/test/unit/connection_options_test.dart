@@ -20,12 +20,12 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
-import 'package:gremlin_dart/driver/client.dart';
-import 'package:gremlin_dart/driver/cluster.dart';
-import 'package:gremlin_dart/driver/connection.dart';
-import 'package:gremlin_dart/driver/driver_remote_connection.dart';
-import 'package:gremlin_dart/driver/request_message.dart';
-import 'package:gremlin_dart/driver/response_error.dart';
+import 'package:gremlin_dart/src/driver/client.dart';
+import 'package:gremlin_dart/src/driver/cluster.dart';
+import 'package:gremlin_dart/src/driver/connection.dart';
+import 'package:gremlin_dart/src/driver/driver_remote_connection.dart';
+import 'package:gremlin_dart/src/driver/request_message.dart';
+import 'package:gremlin_dart/src/driver/response_error.dart';
 import 'package:test/test.dart';
 
 void main() {

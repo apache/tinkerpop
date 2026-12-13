@@ -22,12 +22,12 @@ import 'dart:typed_data';
 
 import 'package:test/test.dart';
 
-import 'package:gremlin_dart/driver/cluster.dart';
-import 'package:gremlin_dart/driver/connection.dart';
-import 'package:gremlin_dart/driver/http_request.dart';
-import 'package:gremlin_dart/driver/response_error.dart';
-import 'package:gremlin_dart/driver/transaction.dart';
-import 'package:gremlin_dart/process/gremlin_lang.dart';
+import 'package:gremlin_dart/src/driver/cluster.dart';
+import 'package:gremlin_dart/src/driver/connection.dart';
+import 'package:gremlin_dart/src/driver/http_request.dart';
+import 'package:gremlin_dart/src/driver/response_error.dart';
+import 'package:gremlin_dart/src/driver/transaction.dart';
+import 'package:gremlin_dart/src/process/gremlin_lang.dart';
 
 void main() {
   // -------------------------------------------------------------------------
@@ -356,14 +356,14 @@ void main() {
     }
 
     Cluster twoHosts({ConnectionOptions options = const ConnectionOptions()}) {
-      return Cluster.build()
+      final builder = Cluster.build()
           .addContactPoints(['127.0.0.2', '127.0.0.1'])
           .port(hostB.port)
           .path('/gremlin')
-          .loadBalancingStrategy(_InOrder())
           .reconnectInterval(const Duration(hours: 1))
-          .options(options)
-          .create();
+          .options(options);
+      setLoadBalancingStrategy(builder, _InOrder());
+      return builder.create();
     }
 
     Future<List<dynamic>> run(Cluster cluster) => cluster

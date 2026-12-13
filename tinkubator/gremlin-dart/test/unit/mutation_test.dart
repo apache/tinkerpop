@@ -17,10 +17,10 @@
 
 import 'package:test/test.dart';
 
-import 'package:gremlin_dart/process/anonymous_traversal.dart';
-import 'package:gremlin_dart/process/graph_traversal.dart';
-import 'package:gremlin_dart/process/traversal_strategy.dart';
-import 'package:gremlin_dart/structure/graph.dart';
+import 'package:gremlin_dart/src/process/anonymous_traversal.dart';
+import 'package:gremlin_dart/src/process/graph_traversal.dart';
+import 'package:gremlin_dart/src/process/traversal_strategy.dart';
+import 'package:gremlin_dart/src/structure/graph.dart';
 
 void main() {
   final g = GraphTraversalSource(Graph(), TraversalStrategies());

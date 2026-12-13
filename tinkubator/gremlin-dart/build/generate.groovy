@@ -67,10 +67,7 @@ temporaryDartGremlinFile.toFile().withWriter('UTF-8') { Writer writer ->
             // dart format would rewrap the generated code, so the committed file could no longer match a fresh run
             '// dart format off\n')
     writer.writeLine("import 'dart:convert';")
-    writer.writeLine("import 'package:gremlin_dart/process/anonymous_traversal.dart';")
-    writer.writeLine("import 'package:gremlin_dart/process/graph_traversal.dart';")
-    writer.writeLine("import 'package:gremlin_dart/process/traversal.dart';")
-    writer.writeLine("import 'package:gremlin_dart/process/traversal_strategy.dart';\n")
+    writer.writeLine("import 'package:gremlin_dart/gremlin_dart.dart';\n")
     writer.writeLine("import 'package:uuid/uuid.dart';\n")
 
     // Each entry is a function of (GraphTraversalSource g, {named parameters}). Parameters are the variables

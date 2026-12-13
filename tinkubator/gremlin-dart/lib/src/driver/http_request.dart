@@ -63,7 +63,9 @@ class HttpRequest {
     final current = body;
     if (current is Uint8List) return current;
     if (current is RequestMessage) {
-      final bytes = GraphBinaryWriter().writeRequest(current);
+      final bytes = (_bodyWriters[this] ?? GraphBinaryWriter()).writeRequest(
+        current,
+      );
       body = bytes;
       return bytes;
     }
@@ -73,6 +75,16 @@ class HttpRequest {
       'must be a RequestMessage or a Uint8List',
     );
   }
+}
+
+// The writer serializeBody uses for a request, when it is not the default.
+final Expando<GraphBinaryWriter> _bodyWriters = Expando('body writer');
+
+/// Makes [request] write a [RequestMessage] body with [writer], so its values
+/// go through the writer's PDT adapters. Internal to the package; the barrel
+/// does not export it.
+void useBodyWriter(HttpRequest request, GraphBinaryWriter writer) {
+  _bodyWriters[request] = writer;
 }
 
 /// Header map that lower-cases every name on write and on lookup.

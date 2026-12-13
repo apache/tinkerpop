@@ -22,6 +22,7 @@ import 'dart:typed_data';
 import 'package:uuid/uuid_value.dart';
 
 import '../structure/graph.dart';
+import '../structure/pdt.dart';
 import 'gvalue.dart';
 import 'traversal.dart';
 import 'traversal_strategy.dart';
@@ -38,7 +39,18 @@ class GremlinLang {
   // every argument of the step rendered. Null outside a step builder.
   Map<String, dynamic>? _pending;
 
-  GremlinLang([GremlinLang? toClone])
+  /// The registry whose adapters render a value of a registered type as a
+  /// `PDT(...)` literal, or null.
+  final PdtRegistry? pdtRegistry;
+
+  GremlinLang([GremlinLang? toClone]) : this._(toClone, toClone?.pdtRegistry);
+
+  /// An empty GremlinLang that renders a value whose exact `runtimeType` is
+  /// registered in [pdtRegistry] as the PDT its adapter gives.
+  GremlinLang.withPdtRegistry(PdtRegistry? pdtRegistry)
+    : this._(null, pdtRegistry);
+
+  GremlinLang._(GremlinLang? toClone, this.pdtRegistry)
     : _gremlin = toClone?._gremlin ?? '',
       _optionsStrategies = List.of(toClone?._optionsStrategies ?? []),
       _parameters = Map.of(toClone?._parameters ?? const {});
@@ -193,6 +205,20 @@ class GremlinLang {
       return '[${arg.map(_argAsString).join(',')}]';
     }
 
+    // As Java's GremlinLang: the name, then the fields as a map or the value
+    // as a string.
+    if (arg is CompositePdt) {
+      return 'PDT(${_argAsString(arg.name)},${_argAsString(arg.fields)})';
+    }
+    if (arg is PrimitivePdt) {
+      return 'PDT(${_argAsString(arg.name)},${_argAsString(arg.value)})';
+    }
+
+    // A value of a registered type is rendered as the PDT its adapter gives.
+    // The adapter throws an ArgumentError when its callback throws.
+    final pdt = writablePdt(pdtRegistry, arg as Object);
+    if (pdt != null) return _argAsString(pdt);
+
     throw ArgumentError('GremlinLang cannot represent type ${arg.runtimeType}');
   }
 
@@ -208,7 +234,7 @@ class GremlinLang {
       );
     }
     checkParameterName(gValue.name);
-    valueToGremlinLiteral(gValue.value);
+    GremlinLang.withPdtRegistry(pdtRegistry)._argAsString(gValue.value);
     addParameter(pending, _parameters, gValue.name, gValue.value);
     return gValue.name;
   }
@@ -414,7 +440,11 @@ class GremlinLang {
     return '$prefix$_gremlin';
   }
 
-  /// Converts a single value to its gremlin-lang literal representation.
-  static String valueToGremlinLiteral(dynamic value) =>
-      GremlinLang()._argAsString(value);
+  /// Converts a single value to its gremlin-lang literal representation. A
+  /// value of a type registered in [pdtRegistry] is written as the PDT its
+  /// adapter gives.
+  static String valueToGremlinLiteral(
+    dynamic value, [
+    PdtRegistry? pdtRegistry,
+  ]) => GremlinLang.withPdtRegistry(pdtRegistry)._argAsString(value);
 }

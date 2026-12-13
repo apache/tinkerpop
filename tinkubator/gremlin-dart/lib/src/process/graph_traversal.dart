@@ -15,6 +15,8 @@
 // specific language governing permissions and limitations
 // under the License.
 
+import 'dart:async';
+
 import '../driver/transaction.dart';
 import '../structure/graph.dart';
 import 'gremlin_lang.dart';
@@ -310,6 +312,50 @@ class GraphTraversalSource {
       throw StateError('Transactions require a remote traversal source');
     }
     return remoteConnection!.tx(traversalSource);
+  }
+
+  /// Runs [work] in a new transaction and returns its value.
+  ///
+  /// Calls `tx().begin()`, passes the transaction-bound source to [work],
+  /// and commits once [work] completes. The transaction runs exactly once,
+  /// with no retry.
+  ///
+  /// If [work] throws, the transaction is rolled back and the error is
+  /// rethrown with its stack trace. If the commit throws, a rollback is
+  /// attempted and the commit error is rethrown. A rollback that fails during
+  /// this cleanup is discarded and never replaces the first error; the
+  /// library does no logging.
+  ///
+  /// Throws the [StateError] of [tx] on a source without a remote connection.
+  Future<R> executeInTx<R>(
+    FutureOr<R> Function(GraphTraversalSource gtx) work,
+  ) async {
+    final transaction = tx();
+    final gtx = await transaction.begin();
+
+    final R result;
+    try {
+      result = await work(gtx);
+    } catch (error, stackTrace) {
+      await _rollbackQuietly(transaction);
+      Error.throwWithStackTrace(error, stackTrace);
+    }
+
+    try {
+      await transaction.commit();
+    } catch (error, stackTrace) {
+      await _rollbackQuietly(transaction);
+      Error.throwWithStackTrace(error, stackTrace);
+    }
+    return result;
+  }
+
+  static Future<void> _rollbackQuietly(Transaction transaction) async {
+    try {
+      await transaction.rollback();
+    } catch (_) {
+      // The error that led to the rollback is the one the caller sees.
+    }
   }
 
   @override

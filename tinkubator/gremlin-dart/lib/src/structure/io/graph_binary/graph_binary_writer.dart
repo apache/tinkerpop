@@ -23,18 +23,24 @@ import 'package:uuid/uuid_value.dart';
 import '../../../driver/request_message.dart';
 import '../../../process/traversal.dart';
 import '../../../structure/graph.dart';
+import '../../../structure/pdt.dart';
 import 'data_type.dart';
 
 class GraphBinaryWriter {
   static const String _mimeType = 'application/vnd.graphbinary-v4.0';
   static const int _version = 0x84;
 
+  /// The adapters for values the writer has no GraphBinary type for.
+  final PdtRegistry? pdtRegistry;
+
+  GraphBinaryWriter([this.pdtRegistry]);
+
   String get mimeType => _mimeType;
 
   /// Encodes a single fully-qualified value to its GraphBinary wire form.
   /// Useful for testing and custom serialisation pipelines.
   Uint8List encodeValue(dynamic value) {
-    final w = _GraphBinaryValueWriter()..writeAny(value);
+    final w = _GraphBinaryValueWriter(pdtRegistry)..writeAny(value);
     return w.takeBytes();
   }
 
@@ -60,7 +66,7 @@ class GraphBinaryWriter {
     }
     fields.addAll(message.fields);
 
-    final writer = _GraphBinaryValueWriter();
+    final writer = _GraphBinaryValueWriter(pdtRegistry);
     writer.addByte(_version);
     writer.writeMap(fields, fullyQualified: false);
     writer.writeString(message.gremlin, fullyQualified: false);
@@ -73,6 +79,9 @@ class _GraphBinaryValueWriter {
   static const int _int32Max = 2147483647;
 
   final BytesBuilder _builder = BytesBuilder(copy: false);
+  final PdtRegistry? _pdtRegistry;
+
+  _GraphBinaryValueWriter(this._pdtRegistry);
 
   void addByte(int value) => _builder.addByte(value & 0xff);
 
@@ -146,6 +155,12 @@ class _GraphBinaryValueWriter {
       writePath(value);
     } else if (value is GremlinEnum) {
       writeEnum(value);
+    } else if (value is CompositePdt) {
+      writeCompositePdt(value);
+    } else if (value is PrimitivePdt) {
+      writePrimitivePdt(value);
+    } else if (writablePdt(_pdtRegistry, value) case final Object pdt) {
+      writeAny(pdt);
     } else {
       throw ArgumentError(
         'Unsupported GraphBinary value: ${value.runtimeType}',
@@ -475,6 +490,18 @@ class _GraphBinaryValueWriter {
     };
     _writeHeader(type, fullyQualified);
     writeString(value.gremlinName, fullyQualified: true);
+  }
+
+  void writeCompositePdt(CompositePdt value, {bool fullyQualified = true}) {
+    _writeHeader(DataType.compositePdt, fullyQualified);
+    writeString(value.name);
+    writeMap(value.fields);
+  }
+
+  void writePrimitivePdt(PrimitivePdt value, {bool fullyQualified = true}) {
+    _writeHeader(DataType.primitivePdt, fullyQualified);
+    writeString(value.name);
+    writeString(value.value);
   }
 
   void _writeHeader(DataType type, bool fullyQualified) {

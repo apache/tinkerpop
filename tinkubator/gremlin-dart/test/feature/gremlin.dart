@@ -13,10 +13,7 @@
 // dart format off
 
 import 'dart:convert';
-import 'package:gremlin_dart/process/anonymous_traversal.dart';
-import 'package:gremlin_dart/process/graph_traversal.dart';
-import 'package:gremlin_dart/process/traversal.dart';
-import 'package:gremlin_dart/process/traversal_strategy.dart';
+import 'package:gremlin_dart/gremlin_dart.dart';
 
 import 'package:uuid/uuid.dart';
 
