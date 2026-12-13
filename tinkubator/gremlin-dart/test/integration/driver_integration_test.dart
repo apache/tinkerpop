@@ -27,19 +27,18 @@ import 'package:gremlin_dart/driver/request_message.dart';
 import 'package:gremlin_dart/driver/response_error.dart';
 import 'package:gremlin_dart/process/anonymous_traversal.dart';
 
-// Tests in this file require a live Gremlin Server.
-// Set GREMLIN_SERVER_URL (e.g. http://localhost:45940/gremlin) to enable.
-// When unset the entire suite is skipped — safe to run in unit-test-only CI.
+// Tests in this file require a live Gremlin Server at GREMLIN_SERVER_URL
+// (e.g. http://localhost:45940/gremlin). docker compose always sets it.
 
 String? get _serverUrl => Platform.environment['GREMLIN_SERVER_URL'];
 
 void main() {
   final url = _serverUrl;
   if (url == null) {
-    test('integration tests skipped — GREMLIN_SERVER_URL not set', () {
-      markTestSkipped('Set GREMLIN_SERVER_URL to run integration tests');
-    });
-    return;
+    throw StateError(
+      'GREMLIN_SERVER_URL is not set; run the integration tests through '
+      'docker compose (mvn verify -f tinkubator/gremlin-dart/pom.xml)',
+    );
   }
 
   // ---------------------------------------------------------------------------

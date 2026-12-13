@@ -184,11 +184,14 @@ class GremlinLang {
   // Step / source builders
   // -------------------------------------------------------------------------
 
+  // Each builder renders its arguments before it changes anything, so an
+  // argument that cannot be rendered leaves this GremlinLang unchanged.
+
   GremlinLang addStep(String name, [List<dynamic>? args]) {
-    final argsStr = args != null && args.isNotEmpty
-        ? args.map(_argAsString).join(',')
-        : '';
-    _gremlin += '.$name($argsStr)';
+    final step = StringBuffer('.$name(');
+    if (args != null) step.writeAll(args.map(_argAsString), ',');
+    step.write(')');
+    _gremlin += step.toString();
     return this;
   }
 
@@ -199,16 +202,11 @@ class GremlinLang {
       return this;
     }
     if (name == 'withStrategies' && args != null) {
-      final nonOptions = <dynamic>[];
-      for (final s in args) {
-        if (s is OptionsStrategy) {
-          _optionsStrategies.add(s);
-        } else {
-          nonOptions.add(s);
-        }
-      }
+      final options = args.whereType<OptionsStrategy>().toList();
+      final nonOptions = args.where((s) => s is! OptionsStrategy).toList();
+      final argsStr = nonOptions.map(_argAsString).join(',');
+      _optionsStrategies.addAll(options);
       if (nonOptions.isNotEmpty) {
-        final argsStr = nonOptions.map(_argAsString).join(',');
         _gremlin += '.withStrategies($argsStr)';
       }
       return this;

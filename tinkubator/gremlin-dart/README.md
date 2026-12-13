@@ -284,6 +284,9 @@ Gremlin-Dart follows canonical Gremlin closely, with a few changes forced by the
   `g.V().repeat(Anon.out('knows')).times(2)`.
 * **Steps that collide with Dart keywords or core members** take a trailing underscore: `as_()`, `in_()`, `is_()`,
   `not_()`, `and_()`, `or_()`, `from_()`, `with_()`, `map_()`, `filter_()` and others.
+* **Steps change the traversal they are called on** and return it, as in the other GLVs: after
+  `final t = g.V(); t.has('name', 'marko');`, `t` renders `g.V().has('name','marko')`. To build two traversals from a
+  shared start, call `clone()` and extend the copy. A step added after a terminal step throws a `StateError`.
 * **Terminal steps are asynchronous.** `toList()`, `next()` and `iterate()` return a `Future`. `toList<T>()` and
   `next<T>()` take a type argument for the result type.
 * **Numeric types.** Dart has a single `int` and `double`, so use `GInt`, `GLong`, `GShort`, `GByte`, `GFloat`,
@@ -371,22 +374,46 @@ placeholder that throws `UnsupportedError` with that reason, and lists the scena
 owned by a change that adds the missing API. `mvn test -f tinkubator/gremlin-dart/pom.xml` also runs the translator's
 Java tests in `src/test/java`.
 
+The render corpus checks the traversal API against Java's. `src/test/resources/java-overloads.tsv` lists every public
+overload of `GraphTraversal`, `GraphTraversalSource` and `__` and every public static factory of `P` and `TextP`, and
+`JavaOverloadListTest` fails when the Java API no longer matches it; the current list is then written to
+`target/java-overloads.actual.tsv`. Each listed overload has either a row in `src/test/resources/render-corpus.tsv`,
+with the gremlin Dart must send and Java's gremlin for the same call, or a row in `src/test/resources/exclusions.tsv`.
+A permanent exclusion gives the evidence that no request can carry the overload; a temporary one names the change that
+removes it. `test/unit/render_corpus_test.dart` renders each corpus row's Dart call, checks the rendering, and checks
+that every overload has exactly one corpus row or exclusion. It also analyzes `test/fixtures/excluded_overloads.dart`,
+which calls the excluded shapes Dart's types reject, and expects one error per call. `DartRenderCorpusTest` parses the
+Dart and the Java gremlin of every corpus row and checks that both build the same traversal. The `__` rows and their
+Dart calls (`test/unit/anon_corpus_cases.dart`) are generated from the `GraphTraversal` rows by
+`dart run tool/gen_anon_corpus.dart`, which wraps each call as `g.inject(1).map(__.step(...))`, and the Dart test fails
+when either file differs from a fresh run; edit the `GraphTraversal` rows or `exclusions.tsv` and run it again.
+
+The token lists check the tokens and strategies the same way. `src/test/resources/java-tokens.txt` lists the constants
+of the token enums the grammar uses, the public static String fields of `WithOptions`, `IO` and the OLAP token classes,
+and the grammar's rule names; `src/test/resources/java-strategies.txt` lists the strategies Java registers by name and
+their configuration keys. `JavaTokenListTest` fails when either list no longer matches Java, and writes the current
+list to `target/`. `test/unit/token_parity_test.dart` maps each entry to its Dart token, constant, method or strategy, or
+finds it in `exclusions.tsv`, in rows of the same columns.
+
 To run all of the tests, including the feature tests and the example, against Gremlin Server in Docker:
 
 ```bash
 mvn verify -f tinkubator/gremlin-dart/pom.xml
 ```
 
-This starts a test server on port 45940 with `docker compose` and runs the unit tests, the feature tests and
-`example/basic.dart` in a `dart:3.14` container (set `DART_VERSION` to use another Dart image tag). Do not run it at
-the same time as another GLV's integration tests, because they all use the same ports and the tests change the
-server's graphs.
+This starts a test server on port 45940 with `docker compose` and, in a `dart:3.14` container, runs `dart analyze`,
+the unit tests, the integration tests in `test/integration`, the feature tests and `example/basic.dart` (set
+`DART_VERSION` to use another Dart image tag). Do not run it at the same time as another GLV's integration tests,
+because they all use the same ports and the tests change the server's graphs.
 
-To run the feature tests against a server you started yourself, set `GREMLIN_SERVER_URL`:
+To run the integration or feature tests against a server you started yourself, set `GREMLIN_SERVER_URL`:
 
 ```bash
+GREMLIN_SERVER_URL=http://localhost:45940/gremlin dart test test/integration/
 GREMLIN_SERVER_URL=http://localhost:45940/gremlin dart test test/feature/ --timeout=120s
 ```
+
+The integration tests fail when `GREMLIN_SERVER_URL` is not set.
 
 If `GREMLIN_SERVER_URL` is not set and no server is listening on `http://localhost:45940/gremlin`, the feature tests
 are reported as skipped.
