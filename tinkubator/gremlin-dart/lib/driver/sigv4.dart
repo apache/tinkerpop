@@ -74,7 +74,9 @@ class SigV4Signer {
     }
 
     final sortedKeys = canonMap.keys.toList()..sort();
-    final canonicalHeaders = sortedKeys.map((k) => '$k:${canonMap[k]}\n').join();
+    final canonicalHeaders = sortedKeys
+        .map((k) => '$k:${canonMap[k]}\n')
+        .join();
     final signedHeaders = sortedKeys.join(';');
 
     final canonUri = _canonUri(uri);
@@ -85,16 +87,24 @@ class SigV4Signer {
         '$canonicalHeaders\n$signedHeaders\n$bodyHash';
 
     final credScope = '$dateStamp/$region/$service/aws4_request';
-    final stringToSign = 'AWS4-HMAC-SHA256\n$amzDate\n$credScope\n'
+    final stringToSign =
+        'AWS4-HMAC-SHA256\n$amzDate\n$credScope\n'
         '${hexSha256(utf8.encode(canonicalRequest))}';
 
-    final signingKey = deriveSigningKey(secretAccessKey, dateStamp, region, service);
-    final signature =
-        _hexEncode(Hmac(sha256, signingKey).convert(utf8.encode(stringToSign)).bytes);
+    final signingKey = deriveSigningKey(
+      secretAccessKey,
+      dateStamp,
+      region,
+      service,
+    );
+    final signature = _hexEncode(
+      Hmac(sha256, signingKey).convert(utf8.encode(stringToSign)).bytes,
+    );
 
     final result = <String, String>{
       'x-amz-date': amzDate,
-      'Authorization': 'AWS4-HMAC-SHA256 '
+      'Authorization':
+          'AWS4-HMAC-SHA256 '
           'Credential=$accessKeyId/$credScope,'
           'SignedHeaders=$signedHeaders,'
           'Signature=$signature',
@@ -119,7 +129,8 @@ class SigV4Signer {
           byte == 0x2D || // -
           byte == 0x5F || // _
           byte == 0x2E || // .
-          byte == 0x7E) { // ~
+          byte == 0x7E) {
+        // ~
         buf.writeCharCode(byte);
       } else {
         buf.write('%${byte.toRadixString(16).padLeft(2, '0').toUpperCase()}');
@@ -130,7 +141,11 @@ class SigV4Signer {
 
   /// Derives the SigV4 signing key from a secret key, date, region and service.
   static List<int> deriveSigningKey(
-      String secretKey, String date, String region, String service) {
+    String secretKey,
+    String date,
+    String region,
+    String service,
+  ) {
     List<int> hmac(List<int> key, List<int> data) =>
         Hmac(sha256, key).convert(data).bytes;
     final kDate = hmac(utf8.encode('AWS4$secretKey'), utf8.encode(date));
@@ -164,7 +179,8 @@ class SigV4Signer {
   // ---------------------------------------------------------------------------
 
   static String _hostHeader(Uri uri) {
-    final isDefault = (uri.scheme == 'https' && uri.port == 443) ||
+    final isDefault =
+        (uri.scheme == 'https' && uri.port == 443) ||
         (uri.scheme == 'http' && uri.port == 80);
     return isDefault ? uri.host : '${uri.host}:${uri.port}';
   }
@@ -221,11 +237,13 @@ class SigV4Interceptor extends Interceptor {
   final SigV4Signer _signer;
 
   SigV4Interceptor(this._auth)
-      : _signer = SigV4Signer(region: _auth.region, service: _auth.service);
+    : _signer = SigV4Signer(region: _auth.region, service: _auth.service);
 
   @override
   Future<void> onRequest(
-      RequestOptions options, RequestInterceptorHandler handler) async {
+    RequestOptions options,
+    RequestInterceptorHandler handler,
+  ) async {
     try {
       final creds = await _auth.credentials.resolve();
 
@@ -242,9 +260,10 @@ class SigV4Interceptor extends Interceptor {
         // wire bytes are unknowable here.  Throw rather than sign an empty body
         // hash that will produce a 403 SignatureDoesNotMatch from the server.
         throw StateError(
-            'SigV4Interceptor cannot compute body hash for '
-            '${data.runtimeType}. Pre-serialise the body to Uint8List or '
-            'String before adding SigV4Interceptor.');
+          'SigV4Interceptor cannot compute body hash for '
+          '${data.runtimeType}. Pre-serialise the body to Uint8List or '
+          'String before adding SigV4Interceptor.',
+        );
       }
 
       final signed = _signer.sign(
@@ -261,9 +280,7 @@ class SigV4Interceptor extends Interceptor {
       handler.next(options);
     } catch (e) {
       handler.reject(
-        e is DioException
-            ? e
-            : DioException(requestOptions: options, error: e),
+        e is DioException ? e : DioException(requestOptions: options, error: e),
         true,
       );
     }

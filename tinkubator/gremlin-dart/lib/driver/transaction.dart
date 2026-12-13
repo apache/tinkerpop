@@ -30,11 +30,7 @@ enum _TransactionState { notStarted, open, closed }
 
 enum TransactionStatus { commit, rollback }
 
-enum TransactionCloseBehavior {
-  commit,
-  rollback,
-  manual,
-}
+enum TransactionCloseBehavior { commit, rollback, manual }
 
 class Transaction {
   final DriverRemoteConnection _transactionConnection;
@@ -46,7 +42,7 @@ class Transaction {
   final void Function()? _onClosed;
 
   Transaction(this._transactionConnection, {void Function()? onClosed})
-      : _onClosed = onClosed;
+    : _onClosed = onClosed;
 
   bool get isOpen => _state == _TransactionState.open;
 
@@ -118,19 +114,22 @@ class Transaction {
       case TransactionCloseBehavior.manual:
         if (isOpen) {
           throw StateError(
-              'Commit or rollback all outstanding transactions before closing the transaction');
+            'Commit or rollback all outstanding transactions before closing the transaction',
+          );
         }
     }
   }
 
   void readWrite() {
     throw UnsupportedError(
-        'Remote transaction behaviors are not configurable - they are always manually controlled');
+      'Remote transaction behaviors are not configurable - they are always manually controlled',
+    );
   }
 
   Transaction onReadWrite(void Function(Transaction) consumer) {
     throw UnsupportedError(
-        'Remote transaction behaviors are not configurable - they are always manually controlled');
+      'Remote transaction behaviors are not configurable - they are always manually controlled',
+    );
   }
 
   Transaction onClose(TransactionCloseBehavior behavior) {
@@ -140,24 +139,32 @@ class Transaction {
 
   void addTransactionListener(void Function(TransactionStatus) listener) {
     throw UnsupportedError(
-        'Remote transactions cannot have listeners attached');
+      'Remote transactions cannot have listeners attached',
+    );
   }
 
   void removeTransactionListener(void Function(TransactionStatus) listener) {
     throw UnsupportedError(
-        'Remote transactions cannot have listeners attached');
+      'Remote transactions cannot have listeners attached',
+    );
   }
 
   void clearTransactionListeners() {
     throw UnsupportedError(
-        'Remote transactions cannot have listeners attached');
+      'Remote transactions cannot have listeners attached',
+    );
   }
 
   Future<RemoteTraversal> submit(GremlinLang gremlinLang) async {
     return _enqueue(() async {
       final transactionId = _requireTransactionId();
-      final rs = await _transactionConnection.submitInTransactionBuffered(
-          gremlinLang, transactionId);
+      final rs = await _transactionConnection.submitAsync(
+        gremlinLang.getGremlin(),
+        requestOptions: RequestOptions.fromGremlinLang(
+          gremlinLang,
+          transactionId: transactionId,
+        ),
+      );
       return RemoteTraversal(Stream<dynamic>.fromIterable(rs.items));
     });
   }

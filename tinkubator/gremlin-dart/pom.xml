@@ -25,9 +25,13 @@ limitations under the License.
     <properties>
         <!--
           Use 4.0.0-SNAPSHOT so generate.groovy uses the local TinkerPop build
-          while DartTranslateVisitor remains inside this Tinkubator project.
-          Build gremlin-core first: mvn install -pl gremlin-core,gremlin-test,gremlin-language -am
-          from the TinkerPop root, then run: mvn generate-sources -f tinkubator/gremlin-dart/pom.xml
+          while DartTranslateVisitor remains inside this Tinkubator project. The
+          check-tinkerpop-version execution fails the build when this version or the
+          project version differs from the version of the root pom.xml.
+          Prerequisite, from the TinkerPop root:
+            mvn clean install -DskipTests -pl gremlin-server,gremlin-test,gremlin-language -am
+          which also builds the Gremlin Server test image used by mvn verify. Then run:
+            mvn verify -f tinkubator/gremlin-dart/pom.xml
         -->
         <tinkerpop.version>4.0.0-SNAPSHOT</tinkerpop.version>
         <groovy.version>4.0.25</groovy.version>
@@ -48,6 +52,13 @@ limitations under the License.
             <artifactId>gremlin-language</artifactId>
             <version>${tinkerpop.version}</version>
         </dependency>
+        <!-- The root pom's junit.version; this standalone pom does not inherit it. -->
+        <dependency>
+            <groupId>junit</groupId>
+            <artifactId>junit</artifactId>
+            <version>4.13.2</version>
+            <scope>test</scope>
+        </dependency>
     </dependencies>
     <build>
         <plugins>
@@ -58,6 +69,53 @@ limitations under the License.
                 <configuration>
                     <release>11</release>
                 </configuration>
+            </plugin>
+            <!--
+              Fail early when this standalone pom drifts from the root project version. The enforcer runs
+              before dependency resolution, so the check also reports a tinkerpop.version that has not been
+              built locally.
+            -->
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-enforcer-plugin</artifactId>
+                <version>3.0.0-M3</version>
+                <executions>
+                    <execution>
+                        <id>check-tinkerpop-version</id>
+                        <phase>validate</phase>
+                        <goals>
+                            <goal>enforce</goal>
+                        </goals>
+                        <configuration>
+                            <rules>
+                                <evaluateBeanshell>
+                                    <condition><![CDATA[
+root = javax.xml.parsers.DocumentBuilderFactory.newInstance().newDocumentBuilder()
+        .parse(new java.io.File("${project.basedir}/../../pom.xml")).getDocumentElement();
+rootVersion = null;
+children = root.getChildNodes();
+for (i = 0; i < children.getLength(); i++) {
+    child = children.item(i);
+    if ("version".equals(child.getNodeName())) rootVersion = child.getTextContent().trim();
+}
+matches = "${tinkerpop.version}".equals(rootVersion) && "${project.version}".equals(rootVersion);
+if (!matches) print("Version mismatch: root project version " + rootVersion
+        + ", tinkerpop.version ${tinkerpop.version}, gremlin-dart project version ${project.version}"
+        + " (tinkerpop.version and the gremlin-dart version must both equal the root project version)");
+matches
+]]></condition>
+                                    <message>tinkerpop.version ${tinkerpop.version} and project version ${project.version} must both equal the root project version in ../../pom.xml</message>
+                                </evaluateBeanshell>
+                            </rules>
+                        </configuration>
+                    </execution>
+                </executions>
+            </plugin>
+            <!-- Runs the DartTranslateVisitor tests in src/test/java -->
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-surefire-plugin</artifactId>
+                <version>3.5.6</version>
             </plugin>
             <!-- Generate test/feature/gremlin.dart from .feature files via DartTranslateVisitor -->
             <plugin>

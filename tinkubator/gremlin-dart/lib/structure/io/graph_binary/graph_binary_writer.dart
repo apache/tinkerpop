@@ -45,9 +45,9 @@ class GraphBinaryWriter {
     if (message.transactionId != null) {
       fields['transactionId'] = message.transactionId;
     }
-    if (message.bindings != null) fields['bindings'] = message.bindings;
-    if (message.timeoutMs != null) {
-      fields['evaluationTimeout'] = message.timeoutMs;
+    if (message.parameters != null) fields['parameters'] = message.parameters;
+    if (message.timeoutMillis != null) {
+      fields['timeoutMillis'] = message.timeoutMillis;
     }
     if (message.materializeProperties != null) {
       fields['materializeProperties'] = message.materializeProperties;
@@ -144,7 +144,8 @@ class _GraphBinaryValueWriter {
       writeEnum(value);
     } else {
       throw ArgumentError(
-          'Unsupported GraphBinary value: ${value.runtimeType}');
+        'Unsupported GraphBinary value: ${value.runtimeType}',
+      );
     }
   }
 
@@ -173,7 +174,10 @@ class _GraphBinaryValueWriter {
   void writeShort(int value, {bool fullyQualified = true}) {
     if (value < -32768 || value > 32767) {
       throw ArgumentError.value(
-          value, 'value', 'GShort must be in range -32768..32767');
+        value,
+        'value',
+        'GShort must be in range -32768..32767',
+      );
     }
     _writeHeader(DataType.short, fullyQualified);
     final data = ByteData(2)..setInt16(0, value, Endian.big);
@@ -188,7 +192,10 @@ class _GraphBinaryValueWriter {
   void writeByte(int value, {bool fullyQualified = true}) {
     if (value < -128 || value > 127) {
       throw ArgumentError.value(
-          value, 'value', 'GByte must be in range -128..127');
+        value,
+        'value',
+        'GByte must be in range -128..127',
+      );
     }
     _writeHeader(DataType.byte_, fullyQualified);
     addByte(value);
@@ -217,7 +224,8 @@ class _GraphBinaryValueWriter {
     _writeInt32Bare(utc.year);
     addByte(utc.month);
     addByte(utc.day);
-    final nanos = BigInt.from(utc.hour * 3600 + utc.minute * 60 + utc.second) *
+    final nanos =
+        BigInt.from(utc.hour * 3600 + utc.minute * 60 + utc.second) *
             BigInt.from(1000000000) +
         BigInt.from(utc.millisecond * 1000000 + utc.microsecond * 1000);
     _writeInt64BareBig(nanos);
@@ -421,8 +429,9 @@ class _GraphBinaryValueWriter {
       'Merge' => DataType.merge,
       'T' => DataType.t,
       'GType' => DataType.gType,
-      _ =>
-        throw ArgumentError('Unsupported GraphBinary enum: ${value.typeName}'),
+      _ => throw ArgumentError(
+        'Unsupported GraphBinary enum: ${value.typeName}',
+      ),
     };
     _writeHeader(type, fullyQualified);
     // Normalize gremlin-lang Direction aliases to canonical Java enum names.

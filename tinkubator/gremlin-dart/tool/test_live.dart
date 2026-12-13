@@ -30,43 +30,72 @@ import '../lib/process/anonymous_traversal.dart';
 void main() async {
   // Bindings
   await _test('bind int', 'g.V(vid)', 'gmodern', bindings: {'vid': 1});
-  await _test('bind string', 'g.V().has("name", n)', 'gmodern',
-      bindings: {'n': 'marko'});
-  await _test('bind uuid property roundtrip',
-      'g.addV("probe").property("uuid", v).values("uuid")', 'ggraph',
-      bindings: {
-        'v': UuidValue.fromString('47af10b8-58cc-4372-a567-0e02b2c3d479'),
-      });
-  await _test('bind binary property roundtrip',
-      'g.addV("probe").property("blob", v).values("blob")', 'ggraph',
-      bindings: {
-        'v': Uint8List.fromList([1, 2, 3]),
-      });
-  await _test('bind duration property roundtrip',
-      'g.addV("probe").property("length", v).values("length")', 'ggraph',
-      bindings: {
-        'v': const Duration(seconds: 9),
-      });
+  await _test(
+    'bind string',
+    'g.V().has("name", n)',
+    'gmodern',
+    bindings: {'n': 'marko'},
+  );
+  await _test(
+    'bind uuid property roundtrip',
+    'g.addV("probe").property("uuid", v).values("uuid")',
+    'ggraph',
+    bindings: {
+      'v': UuidValue.fromString('47af10b8-58cc-4372-a567-0e02b2c3d479'),
+    },
+  );
+  await _test(
+    'bind binary property roundtrip',
+    'g.addV("probe").property("blob", v).values("blob")',
+    'ggraph',
+    bindings: {
+      'v': Uint8List.fromList([1, 2, 3]),
+    },
+  );
+  await _test(
+    'bind duration property roundtrip',
+    'g.addV("probe").property("length", v).values("length")',
+    'ggraph',
+    bindings: {'v': const Duration(seconds: 9)},
+  );
 
   // Sack with different numeric literals
-  await _test('sack 0.5f',
-      'g.withSack(2147483647i).inject(0.5f).sack(div).sack()', 'gmodern');
-  await _test('sack 0.5D',
-      'g.withSack(2147483647i).inject(0.5D).sack(div).sack()', 'gmodern');
+  await _test(
+    'sack 0.5f',
+    'g.withSack(2147483647i).inject(0.5f).sack(div).sack()',
+    'gmodern',
+  );
+  await _test(
+    'sack 0.5D',
+    'g.withSack(2147483647i).inject(0.5D).sack(div).sack()',
+    'gmodern',
+  );
 
   // Conjoin edge cases
   await _test(
-      'conjoin [null,null]', 'g.inject([null,null]).conjoin("+")', 'ggraph');
+    'conjoin [null,null]',
+    'g.inject([null,null]).conjoin("+")',
+    'ggraph',
+  );
   await _test(
-      'conjoin null,null', 'g.inject(null, null).conjoin("+")', 'ggraph');
+    'conjoin null,null',
+    'g.inject(null, null).conjoin("+")',
+    'ggraph',
+  );
 
   // BigInt / BigDecimal binding round-trips
-  await _test('bind BigInt roundtrip',
-      'g.addV("probe").property("n", v).values("n")', 'ggraph',
-      bindings: {'v': BigInt.parse('123456789012345678901234567890')});
-  await _test('bind GDecimal roundtrip',
-      'g.addV("probe").property("d", v).values("d")', 'ggraph',
-      bindings: {'v': GDecimal(27, BigInt.parse('3141592653589793238462643383'))});
+  await _test(
+    'bind BigInt roundtrip',
+    'g.addV("probe").property("n", v).values("n")',
+    'ggraph',
+    bindings: {'v': BigInt.parse('123456789012345678901234567890')},
+  );
+  await _test(
+    'bind GDecimal roundtrip',
+    'g.addV("probe").property("d", v).values("d")',
+    'ggraph',
+    bindings: {'v': GDecimal(27, BigInt.parse('3141592653589793238462643383'))},
+  );
 
   // Transactions
   await _testTransactionCommit();
@@ -78,10 +107,14 @@ void main() async {
   await _testBeginWithUserProvidedTransactionId();
 }
 
-Future<void> _test(String name, String gremlin, String g,
-    {Map<String, dynamic>? bindings}) async {
+Future<void> _test(
+  String name,
+  String gremlin,
+  String g, {
+  Map<String, dynamic>? bindings,
+}) async {
   final builder = RequestMessage.build(gremlin).addG(g).addBulkResults(true);
-  if (bindings != null) builder.addBindings(bindings);
+  if (bindings != null) builder.addParameters(bindings);
   final c = Connection('http://localhost:45940/gremlin');
   try {
     final rs = await c.submit(builder.create());
@@ -174,10 +207,9 @@ Future<void> _testTransactionInvalidCommit() async {
   final connection = Connection('http://localhost:45940/gremlin');
   try {
     final rs = await connection.submit(
-      RequestMessage.build('g.tx().commit()')
-          .addG('gtx')
-          .addTransactionId('fake-id')
-          .create(),
+      RequestMessage.build(
+        'g.tx().commit()',
+      ).addG('gtx').addTransactionId('fake-id').create(),
     );
     print('[tx invalid commit] UNEXPECTED SUCCESS -> ${rs.items}');
   } catch (e) {
@@ -191,10 +223,9 @@ Future<void> _testTransactionInvalidRollback() async {
   final connection = Connection('http://localhost:45940/gremlin');
   try {
     final rs = await connection.submit(
-      RequestMessage.build('g.tx().rollback()')
-          .addG('gtx')
-          .addTransactionId('fake-id')
-          .create(),
+      RequestMessage.build(
+        'g.tx().rollback()',
+      ).addG('gtx').addTransactionId('fake-id').create(),
     );
     print('[tx invalid rollback] UNEXPECTED SUCCESS -> ${rs.items}');
   } catch (e) {
@@ -225,10 +256,9 @@ Future<void> _testTransactionTraversalAfterCommitWithStaleId() async {
     }
 
     final rs = await raw.submit(
-      RequestMessage.build('g.V().count()')
-          .addG('gtx')
-          .addTransactionId(txId)
-          .create(),
+      RequestMessage.build(
+        'g.V().count()',
+      ).addG('gtx').addTransactionId(txId).create(),
     );
     print('[tx stale id after commit] UNEXPECTED SUCCESS -> ${rs.items}');
   } catch (e) {
@@ -243,10 +273,9 @@ Future<void> _testBeginWithUserProvidedTransactionId() async {
   final connection = Connection('http://localhost:45940/gremlin');
   try {
     final rs = await connection.submit(
-      RequestMessage.build('g.tx().begin()')
-          .addG('gtx')
-          .addTransactionId('fake-begin-id')
-          .create(),
+      RequestMessage.build(
+        'g.tx().begin()',
+      ).addG('gtx').addTransactionId('fake-begin-id').create(),
     );
     print('[tx begin with user id] UNEXPECTED SUCCESS -> ${rs.items}');
   } catch (e) {

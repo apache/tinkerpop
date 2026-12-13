@@ -46,7 +46,8 @@ class GraphBinaryReader {
     final version = reader.readUint8();
     if (version != _version) {
       throw FormatException(
-          'Unsupported GraphBinary version: 0x${version.toRadixString(16)}');
+        'Unsupported GraphBinary version: 0x${version.toRadixString(16)}',
+      );
     }
 
     final bulked = reader.readUint8() == 0x01;
@@ -58,8 +59,10 @@ class GraphBinaryReader {
       if (bulked) {
         // bulk count is a fully-typed value (type + flag + int64), not raw bytes
         final bulk = reader.readAny();
-        data.add(
-            {'v': value, 'bulk': bulk is int ? bulk : (bulk as num).toInt()});
+        data.add({
+          'v': value,
+          'bulk': bulk is int ? bulk : (bulk as num).toInt(),
+        });
       } else {
         data.add(value);
       }
@@ -181,7 +184,8 @@ class _GraphBinaryValueReader {
     final type = DataType.fromCode(typeCode);
     if (type == null) {
       throw FormatException(
-          'Unknown GraphBinary type 0x${typeCode.toRadixString(16)} at $position');
+        'Unknown GraphBinary type 0x${typeCode.toRadixString(16)} at $position',
+      );
     }
 
     final valueFlag = readUint8();
@@ -194,8 +198,9 @@ class _GraphBinaryValueReader {
         // valid - 0x02 marks bulked lists/sets and ordered maps
       } else {
         throw FormatException(
-            'Unexpected value flag 0x${valueFlag.toRadixString(16)} '
-            'for type ${type.name} at $position');
+          'Unexpected value flag 0x${valueFlag.toRadixString(16)} '
+          'for type ${type.name} at $position',
+        );
       }
     }
 
@@ -207,7 +212,8 @@ class _GraphBinaryValueReader {
     if (flag == 0x01) return null;
     if (flag != 0x00) {
       throw FormatException(
-          'Unexpected nullable string flag 0x${flag.toRadixString(16)}');
+        'Unexpected nullable string flag 0x${flag.toRadixString(16)}',
+      );
     }
     return _readString();
   }
@@ -374,8 +380,13 @@ class _GraphBinaryValueReader {
     final outVLabel = _firstLabel(_readList(false));
     readAny();
     final properties = _asProperties(readAny());
-    return Edge(id, Vertex(outVId, outVLabel), label, Vertex(inVId, inVLabel),
-        properties);
+    return Edge(
+      id,
+      Vertex(outVId, outVLabel),
+      label,
+      Vertex(inVId, inVLabel),
+      properties,
+    );
   }
 
   VertexProperty _readVertexProperty() {
@@ -401,7 +412,8 @@ class _GraphBinaryValueReader {
       final propertyCount = readInt32();
       if (propertyCount < 0) {
         throw FormatException(
-            'Negative graph vertex property count: $propertyCount');
+          'Negative graph vertex property count: $propertyCount',
+        );
       }
       final properties = <VertexProperty>[];
       for (var j = 0; j < propertyCount; j++) {
@@ -499,8 +511,15 @@ class _GraphBinaryValueReader {
     final microsecond = (remaining ~/ BigInt.from(1000)).toInt();
 
     return DateTime.utc(
-            year, month, day, hour, minute, second, millisecond, microsecond)
-        .subtract(Duration(seconds: offsetSeconds));
+      year,
+      month,
+      day,
+      hour,
+      minute,
+      second,
+      millisecond,
+      microsecond,
+    ).subtract(Duration(seconds: offsetSeconds));
   }
 
   BigInt _readBigInt() {
@@ -533,7 +552,8 @@ class _GraphBinaryValueReader {
     final codePoint = readInt32();
     if (codePoint < 0 || codePoint > 0x10FFFF) {
       throw FormatException(
-          'Invalid Unicode code point in GraphBinary char: 0x${codePoint.toRadixString(16)}');
+        'Invalid Unicode code point in GraphBinary char: 0x${codePoint.toRadixString(16)}',
+      );
     }
     return String.fromCharCode(codePoint);
   }

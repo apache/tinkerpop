@@ -56,7 +56,9 @@ class FeatureRunner {
     List<List<String>>? pendingTable;
 
     void flushTable() {
-      if (currentStep == null || pendingTable == null || pendingTable!.isEmpty) {
+      if (currentStep == null ||
+          pendingTable == null ||
+          pendingTable!.isEmpty) {
         pendingTable = null;
         return;
       }
@@ -101,13 +103,16 @@ class FeatureRunner {
         continue;
       }
       if (line.startsWith('@')) {
-        pendingTags.addAll(line
-            .split(RegExp(r'\s+'))
-            .where((tag) => tag.isNotEmpty)
-            .map((tag) => tag.substring(1)));
+        pendingTags.addAll(
+          line
+              .split(RegExp(r'\s+'))
+              .where((tag) => tag.isNotEmpty)
+              .map((tag) => tag.substring(1)),
+        );
         continue;
       }
-      if (line.startsWith('Scenario:') || line.startsWith('Scenario Outline:')) {
+      if (line.startsWith('Scenario:') ||
+          line.startsWith('Scenario Outline:')) {
         flushScenario();
         final name = line.substring(line.indexOf(':') + 1).trim();
         currentScenario = FeatureScenarioBuilder(name, {
@@ -140,7 +145,9 @@ class FeatureRunner {
   }
 
   FeatureStep? _parseStep(String line) {
-    final match = RegExp(r'^(Given|When|Then|And|But)\s+(.+)$').firstMatch(line);
+    final match = RegExp(
+      r'^(Given|When|Then|And|But)\s+(.+)$',
+    ).firstMatch(line);
     if (match == null) return null;
     return FeatureStep(match.group(1)!, match.group(2)!);
   }
@@ -154,10 +161,18 @@ class FeatureRunner {
     for (var i = 0; i < inner.length; i++) {
       if (inner[i] == '\\' && i + 1 < inner.length) {
         final next = inner[i + 1];
-        if (next == '|') { buf.write('|'); i++; }
-        else if (next == '\\') { buf.write('\\'); i++; }
-        else if (next == 'n') { buf.write('\n'); i++; }
-        else { buf.write(inner[i]); }
+        if (next == '|') {
+          buf.write('|');
+          i++;
+        } else if (next == '\\') {
+          buf.write('\\');
+          i++;
+        } else if (next == 'n') {
+          buf.write('\n');
+          i++;
+        } else {
+          buf.write(inner[i]);
+        }
       } else if (inner[i] == '|') {
         cells.add(buf.toString().trim());
         buf.clear();

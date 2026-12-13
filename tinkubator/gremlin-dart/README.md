@@ -26,7 +26,7 @@ under the License.
 data-flow language that enables users to succinctly express complex traversals on (or queries of) their application's
 property graph.
 
-Gremlin-Dart implements Gremlin within the Dart language and can be used with Dart 3.x, including in Flutter
+Gremlin-Dart implements Gremlin within the Dart language and can be used with Dart 3.11 or later, including in Flutter
 applications. It targets TinkerPop 4.x and connects to a [Gremlin Server][gs] or other TinkerPop-enabled graph system
 over HTTP, using GraphBinary 4 (`application/vnd.graphbinary-v4.0`) as its serialization format.
 
@@ -62,39 +62,18 @@ Future<void> main() async {
 }
 ```
 
-A longer example is in [example/basic.dart](example/basic.dart).
-
-## Differences from Java Gremlin
-
-Gremlin-Dart follows canonical Gremlin closely, with a few changes forced by the Dart language:
-
-* **Anonymous traversals** use `Anon` instead of `__`, because identifiers beginning with `_` are private in Dart:
-  `g.V().repeat(Anon.out('knows')).times(2)`.
-* **Steps that collide with Dart keywords or core members** take a trailing underscore: `as_()`, `in_()`, `is_()`,
-  `not_()`, `and_()`, `or_()`, `from_()`, `with_()`, `map_()`, `filter_()` and others.
-* **Terminal steps are asynchronous.** `toList()`, `next()` and `iterate()` return a `Future`. `toList<T>()` and
-  `next<T>()` take a type argument for the result type.
-* **Numeric types.** Dart has a single `int` and `double`, so use `GInt`, `GLong`, `GShort`, `GByte`, `GFloat`,
-  `GDouble`, `GDecimal` and `GChar` when the exact Gremlin type matters.
+A longer example is described in [Application Examples](#application-examples).
 
 ## Connecting
 
-`DriverRemoteConnection` connects to a single server. `ConnectionOptions` sets the traversal source name, headers,
-timeouts, connection pool size, TLS, authentication and retries. `SslOptions` and `RetryOptions` are not exported
-from `gremlin_dart.dart` yet, so import them from `driver/connection.dart`:
+`DriverRemoteConnection` connects to a single server at the URL it is given. The traversal source `g` is created
+from it with `traversal().withRemote(conn)`, and `conn.close()` releases its HTTP connections:
 
 ```dart
-import 'package:gremlin_dart/driver/connection.dart' show SslOptions, RetryOptions;
-
-final conn = DriverRemoteConnection(
-  'https://localhost:8182/gremlin',
-  ConnectionOptions(
-    traversalSource: 'g',
-    auth: BasicAuth(username: 'stephen', password: 'password'),
-    ssl: SslOptions(trustedCertificatesPath: 'ca.pem'),
-    retryOptions: RetryOptions(maxAttempts: 5, useExponentialBackoff: true),
-  ),
-);
+final conn = DriverRemoteConnection('http://localhost:8182/gremlin');
+final g = traversal().withRemote(conn);
+final count = await g.V().count().next<int>();
+await conn.close();
 ```
 
 `Cluster` spreads requests over several hosts with round-robin load balancing. It stops sending to a host after a
@@ -110,6 +89,81 @@ final g = traversal().withRemote(cluster.connect());
 final count = await g.V().count().next<int>();
 await cluster.close();
 ```
+
+`ClusterBuilder` also sets the path, TLS, the reconnect interval, the result batch size, the load balancing strategy,
+authentication, retries and the `ConnectionOptions` used for every host.
+
+## Common Imports
+
+The library `package:gremlin_dart/gremlin_dart.dart` exports the traversal API (`traversal()`, `Anon`, `P`,
+`TextP`, the tokens and the strategies), the structure types, and the driver classes. `SslOptions` and
+`RetryOptions` are not exported from it yet, so import them from `driver/connection.dart`. Request interceptors are
+[Dio](https://pub.dev/packages/dio) interceptors, so writing one needs the `dio` package:
+
+```dart
+import 'package:dio/dio.dart' show Interceptor;
+import 'package:gremlin_dart/driver/connection.dart' show SslOptions, RetryOptions;
+import 'package:gremlin_dart/gremlin_dart.dart';
+```
+
+## Configuration
+
+`ConnectionOptions` configures `DriverRemoteConnection`, `Client` and, through `ClusterBuilder.options()`, `Cluster`:
+
+| Option | Default | Description |
+|---|---|---|
+| `traversalSource` | `'g'` | The name of the traversal source on the server. |
+| `headers` | `{}` | HTTP headers added to every request. |
+| `auth` | `null` | `BasicAuth` or `SigV4Auth`, see [Request Interceptors and Authentication](#request-interceptors-and-authentication). |
+| `interceptors` | `[]` | Dio interceptors that see every request. |
+| `connectTimeout` | 30 seconds | Time allowed to open a connection. |
+| `receiveTimeout` | 30 seconds | Time allowed to receive a response. |
+| `idleTimeout` | 30 seconds | Time an unused connection stays open. |
+| `maxConnectionsPerHost` | 8 | Size of the connection pool for each host. |
+| `ssl` | `null` | `SslOptions`: trusted certificates, a client certificate and key, or skipping certificate verification. |
+| `retryOptions` | `null` | `RetryOptions`: number of attempts, delay, exponential backoff and a retry condition. |
+| `enableUserAgentOnConnect` | `true` | Sends the `x-gremlin-useragent` header. |
+| `httpClientAdapter` | `null` | A Dio `HttpClientAdapter` that replaces the default transport. |
+
+```dart
+import 'package:gremlin_dart/driver/connection.dart' show SslOptions, RetryOptions;
+import 'package:gremlin_dart/gremlin_dart.dart';
+
+final conn = DriverRemoteConnection(
+  'https://localhost:8182/gremlin',
+  ConnectionOptions(
+    traversalSource: 'g',
+    auth: BasicAuth(username: 'stephen', password: 'password'),
+    ssl: SslOptions(trustedCertificatesPath: 'ca.pem'),
+    retryOptions: RetryOptions(maxAttempts: 5, useExponentialBackoff: true),
+  ),
+);
+```
+
+## Request Interceptors and Authentication
+
+The `interceptors` option takes [Dio](https://pub.dev/packages/dio) interceptors. They run in list order before the
+request is sent, and can read or change its headers and body:
+
+```dart
+import 'package:dio/dio.dart' show Interceptor, RequestInterceptorHandler, RequestOptions;
+import 'package:gremlin_dart/gremlin_dart.dart' hide RequestOptions;
+
+class TenantHeader extends Interceptor {
+  @override
+  void onRequest(RequestOptions options, RequestInterceptorHandler handler) {
+    options.headers['x-tenant'] = 'example';
+    handler.next(options);
+  }
+}
+
+final conn = DriverRemoteConnection(
+  'http://localhost:8182/gremlin',
+  ConnectionOptions(interceptors: [TenantHeader()]),
+);
+```
+
+`BasicAuth` sends an HTTP `Authorization: Basic` header built from a user name and password.
 
 You may use `SigV4Auth` to sign requests with AWS Signature Version 4 for systems secured that way. Give it the
 region and the service name that the system expects. Credentials come from a `StaticCredentialsProvider` or from
@@ -128,12 +182,29 @@ final conn = DriverRemoteConnection(
 );
 ```
 
-To send a Gremlin string instead of using the DSL, use `Client`:
+Requests are signed after the interceptors in `interceptors` have run, so the signature covers their changes.
+
+## Traversal Strategies
+
+`withStrategies()` adds strategies to the traversal source, and `withoutStrategies()` removes them by class.
+Strategies are applied by the server: Gremlin-Dart sends each one with its configuration as part of the
+`gremlin-lang` string.
 
 ```dart
-final client = Client('http://localhost:8182/gremlin');
-final results = await client.submit('g.V().has("name", n)', bindings: {'n': 'marko'});
-await client.close();
+final conn = DriverRemoteConnection('http://localhost:8182/gremlin');
+final g = traversal().withRemote(conn);
+final partitioned = g.withStrategies(
+  PartitionStrategy(
+    partitionKey: 'partition',
+    writePartition: 'a',
+    readPartitions: ['a'],
+  ),
+);
+await partitioned.addV('person').property('name', 'pat').iterate();
+
+final unoptimized = g.withoutStrategies(CountStrategy);
+final count = await unoptimized.V().count().next<int>();
+await conn.close();
 ```
 
 ## Transactions
@@ -141,17 +212,137 @@ await client.close();
 On a graph that supports transactions, start one from the connection and use the traversal source it returns:
 
 ```dart
+final conn = DriverRemoteConnection('http://localhost:8182/gremlin');
 final tx = conn.tx();
 final gtx = await tx.begin();
 await gtx.addV('person').property('name', 'pat').iterate();
 await tx.commit();
+await conn.close();
+```
+
+`tx.rollback()` discards the changes. `tx.close()` commits an open transaction unless `onClose()` sets another
+`TransactionCloseBehavior`.
+
+## GValue Parameterization
+
+Gremlin-Dart does not support GValue parameterization yet.
+
+## Submitting Scripts
+
+To send a Gremlin string instead of using the DSL, use `Client`. Parameters are sent to the server with the script:
+
+```dart
+final client = Client('http://localhost:8182/gremlin');
+final results = await client.submit('g.V().has("name", n)', parameters: {'n': 'marko'});
+await client.close();
+```
+
+`submit()` returns a `ResultSet` whose `items` hold the results. Its `attributes` hold the transaction id when the
+response carries one. An error status from the server is thrown as a `ResponseError`.
+
+### Per Request Settings
+
+`RequestOptions` sets the traversal source, parameters, language, timeout in milliseconds, batch size,
+bulking, `materializeProperties` and transaction id of a single `Client` request:
+
+```dart
+final client = Client('http://localhost:8182/gremlin');
+final results = await client.submit(
+  'g.V().values("name")',
+  requestOptions: RequestOptions(timeoutMillis: 5000, batchSize: 64),
+);
+await client.close();
+```
+
+When `RequestOptions.parameters` and the `parameters:` argument of `submit()` or `stream()` are both given, the
+driver sends one map of parameters, and the argument's value wins for a key that both contain.
+
+For a traversal, `with_()` on the traversal source sets the same kind of settings. The driver sends the keys
+`timeoutMillis`, `batchSize`, `bulkResults` and `materializeProperties` as settings of the request, and no other
+key becomes a request setting:
+
+```dart
+final conn = DriverRemoteConnection('http://localhost:8182/gremlin');
+final g = traversal().withRemote(conn);
+final names = await g
+    .with_('timeoutMillis', 5000)
+    .V()
+    .values('name')
+    .toList<String>();
+await conn.close();
+```
+
+## Domain Specific Languages
+
+Gremlin-Dart does not support Domain Specific Languages yet.
+
+## Differences
+
+Gremlin-Dart follows canonical Gremlin closely, with a few changes forced by the Dart language:
+
+* **Anonymous traversals** use `Anon` instead of `__`, because identifiers beginning with `_` are private in Dart:
+  `g.V().repeat(Anon.out('knows')).times(2)`.
+* **Steps that collide with Dart keywords or core members** take a trailing underscore: `as_()`, `in_()`, `is_()`,
+  `not_()`, `and_()`, `or_()`, `from_()`, `with_()`, `map_()`, `filter_()` and others.
+* **Terminal steps are asynchronous.** `toList()`, `next()` and `iterate()` return a `Future`. `toList<T>()` and
+  `next<T>()` take a type argument for the result type.
+* **Numeric types.** Dart has a single `int` and `double`, so use `GInt`, `GLong`, `GShort`, `GByte`, `GFloat`,
+  `GDouble`, `GDecimal` and `GChar` when the exact Gremlin type matters.
+
+## Limitations
+
+Gremlin-Dart has no release and is not published to pub.dev. It does not parse Gremlin strings, so a Gremlin string
+can only be sent to the server with `Client`. It supports GraphBinary 4 over HTTP only, and it reads each response in
+full before returning results (see [Streaming](#streaming)). `SslOptions` and `RetryOptions` are not exported from
+`package:gremlin_dart/gremlin_dart.dart`.
+
+## Application Examples
+
+[example/basic.dart](example/basic.dart) connects to the server at `GREMLIN_SERVER_URL` (by default
+`http://localhost:8182/gremlin`), reads people and their names, runs an anonymous traversal inside `repeat()`, and
+reads results from a stream. Run it from `tinkubator/gremlin-dart` against a server that holds the modern graph:
+
+```bash
+GREMLIN_SERVER_URL=http://localhost:8182/gremlin dart run example/basic.dart
+```
+
+`mvn verify` runs it against the test server after the feature tests (see [Building and Testing](#building-and-testing)).
+
+## Provider Defined Types
+
+Gremlin-Dart does not support provider-defined types yet.
+
+## Serialization
+
+Gremlin-Dart reads and writes GraphBinary 4 only. Every request is sent with `Content-Type` and `Accept` set to
+`application/vnd.graphbinary-v4.0`, and the serializer cannot be replaced. GraphSON is not supported.
+
+### Streaming
+
+`Client.stream()` returns a `Stream` of results, and a remote traversal reads its results from such a stream. The
+driver still reads the whole HTTP response before it decodes the first result, so results arrive only after the
+server has finished the response:
+
+```dart
+final client = Client('http://localhost:8182/gremlin');
+await for (final name in client.stream('g.V().values("name")')) {
+  print(name);
+}
+await client.close();
 ```
 
 ## Building and Testing
 
 Gremlin-Dart is not part of the main TinkerPop Maven build, so its Maven commands are run with `-f` from the root of
-the repository. The module needs a local `4.0.0-SNAPSHOT` build of TinkerPop. Building with `mvn clean install` from
-the repository root provides the JVM modules and the Gremlin Server Docker image that the integration tests use.
+the repository. The module needs a local `4.0.0-SNAPSHOT` build of the TinkerPop modules it uses. Build them first
+from the repository root:
+
+```bash
+mvn clean install -DskipTests -pl gremlin-server,gremlin-test,gremlin-language -am
+```
+
+This also builds the Gremlin Server test Docker image that `mvn verify` uses. The build fails early if the version in
+`tinkubator/gremlin-dart/pom.xml` differs from the version of the root `pom.xml`.
 
 The unit tests need only the Dart SDK:
 
@@ -161,6 +352,10 @@ dart pub get
 dart test test/unit/
 ```
 
+`test/unit/readme_snippets_test.dart` checks the Dart examples in this README. It writes every `dart` code block to
+`.dart_tool/readme_snippets/` and runs `dart analyze --fatal-infos` on the files. A block without an `import` or a
+`main` function is placed in an `async` function, with `g` and `conn` declared for it.
+
 The feature tests run the scenarios from `gremlin-test` against a running Gremlin Server. They use the traversals in
 `test/feature/gremlin.dart`, which is generated from the `.feature` files by `build/generate.groovy` and the
 `DartTranslateVisitor` in `src/main/java`. After changing the feature files or the translator, regenerate it:
@@ -169,6 +364,13 @@ The feature tests run the scenarios from `gremlin-test` against a running Gremli
 mvn generate-test-sources -f tinkubator/gremlin-dart/pom.xml
 ```
 
+`DartTranslateVisitor` throws a `TranslatorException` for the Gremlin that Dart cannot express yet, listed with a
+reason and an owner in its `Unsupported` enum. For a scenario that uses one, `build/generate.groovy` writes a
+placeholder that throws `UnsupportedError` with that reason, and lists the scenario in `generatedPlaceholders`.
+`test/unit/placeholders_test.dart` fails when a placeholder is neither skipped by one of the standard tags below nor
+owned by a change that adds the missing API. `mvn test -f tinkubator/gremlin-dart/pom.xml` also runs the translator's
+Java tests in `src/test/java`.
+
 To run all of the tests, including the feature tests and the example, against Gremlin Server in Docker:
 
 ```bash
@@ -176,8 +378,9 @@ mvn verify -f tinkubator/gremlin-dart/pom.xml
 ```
 
 This starts a test server on port 45940 with `docker compose` and runs the unit tests, the feature tests and
-`example/basic.dart` in a `dart:stable` container. Do not run it at the same time as another GLV's integration tests,
-because they all use the same ports and the tests change the server's graphs.
+`example/basic.dart` in a `dart:3.14` container (set `DART_VERSION` to use another Dart image tag). Do not run it at
+the same time as another GLV's integration tests, because they all use the same ports and the tests change the
+server's graphs.
 
 To run the feature tests against a server you started yourself, set `GREMLIN_SERVER_URL`:
 
@@ -187,6 +390,14 @@ GREMLIN_SERVER_URL=http://localhost:45940/gremlin dart test test/feature/ --time
 
 If `GREMLIN_SERVER_URL` is not set and no server is listening on `http://localhost:45940/gremlin`, the feature tests
 are reported as skipped.
+
+A scenario is also reported as skipped when it has one of the tags that every official GLV skips
+(`@AllowNullPropertyValues`, `@MultiLabelDefault`, `@StepWrite`, `@DataGeometry`), or when the registry in
+`test/feature/ignores.dart` lists it or one of its tags. Each registry entry records the failure the scenario showed
+and why it is skipped, and `test/unit/ignores_registry_test.dart` checks that every entry has the fields its kind
+requires. A scenario whose traversal is a placeholder is reported as skipped with the placeholder's reason. The
+feature tests print the registry size and every skipped scenario with its reason when they start and
+when they finish.
 
 [tk]: https://tinkerpop.apache.org
 [gremlin]: https://tinkerpop.apache.org/gremlin.html

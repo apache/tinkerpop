@@ -22,8 +22,8 @@ class Graph {
   final List<Edge> edges;
 
   Graph([Iterable<Vertex>? vertices, Iterable<Edge>? edges])
-      : vertices = List<Vertex>.from(vertices ?? const <Vertex>[]),
-        edges = List<Edge>.from(edges ?? const <Edge>[]);
+    : vertices = List<Vertex>.from(vertices ?? const <Vertex>[]),
+      edges = List<Edge>.from(edges ?? const <Edge>[]);
 
   @override
   String toString() => 'graph[vertices: $vertices, edges: $edges]';
@@ -37,7 +37,7 @@ class Tree extends MapBase<dynamic, Tree> {
   final Map<dynamic, Tree> _children;
 
   Tree([Map<dynamic, Tree>? children])
-      : _children = LinkedHashMap<dynamic, Tree>.from(children ?? const {});
+    : _children = LinkedHashMap<dynamic, Tree>.from(children ?? const {});
 
   @override
   Tree? operator [](Object? key) => _children[key];
@@ -148,8 +148,6 @@ class Path {
   }
 
   @override
-  int get hashCode => Object.hashAll([
-        ...objects,
-        for (final l in labels) Object.hashAll(l),
-      ]);
+  int get hashCode =>
+      Object.hashAll([...objects, for (final l in labels) Object.hashAll(l)]);
 }

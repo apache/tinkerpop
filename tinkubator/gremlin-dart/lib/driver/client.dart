@@ -15,15 +15,17 @@
 // specific language governing permissions and limitations
 // under the License.
 
+import '../process/gremlin_lang.dart';
+import '../process/traversal_strategy.dart';
 import 'connection.dart';
 import 'request_message.dart';
 import 'result_set.dart';
 
 class RequestOptions {
   final String? traversalSource;
-  final Map<String, dynamic>? bindings;
+  final Map<String, dynamic>? parameters;
   final String? language;
-  final int? evaluationTimeout;
+  final int? timeoutMillis;
   final bool? bulkResults;
   final String? materializeProperties;
   final int? batchSize;
@@ -31,14 +33,95 @@ class RequestOptions {
 
   const RequestOptions({
     this.traversalSource,
-    this.bindings,
+    this.parameters,
     this.language,
-    this.evaluationTimeout,
+    this.timeoutMillis,
     this.bulkResults,
     this.materializeProperties,
     this.batchSize,
     this.transactionId,
   });
+
+  /// The options for a request that submits [gremlinLang]. The keys
+  /// `timeoutMillis`, `bulkResults`, `materializeProperties` and `batchSize` of
+  /// its OptionsStrategy entries become request settings, a later strategy
+  /// winning for a key that more than one sets; every other key is ignored.
+  /// `bulkResults` defaults to `true` and `batchSize` to [defaultBatchSize].
+  factory RequestOptions.fromGremlinLang(
+    GremlinLang gremlinLang, {
+    String? transactionId,
+    int? defaultBatchSize,
+  }) {
+    int? timeoutMillis;
+    bool? bulkResults;
+    String? materializeProperties;
+    int? batchSize = defaultBatchSize;
+
+    for (final s in gremlinLang.getOptionsStrategies()) {
+      for (final entry in s.configuration.entries) {
+        switch (entry.key) {
+          case 'timeoutMillis':
+            timeoutMillis = asPlainInt(entry.value) as int?;
+          case 'bulkResults':
+            bulkResults = entry.value as bool?;
+          case 'materializeProperties':
+            materializeProperties = entry.value as String?;
+          case 'batchSize':
+            batchSize = asPlainInt(entry.value) as int?;
+        }
+      }
+    }
+
+    return RequestOptions(
+      timeoutMillis: timeoutMillis,
+      bulkResults: bulkResults ?? true,
+      materializeProperties: materializeProperties,
+      batchSize: batchSize,
+      transactionId: transactionId,
+    );
+  }
+}
+
+/// Builds the request that submits [message] with [requestOptions] and
+/// [parameters]. [traversalSource] is used when [requestOptions] names none.
+/// When both [RequestOptions.parameters] and [parameters] are given they are
+/// merged, the value in [parameters] winning for a key present in both.
+RequestMessage buildRequestMessage(
+  String message,
+  String traversalSource, {
+  Map<String, dynamic>? parameters,
+  RequestOptions? requestOptions,
+}) {
+  final builder = RequestMessage.build(
+    message,
+  ).addG(requestOptions?.traversalSource ?? traversalSource);
+
+  if (requestOptions?.language != null) {
+    builder.addLanguage(requestOptions!.language!);
+  }
+  if (requestOptions?.parameters != null) {
+    builder.addParameters(requestOptions!.parameters!);
+  }
+  if (parameters != null) {
+    builder.addParameters(parameters);
+  }
+  if (requestOptions?.materializeProperties != null) {
+    builder.addMaterializeProperties(requestOptions!.materializeProperties!);
+  }
+  if (requestOptions?.timeoutMillis != null) {
+    builder.addTimeoutMillis(requestOptions!.timeoutMillis!);
+  }
+  if (requestOptions?.bulkResults != null) {
+    builder.addBulkResults(requestOptions!.bulkResults!);
+  }
+  if (requestOptions?.batchSize != null) {
+    builder.addBatchSize(requestOptions!.batchSize!);
+  }
+  if (requestOptions?.transactionId != null) {
+    builder.addTransactionId(requestOptions!.transactionId!);
+  }
+
+  return builder.create();
 }
 
 class Client {
@@ -46,8 +129,8 @@ class Client {
   final ConnectionOptions options;
 
   Client(String url, [ConnectionOptions? options])
-      : options = options ?? const ConnectionOptions(),
-        _connection = Connection(url, options);
+    : options = options ?? const ConnectionOptions(),
+      _connection = Connection(url, options);
 
   bool get isOpen => _connection.isOpen;
 
@@ -55,56 +138,32 @@ class Client {
 
   Future<ResultSet<dynamic>> submit(
     String message, {
-    Map<String, dynamic>? bindings,
+    Map<String, dynamic>? parameters,
     RequestOptions? requestOptions,
   }) {
-    return _connection.submit(_buildRequest(message,
-        bindings: bindings, requestOptions: requestOptions));
+    return _connection.submit(
+      buildRequestMessage(
+        message,
+        options.traversalSource,
+        parameters: parameters,
+        requestOptions: requestOptions,
+      ),
+    );
   }
 
   Stream<dynamic> stream(
     String message, {
-    Map<String, dynamic>? bindings,
+    Map<String, dynamic>? parameters,
     RequestOptions? requestOptions,
   }) {
-    return _connection.stream(_buildRequest(message,
-        bindings: bindings, requestOptions: requestOptions));
-  }
-
-  RequestMessage _buildRequest(
-    String message, {
-    Map<String, dynamic>? bindings,
-    RequestOptions? requestOptions,
-  }) {
-    final builder = RequestMessage.build(message)
-        .addG(requestOptions?.traversalSource ?? options.traversalSource);
-
-    if (requestOptions?.language != null) {
-      builder.addLanguage(requestOptions!.language!);
-    }
-    if (requestOptions?.bindings != null) {
-      builder.addBindings(requestOptions!.bindings!);
-    }
-    if (bindings != null) {
-      builder.addBindings(bindings);
-    }
-    if (requestOptions?.materializeProperties != null) {
-      builder.addMaterializeProperties(requestOptions!.materializeProperties!);
-    }
-    if (requestOptions?.evaluationTimeout != null) {
-      builder.addTimeoutMillis(requestOptions!.evaluationTimeout!);
-    }
-    if (requestOptions?.bulkResults != null) {
-      builder.addBulkResults(requestOptions!.bulkResults!);
-    }
-    if (requestOptions?.batchSize != null) {
-      builder.addBatchSize(requestOptions!.batchSize!);
-    }
-    if (requestOptions?.transactionId != null) {
-      builder.addTransactionId(requestOptions!.transactionId!);
-    }
-
-    return builder.create();
+    return _connection.stream(
+      buildRequestMessage(
+        message,
+        options.traversalSource,
+        parameters: parameters,
+        requestOptions: requestOptions,
+      ),
+    );
   }
 
   Future<void> close() => _connection.close();

@@ -33,7 +33,7 @@ class CucumberWorld {
   Set<String> tags = <String>{};
 
   CucumberWorld(this.serverUrl, [Map<String, DataGraph>? graphDataMap])
-      : graphDataMap = graphDataMap ?? <String, DataGraph>{};
+    : graphDataMap = graphDataMap ?? <String, DataGraph>{};
 
   Map<String, dynamic> sideEffects = <String, dynamic>{};
 
@@ -66,7 +66,7 @@ class DataGraph {
     Map<String, Vertex>? vertices,
     Map<String, Edge>? edges,
     Map<String, VertexProperty>? vertexProperties,
-  })  : vertices = vertices ?? <String, Vertex>{},
-        edges = edges ?? <String, Edge>{},
-        vertexProperties = vertexProperties ?? <String, VertexProperty>{};
+  }) : vertices = vertices ?? <String, Vertex>{},
+       edges = edges ?? <String, Edge>{},
+       vertexProperties = vertexProperties ?? <String, VertexProperty>{};
 }

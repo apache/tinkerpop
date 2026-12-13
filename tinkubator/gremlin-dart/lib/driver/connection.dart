@@ -174,23 +174,21 @@ class ConnectionOptions {
     HttpClientAdapter? httpClientAdapter,
     SslOptions? ssl,
     RetryOptions? retryOptions,
-  }) =>
-      ConnectionOptions(
-        enableUserAgentOnConnect:
-            enableUserAgentOnConnect ?? this.enableUserAgentOnConnect,
-        headers: headers ?? this.headers,
-        traversalSource: traversalSource ?? this.traversalSource,
-        auth: auth ?? this.auth,
-        interceptors: interceptors ?? this.interceptors,
-        connectTimeout: connectTimeout ?? this.connectTimeout,
-        receiveTimeout: receiveTimeout ?? this.receiveTimeout,
-        idleTimeout: idleTimeout ?? this.idleTimeout,
-        maxConnectionsPerHost:
-            maxConnectionsPerHost ?? this.maxConnectionsPerHost,
-        httpClientAdapter: httpClientAdapter ?? this.httpClientAdapter,
-        ssl: ssl ?? this.ssl,
-        retryOptions: retryOptions ?? this.retryOptions,
-      );
+  }) => ConnectionOptions(
+    enableUserAgentOnConnect:
+        enableUserAgentOnConnect ?? this.enableUserAgentOnConnect,
+    headers: headers ?? this.headers,
+    traversalSource: traversalSource ?? this.traversalSource,
+    auth: auth ?? this.auth,
+    interceptors: interceptors ?? this.interceptors,
+    connectTimeout: connectTimeout ?? this.connectTimeout,
+    receiveTimeout: receiveTimeout ?? this.receiveTimeout,
+    idleTimeout: idleTimeout ?? this.idleTimeout,
+    maxConnectionsPerHost: maxConnectionsPerHost ?? this.maxConnectionsPerHost,
+    httpClientAdapter: httpClientAdapter ?? this.httpClientAdapter,
+    ssl: ssl ?? this.ssl,
+    retryOptions: retryOptions ?? this.retryOptions,
+  );
 }
 
 class _RawResponse {
@@ -199,7 +197,11 @@ class _RawResponse {
   final String? transactionId;
   final Uint8List bodyBytes;
   const _RawResponse(
-      this.statusCode, this.contentType, this.transactionId, this.bodyBytes);
+    this.statusCode,
+    this.contentType,
+    this.transactionId,
+    this.bodyBytes,
+  );
 }
 
 class Connection {
@@ -215,17 +217,20 @@ class Connection {
   bool isOpen = true;
 
   Connection(this.url, [ConnectionOptions? options])
-      : options = options ?? const ConnectionOptions(),
-        _reader = GraphBinaryReader(),
-        _writer = GraphBinaryWriter() {
-    _dio = Dio(BaseOptions(
-      connectTimeout: this.options.connectTimeout,
-      receiveTimeout: this.options.receiveTimeout,
-      // Let our own _handleResponse deal with non-2xx status codes.
-      validateStatus: (_) => true,
-    ));
+    : options = options ?? const ConnectionOptions(),
+      _reader = GraphBinaryReader(),
+      _writer = GraphBinaryWriter() {
+    _dio = Dio(
+      BaseOptions(
+        connectTimeout: this.options.connectTimeout,
+        receiveTimeout: this.options.receiveTimeout,
+        // Let our own _handleResponse deal with non-2xx status codes.
+        validateStatus: (_) => true,
+      ),
+    );
 
-    _dio.httpClientAdapter = this.options.httpClientAdapter ??
+    _dio.httpClientAdapter =
+        this.options.httpClientAdapter ??
         _TrailerTolerantAdapter(
           idleTimeout: this.options.idleTimeout,
           connectTimeout: this.options.connectTimeout,
@@ -251,22 +256,29 @@ class Connection {
 
   Future<void> open() async {}
 
-  Future<ResultSet<dynamic>> submit(RequestMessage request,
-      {CancelToken? cancelToken}) async {
+  Future<ResultSet<dynamic>> submit(
+    RequestMessage request, {
+    CancelToken? cancelToken,
+  }) async {
     final body = _writer.writeRequest(request);
     final response = await _makeHttpRequest(request, body, cancelToken);
     return _handleResponse(response);
   }
 
-  Stream<dynamic> stream(RequestMessage request,
-      {CancelToken? cancelToken}) async* {
+  Stream<dynamic> stream(
+    RequestMessage request, {
+    CancelToken? cancelToken,
+  }) async* {
     final body = _writer.writeRequest(request);
     final response = await _makeHttpRequest(request, body, cancelToken);
     yield* _streamResponse(response);
   }
 
   Future<_RawResponse> _makeHttpRequest(
-      RequestMessage request, Uint8List body, CancelToken? cancelToken) async {
+    RequestMessage request,
+    Uint8List body,
+    CancelToken? cancelToken,
+  ) async {
     final reqHeaders = <String, String>{
       'Content-Type': _writer.mimeType,
       'Accept': _reader.mimeType,
@@ -335,7 +347,8 @@ class Connection {
     final deserialized = await _reader.readResponse(response.bodyBytes);
 
     ResponseError.throwIfFailed(
-        deserialized['status'] as Map<String, dynamic>?);
+      deserialized['status'] as Map<String, dynamic>?,
+    );
 
     final result = deserialized['result'];
     final bulked = result['bulked'] as bool? ?? false;
@@ -367,8 +380,12 @@ class Connection {
     yield* _reader.readResponseStream(Stream.value(response.bodyBytes));
   }
 
-  Future<void> _throwResponseError(int statusCode, String? contentType,
-      Uint8List body, String reasonPhrase) async {
+  Future<void> _throwResponseError(
+    int statusCode,
+    String? contentType,
+    Uint8List body,
+    String reasonPhrase,
+  ) async {
     final message = 'Server returned HTTP $statusCode: $reasonPhrase';
     try {
       if (contentType != null && contentType.startsWith(_reader.mimeType)) {
@@ -386,7 +403,8 @@ class Connection {
       throw ResponseError(
         message,
         statusCode: statusCode,
-        serverMessage: status?['message'] as String? ??
+        serverMessage:
+            status?['message'] as String? ??
             decoded['message'] as String? ??
             decoded['error'] as String? ??
             reasonPhrase,
@@ -421,7 +439,11 @@ class _TrailerTolerantAdapter implements HttpClientAdapter {
     required int maxConnectionsPerHost,
     SslOptions? ssl,
   }) : _client = _buildClient(
-            idleTimeout, connectTimeout, maxConnectionsPerHost, ssl);
+         idleTimeout,
+         connectTimeout,
+         maxConnectionsPerHost,
+         ssl,
+       );
 
   static io.HttpClient _buildClient(
     Duration idleTimeout,
@@ -432,7 +454,8 @@ class _TrailerTolerantAdapter implements HttpClientAdapter {
     io.SecurityContext? ctx;
 
     if (ssl != null) {
-      final needsCtx = ssl.trustedCertificates != null ||
+      final needsCtx =
+          ssl.trustedCertificates != null ||
           ssl.trustedCertificatesPath != null ||
           ssl.clientCertificate != null ||
           ssl.clientCertificatePath != null ||
@@ -455,11 +478,15 @@ class _TrailerTolerantAdapter implements HttpClientAdapter {
         }
 
         if (ssl.privateKey != null) {
-          ctx.usePrivateKeyBytes(ssl.privateKey!,
-              password: ssl.privateKeyPassword);
+          ctx.usePrivateKeyBytes(
+            ssl.privateKey!,
+            password: ssl.privateKeyPassword,
+          );
         } else if (ssl.privateKeyPath != null) {
-          ctx.usePrivateKey(ssl.privateKeyPath!,
-              password: ssl.privateKeyPassword);
+          ctx.usePrivateKey(
+            ssl.privateKeyPath!,
+            password: ssl.privateKeyPassword,
+          );
         }
       }
     }
@@ -493,16 +520,18 @@ class _TrailerTolerantAdapter implements HttpClientAdapter {
     // actually be aborted; without wiring it up, cancel() has no effect on the
     // underlying socket and the request/response runs to completion anyway.
     var done = false;
-    unawaited(cancelFuture?.then((error) {
-      if (done) return;
-      ioReq.abort(
-        DioException(
-          requestOptions: options,
-          type: DioExceptionType.cancel,
-          error: error,
-        ),
-      );
-    }));
+    unawaited(
+      cancelFuture?.then((error) {
+        if (done) return;
+        ioReq.abort(
+          DioException(
+            requestOptions: options,
+            type: DioExceptionType.cancel,
+            error: error,
+          ),
+        );
+      }),
+    );
 
     try {
       if (requestStream != null) {
@@ -550,7 +579,8 @@ class _TrailerTolerantAdapter implements HttpClientAdapter {
   static Uint8List _decodeChunked(Uint8List raw) {
     if (raw.isEmpty) return raw;
     final first = raw[0];
-    final isHex = (first >= 0x30 && first <= 0x39) ||
+    final isHex =
+        (first >= 0x30 && first <= 0x39) ||
         (first >= 0x41 && first <= 0x46) ||
         (first >= 0x61 && first <= 0x66);
     if (!isHex) return raw;
@@ -605,7 +635,9 @@ class RetryInterceptor extends Interceptor {
 
   @override
   Future<void> onError(
-      DioException err, ErrorInterceptorHandler handler) async {
+    DioException err,
+    ErrorInterceptorHandler handler,
+  ) async {
     final attempt = (err.requestOptions.extra['_attempt'] as int?) ?? 0;
     if (attempt < options.maxAttempts - 1 && _shouldRetry(err)) {
       final wait = options.useExponentialBackoff
@@ -618,9 +650,11 @@ class RetryInterceptor extends Interceptor {
       try {
         handler.resolve(await _dio.fetch<dynamic>(cloned));
       } catch (e) {
-        handler.next(e is DioException
-            ? e
-            : DioException(requestOptions: cloned, error: e));
+        handler.next(
+          e is DioException
+              ? e
+              : DioException(requestOptions: cloned, error: e),
+        );
       }
       return;
     }

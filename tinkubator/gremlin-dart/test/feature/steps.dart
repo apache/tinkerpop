@@ -25,24 +25,46 @@ import 'cucumber_world.dart';
 import 'feature_runner.dart';
 import 'gremlin.dart';
 import 'graph_setup.dart';
+import 'ignores.dart';
 import 'value_parser.dart';
 
-const skipTags = <String>{
-  'GraphComputerOnly',
-  'AllowNullPropertyValues',
-  'StepRead',
-  'StepWrite',
-  'DataChar',
-  'WithReservedKeysVerificationStrategy',
-  // These scenarios use gremlin-lang literal forms that the beta.2 server
-  // parser rejects after the driver submits the generated traversal.
-  'SupportsDuration',
-  'SupportsBinary',
-  'SupportsChar',
-  // SupportsBigInteger / SupportsBigDecimal are NOT used as tags in any
-  // feature file — BigInt/BigDecimal scenarios run under DataBigInt /
-  // DataBigDecimal and already pass.  Removed to avoid confusion.
+/// The tags every official GLV skips, with the reason. Every other scenario
+/// runs unless test/feature/ignores.dart names it or one of its tags.
+const skipTags = <String, String>{
+  'AllowNullPropertyValues':
+      'the GLV suites do not test a graph that allows null property values',
+  'MultiLabelDefault':
+      'the GLV suites do not test a graph that defaults to multi-label output',
+  'StepWrite':
+      'io() writes a file on the server, which the GLV suites do not check',
+  'DataGeometry': 'geometry values cannot be serialized by the GLVs',
 };
+
+/// Why a scenario is not run, or null when it runs: one of [skipTags], or its
+/// entry in the ignore registry.
+String? scenarioSkipReason(FeatureScenario scenario) {
+  for (final entry in skipTags.entries) {
+    if (scenario.tags.contains(entry.key)) {
+      return 'tagged @${entry.key}: ${entry.value}';
+    }
+  }
+  final ignore = findIgnore(scenario.name, scenario.tags);
+  if (ignore == null) return null;
+  return 'ignored by ${ignore.key} in test/feature/ignores.dart '
+      '(${ignore.describe})';
+}
+
+/// Why a scenario whose generated traversal is a translator placeholder is not
+/// run, or null when the generator translated it. [scenarioKey] has the form
+/// '<feature path>::<scenario name>' that gremlin.dart uses.
+String? placeholderSkipReason(String scenarioKey) {
+  final placeholder = generatedPlaceholders[scenarioKey];
+  if (placeholder == null) return null;
+  final owner = placeholder.owner;
+  return owner == null
+      ? 'placeholder: ${placeholder.reason}'
+      : 'placeholder, owner: $owner: ${placeholder.reason}';
+}
 
 class FeatureSteps {
   final CucumberWorld world;
@@ -70,33 +92,40 @@ class FeatureSteps {
       return;
     }
 
-    final parameterMatch =
-        RegExp(r'^using the parameter (\w+) defined as "(.*)"$')
-            .firstMatch(text);
+    final parameterMatch = RegExp(
+      r'^using the parameter (\w+) defined as "(.*)"$',
+    ).firstMatch(text);
     if (parameterMatch != null) {
-      world.params[parameterMatch.group(1)!] = ValueParser(world)
-          .parse(parameterMatch.group(2)!.replaceAll(r'\"', '"'));
+      world.params[parameterMatch.group(1)!] = ValueParser(
+        world,
+      ).parse(parameterMatch.group(2)!.replaceAll(r'\"', '"'));
       return;
     }
 
-    final sideEffectMatch =
-        RegExp(r'^using the side effect (\w+) defined as "(.*)"$')
-            .firstMatch(text);
+    final sideEffectMatch = RegExp(
+      r'^using the side effect (\w+) defined as "(.*)"$',
+    ).firstMatch(text);
     if (sideEffectMatch != null) {
-      world.sideEffects[sideEffectMatch.group(1)!] = ValueParser(world)
-          .parse(sideEffectMatch.group(2)!.replaceAll(r'\"', '"'));
+      world.sideEffects[sideEffectMatch.group(1)!] = ValueParser(
+        world,
+      ).parse(sideEffectMatch.group(2)!.replaceAll(r'\"', '"'));
       return;
     }
 
-    if (text == 'the traversal of') {
+    // The intent documents the scenario for readers; all four official GLVs
+    // treat it as a no-op.
+    if (text == 'the intent' || text == 'the traversal of') {
       return;
     }
 
     if (text == 'the graph initializer of') {
       await _executeGraphInitializer(step.docString ?? '');
-      // Refresh vertex/edge lookups for empty graph so v[name].id params resolve correctly
-      if (world.graphName == 'empty') {
-        await graphSetup.refreshEmptyGraph(world.graphDataMap['empty']!);
+      // Refresh vertex/edge lookups for an emptied graph so v[name].id params
+      // resolve correctly.
+      if (emptiedGraphs.contains(world.graphName)) {
+        await graphSetup.refreshEmptyGraph(
+          world.graphDataMap[world.graphName]!,
+        );
       }
       return;
     }
@@ -117,8 +146,9 @@ class FeatureSteps {
       return;
     }
 
-    final countMatch =
-        RegExp(r'^the result should have a count of (\d+)$').firstMatch(text);
+    final countMatch = RegExp(
+      r'^the result should have a count of (\d+)$',
+    ).firstMatch(text);
     if (countMatch != null) {
       _assertNoError();
       final expected = int.parse(countMatch.group(1)!);
@@ -176,20 +206,22 @@ class FeatureSteps {
       final expectedText = errorMsgMatch.group(1)!.replaceAll(r'\"', '"');
       if (world.errorMessage == null) {
         fail(
-            'Expected traversal to raise an error containing "$expectedText" but it succeeded');
+          'Expected traversal to raise an error containing "$expectedText" but it succeeded',
+        );
       }
-      expect(world.errorMessage, contains(expectedText),
-          reason: 'Error message should contain "$expectedText"');
+      expect(
+        world.errorMessage,
+        contains(expectedText),
+        reason: 'Error message should contain "$expectedText"',
+      );
       return;
     }
 
-    final graphCountMatch =
-        RegExp(r'^the graph should return (\d+) for count of "(.*)"$')
-            .firstMatch(text);
+    final graphCountMatch = RegExp(
+      r'^the graph should return (\d+) for count of "(.*)"$',
+    ).firstMatch(text);
     if (graphCountMatch != null) {
-      await _assertGraphCount(
-        int.parse(graphCountMatch.group(1)!),
-      );
+      await _assertGraphCount(int.parse(graphCountMatch.group(1)!));
       return;
     }
 
@@ -203,15 +235,23 @@ class FeatureSteps {
     throw UnsupportedError('Unsupported feature step: $text');
   }
 
-  Future<void> _chooseGraph(String graphName) async {
+  Future<void> _chooseGraph(String name) async {
+    // @MultiLabel scenarios on the empty graph run on gmultilabel, as
+    // gremlin-go and gremlin-python route them.
+    final graphName = name == 'empty' && world.tags.contains('MultiLabel')
+        ? 'multilabel'
+        : name;
     world.graphName = graphName;
     final graph = world.graphDataMap[graphName];
     if (graph == null) throw StateError('Unknown graph: $graphName');
+    // @GraphComputerOnly scenarios are not routed through withComputer() yet:
+    // GraphTraversalSource has no withComputer(), so the registry lists each
+    // one that fails without it.
     world.g = traversal()
         .withRemote(graph.connection)
         .with_('language', 'gremlin-lang');
-    if (graphName == 'empty') {
-      await graphSetup.cleanEmptyGraph();
+    if (emptiedGraphs.contains(graphName)) {
+      await graphSetup.cleanEmptyGraph(graphTraversalSources[graphName]!);
       graph.vertices = <String, Vertex>{};
       graph.edges = <String, Edge>{};
       graph.vertexProperties = <String, VertexProperty>{};
@@ -279,7 +319,8 @@ class FeatureSteps {
     );
     if (traversal is! GraphTraversal) {
       throw StateError(
-          'Generated traversal returned ${traversal.runtimeType} instead of GraphTraversal');
+        'Generated traversal returned ${traversal.runtimeType} instead of GraphTraversal',
+      );
     }
     world.generatedTraversalIndex++;
     return traversal;
@@ -298,22 +339,26 @@ class FeatureSteps {
     final traversal = _takeGeneratedTraversal();
     if (traversal != null) return traversal;
     throw StateError(
-        'No generated traversal for scenario ${world.scenarioName} '
-        '(script ${world.generatedTraversalIndex}) while executing $context; '
-        're-run build/generate.groovy');
+      'No generated traversal for scenario ${world.scenarioName} '
+      '(script ${world.generatedTraversalIndex}) while executing $context; '
+      're-run build/generate.groovy',
+    );
   }
 
   void _assertGeneratedTraversalsConsumed() {
     final traversals = generatedTraversals[world.scenarioKey];
     if (traversals == null) {
       throw StateError(
-          'No generated traversals for scenario ${world.scenarioName}; '
-          're-run build/generate.groovy');
+        'No generated traversals for scenario ${world.scenarioName}; '
+        're-run build/generate.groovy',
+      );
     }
     if (world.generatedTraversalIndex != traversals.length) {
-      throw StateError('Scenario ${world.scenarioName} consumed '
-          '${world.generatedTraversalIndex} of ${traversals.length} '
-          'generated traversals');
+      throw StateError(
+        'Scenario ${world.scenarioName} consumed '
+        '${world.generatedTraversalIndex} of ${traversals.length} '
+        'generated traversals',
+      );
     }
   }
 
@@ -325,24 +370,35 @@ class FeatureSteps {
 
   void _assertTable(List<Map<String, String>> table, {required bool ordered}) {
     _assertNoError();
-    expect(world.result.length, table.length,
-        reason: 'result: ${world.result}');
-    final expected =
-        table.map((row) => ValueParser(world).parse(row['result']!)).toList();
+    expect(
+      world.result.length,
+      table.length,
+      reason: 'result: ${world.result}',
+    );
+    final expected = table
+        .map((row) => ValueParser(world).parse(row['result']!))
+        .toList();
     if (ordered) {
       for (var i = 0; i < expected.length; i++) {
-        expect(_deepEquals(world.result[i], expected[i]), isTrue,
-            reason: 'expected ${expected[i]} but got ${world.result[i]}');
+        expect(
+          _deepEquals(world.result[i], expected[i]),
+          isTrue,
+          reason: 'expected ${expected[i]} but got ${world.result[i]}',
+        );
       }
       return;
     }
 
     final remaining = List<dynamic>.from(world.result);
     for (final expectedValue in expected) {
-      final index =
-          remaining.indexWhere((actual) => _deepEquals(actual, expectedValue));
-      expect(index, isNonNegative,
-          reason: 'expected $expectedValue in ${world.result}');
+      final index = remaining.indexWhere(
+        (actual) => _deepEquals(actual, expectedValue),
+      );
+      expect(
+        index,
+        isNonNegative,
+        reason: 'expected $expectedValue in ${world.result}',
+      );
       remaining.removeAt(index);
     }
     expect(remaining, isEmpty);
@@ -350,17 +406,23 @@ class FeatureSteps {
 
   void _assertSubset(List<Map<String, String>> table) {
     _assertNoError();
-    final expected =
-        table.map((row) => ValueParser(world).parse(row['result']!)).toList();
+    final expected = table
+        .map((row) => ValueParser(world).parse(row['result']!))
+        .toList();
     for (final actual in world.result) {
-      expect(expected.any((value) => _deepEquals(actual, value)), isTrue,
-          reason: 'unexpected result $actual');
+      expect(
+        expected.any((value) => _deepEquals(actual, value)),
+        isTrue,
+        reason: 'unexpected result $actual',
+      );
     }
   }
 
   void _assertTree(Tree tree, String expected) {
-    final lines =
-        expected.split('\n').where((line) => line.trim().isNotEmpty).toList();
+    final lines = expected
+        .split('\n')
+        .where((line) => line.trim().isNotEmpty)
+        .toList();
     final expectedTree = _ExpectedTree();
     final stack = <_ExpectedTree>[expectedTree];
 
@@ -481,8 +543,9 @@ class FeatureSteps {
       if (a.length != b.length) return false;
       for (final aEntry in a.entries) {
         // Use deep key equality (Dart's Map.containsKey uses == which fails for List keys)
-        final bEntry =
-            b.entries.where((e) => _deepEquals(e.key, aEntry.key)).firstOrNull;
+        final bEntry = b.entries
+            .where((e) => _deepEquals(e.key, aEntry.key))
+            .firstOrNull;
         if (bEntry == null || !_deepEquals(aEntry.value, bEntry.value)) {
           return false;
         }
@@ -517,8 +580,9 @@ class FeatureSteps {
     if (value is List) return value.map(_normalize).toList();
     if (value is Set) return value.map(_normalize).toSet();
     if (value is Map) {
-      return value
-          .map((key, val) => MapEntry(_normalize(key), _normalize(val)));
+      return value.map(
+        (key, val) => MapEntry(_normalize(key), _normalize(val)),
+      );
     }
     return value;
   }

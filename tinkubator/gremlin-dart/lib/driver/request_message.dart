@@ -20,8 +20,8 @@ import '../process/gremlin_lang.dart';
 class RequestMessage {
   final String gremlin;
   final String language;
-  final int? timeoutMs;
-  final String? bindings;
+  final int? timeoutMillis;
+  final String? parameters;
   final String? g;
   final String? transactionId;
   final String? materializeProperties;
@@ -35,8 +35,8 @@ class RequestMessage {
   const RequestMessage._({
     required this.gremlin,
     required this.language,
-    this.timeoutMs,
-    this.bindings,
+    this.timeoutMillis,
+    this.parameters,
     this.g,
     this.transactionId,
     this.materializeProperties,
@@ -50,13 +50,13 @@ class RequestMessage {
 
   Map<String, dynamic> toJson() {
     final m = <String, dynamic>{'gremlin': gremlin, 'language': language};
-    if (bindings != null) m['bindings'] = bindings;
+    if (parameters != null) m['parameters'] = parameters;
     if (g != null) m['g'] = g;
     if (transactionId != null) m['transactionId'] = transactionId;
     if (materializeProperties != null) {
       m['materializeProperties'] = materializeProperties;
     }
-    if (timeoutMs != null) m['timeoutMs'] = timeoutMs;
+    if (timeoutMillis != null) m['timeoutMillis'] = timeoutMillis;
     if (bulkResults != null) m['bulkResults'] = bulkResults;
     if (batchSize != null) m['batchSize'] = batchSize;
     m.addAll(fields);
@@ -67,8 +67,8 @@ class RequestMessage {
 class RequestMessageBuilder {
   final String _gremlin;
   String _language = 'gremlin-lang';
-  int? _timeoutMs;
-  final Map<String, dynamic> _bindings = {};
+  int? _timeoutMillis;
+  final Map<String, Object?> _parameters = {};
   String? _g;
   String? _transactionId;
   String? _materializeProperties;
@@ -83,13 +83,13 @@ class RequestMessageBuilder {
     return this;
   }
 
-  RequestMessageBuilder addBinding(String key, dynamic value) {
-    _bindings[key] = value;
+  RequestMessageBuilder addParameter(String key, Object? value) {
+    _parameters[key] = value;
     return this;
   }
 
-  RequestMessageBuilder addBindings(Map<String, dynamic> bindings) {
-    _bindings.addAll(bindings);
+  RequestMessageBuilder addParameters(Map<String, Object?> parameters) {
+    _parameters.addAll(parameters);
     return this;
   }
 
@@ -116,7 +116,7 @@ class RequestMessageBuilder {
 
   RequestMessageBuilder addTimeoutMillis(int timeout) {
     if (timeout < 0) throw ArgumentError('timeout cannot be negative');
-    _timeoutMs = timeout;
+    _timeoutMillis = timeout;
     return this;
   }
 
@@ -136,14 +136,14 @@ class RequestMessageBuilder {
   }
 
   RequestMessage create() {
-    final String? bindings = _bindings.isNotEmpty
-        ? GremlinLang.valueToGremlinLiteral(Map.unmodifiable(_bindings))
+    final String? parameters = _parameters.isNotEmpty
+        ? GremlinLang.valueToGremlinLiteral(Map.unmodifiable(_parameters))
         : null;
     return RequestMessage._(
       gremlin: _gremlin,
       language: _language,
-      timeoutMs: _timeoutMs,
-      bindings: bindings,
+      timeoutMillis: _timeoutMillis,
+      parameters: parameters,
       g: _g,
       transactionId: _transactionId,
       materializeProperties: _materializeProperties,

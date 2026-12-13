@@ -23,7 +23,7 @@ class TraversalStrategies {
   final List<TraversalStrategy> strategies;
 
   TraversalStrategies([TraversalStrategies? parent])
-      : strategies = List.of(parent?.strategies ?? []);
+    : strategies = List.of(parent?.strategies ?? []);
 
   void addStrategy(TraversalStrategy strategy) => strategies.add(strategy);
 
@@ -42,8 +42,8 @@ abstract class TraversalStrategy {
   final Map<String, dynamic> configuration;
 
   TraversalStrategy({String? strategyName, Map<String, dynamic>? configuration})
-      : strategyName = strategyName ?? '',
-        configuration = configuration ?? {};
+    : strategyName = strategyName ?? '',
+      configuration = configuration ?? {};
 
   Future<void> apply(Traversal traversal) async {}
 }
@@ -144,7 +144,7 @@ abstract class TransactionCapableRemoteConnectionBase
 
 class OptionsStrategy extends TraversalStrategy {
   OptionsStrategy([Map<String, dynamic>? options])
-      : super(strategyName: 'OptionsStrategy', configuration: options);
+    : super(strategyName: 'OptionsStrategy', configuration: options);
 }
 
 class PartitionStrategy extends TraversalStrategy {
@@ -153,13 +153,16 @@ class PartitionStrategy extends TraversalStrategy {
     String? writePartition,
     List<String>? readPartitions,
     bool? includeMetaProperties,
-  }) : super(strategyName: 'PartitionStrategy', configuration: {
-          if (partitionKey != null) 'partitionKey': partitionKey,
-          if (writePartition != null) 'writePartition': writePartition,
-          if (readPartitions != null) 'readPartitions': readPartitions,
-          if (includeMetaProperties != null)
-            'includeMetaProperties': includeMetaProperties,
-        });
+  }) : super(
+         strategyName: 'PartitionStrategy',
+         configuration: {
+           if (partitionKey != null) 'partitionKey': partitionKey,
+           if (writePartition != null) 'writePartition': writePartition,
+           if (readPartitions != null) 'readPartitions': readPartitions,
+           if (includeMetaProperties != null)
+             'includeMetaProperties': includeMetaProperties,
+         },
+       );
 }
 
 class SubgraphStrategy extends TraversalStrategy {
@@ -168,20 +171,24 @@ class SubgraphStrategy extends TraversalStrategy {
     dynamic edges,
     dynamic vertexProperties,
     bool? checkAdjacentVertices,
-  }) : super(strategyName: 'SubgraphStrategy', configuration: {
-          if (vertices != null) 'vertices': vertices,
-          if (edges != null) 'edges': edges,
-          if (vertexProperties != null) 'vertexProperties': vertexProperties,
-          if (checkAdjacentVertices != null)
-            'checkAdjacentVertices': checkAdjacentVertices,
-        });
+  }) : super(
+         strategyName: 'SubgraphStrategy',
+         configuration: {
+           if (vertices != null) 'vertices': vertices,
+           if (edges != null) 'edges': edges,
+           if (vertexProperties != null) 'vertexProperties': vertexProperties,
+           if (checkAdjacentVertices != null)
+             'checkAdjacentVertices': checkAdjacentVertices,
+         },
+       );
 }
 
 class SeedStrategy extends TraversalStrategy {
   SeedStrategy({required dynamic seed})
-      : super(
-            strategyName: 'SeedStrategy',
-            configuration: {'seed': asPlainInt(seed)});
+    : super(
+        strategyName: 'SeedStrategy',
+        configuration: {'seed': asPlainInt(seed)},
+      );
 }
 
 class ReadOnlyStrategy extends TraversalStrategy {
@@ -190,28 +197,28 @@ class ReadOnlyStrategy extends TraversalStrategy {
 
 class VertexProgramStrategy extends TraversalStrategy {
   VertexProgramStrategy([Map<String, dynamic>? options])
-      : super(strategyName: 'VertexProgramStrategy', configuration: options);
+    : super(strategyName: 'VertexProgramStrategy', configuration: options);
 }
 
 // Strategies without configuration.
 class AdjacentToIncidentStrategy extends TraversalStrategy {
   AdjacentToIncidentStrategy()
-      : super(strategyName: 'AdjacentToIncidentStrategy');
+    : super(strategyName: 'AdjacentToIncidentStrategy');
 }
 
 class ByModulatorOptimizationStrategy extends TraversalStrategy {
   ByModulatorOptimizationStrategy()
-      : super(strategyName: 'ByModulatorOptimizationStrategy');
+    : super(strategyName: 'ByModulatorOptimizationStrategy');
 }
 
 class ComputerFinalizationStrategy extends TraversalStrategy {
   ComputerFinalizationStrategy()
-      : super(strategyName: 'ComputerFinalizationStrategy');
+    : super(strategyName: 'ComputerFinalizationStrategy');
 }
 
 class ComputerVerificationStrategy extends TraversalStrategy {
   ComputerVerificationStrategy()
-      : super(strategyName: 'ComputerVerificationStrategy');
+    : super(strategyName: 'ComputerVerificationStrategy');
 }
 
 class ConnectiveStrategy extends TraversalStrategy {
@@ -244,7 +251,7 @@ class IdentityRemovalStrategy extends TraversalStrategy {
 
 class IncidentToAdjacentStrategy extends TraversalStrategy {
   IncidentToAdjacentStrategy()
-      : super(strategyName: 'IncidentToAdjacentStrategy');
+    : super(strategyName: 'IncidentToAdjacentStrategy');
 }
 
 class InlineFilterStrategy extends TraversalStrategy {
@@ -253,7 +260,7 @@ class InlineFilterStrategy extends TraversalStrategy {
 
 class LambdaRestrictionStrategy extends TraversalStrategy {
   LambdaRestrictionStrategy()
-      : super(strategyName: 'LambdaRestrictionStrategy');
+    : super(strategyName: 'LambdaRestrictionStrategy');
 }
 
 class LazyBarrierStrategy extends TraversalStrategy {
@@ -266,7 +273,7 @@ class MatchPredicateStrategy extends TraversalStrategy {
 
 class MessagePassingReductionStrategy extends TraversalStrategy {
   MessagePassingReductionStrategy()
-      : super(strategyName: 'MessagePassingReductionStrategy');
+    : super(strategyName: 'MessagePassingReductionStrategy');
 }
 
 class OrderLimitStrategy extends TraversalStrategy {
@@ -299,44 +306,58 @@ class RepeatUnrollStrategy extends TraversalStrategy {
 
 class StandardVerificationStrategy extends TraversalStrategy {
   StandardVerificationStrategy()
-      : super(strategyName: 'StandardVerificationStrategy');
+    : super(strategyName: 'StandardVerificationStrategy');
 }
 
 class VertexProgramRestrictionStrategy extends TraversalStrategy {
   VertexProgramRestrictionStrategy()
-      : super(strategyName: 'VertexProgramRestrictionStrategy');
+    : super(strategyName: 'VertexProgramRestrictionStrategy');
 }
 
 // Strategies with configuration.
 class ReservedKeysVerificationStrategy extends TraversalStrategy {
-  ReservedKeysVerificationStrategy(
-      {bool? throwException, bool? logWarning, dynamic keys})
-      : super(strategyName: 'ReservedKeysVerificationStrategy', configuration: {
-          if (throwException != null) 'throwException': throwException,
-          if (logWarning != null) 'logWarning': logWarning,
-          if (keys != null) 'keys': keys,
-        });
+  ReservedKeysVerificationStrategy({
+    bool? throwException,
+    bool? logWarning,
+    dynamic keys,
+  }) : super(
+         strategyName: 'ReservedKeysVerificationStrategy',
+         configuration: {
+           if (throwException != null) 'throwException': throwException,
+           if (logWarning != null) 'logWarning': logWarning,
+           if (keys != null) 'keys': keys,
+         },
+       );
 }
 
 class EdgeLabelVerificationStrategy extends TraversalStrategy {
   EdgeLabelVerificationStrategy({bool? throwException, bool? logWarning})
-      : super(strategyName: 'EdgeLabelVerificationStrategy', configuration: {
+    : super(
+        strategyName: 'EdgeLabelVerificationStrategy',
+        configuration: {
           if (throwException != null) 'throwException': throwException,
           if (logWarning != null) 'logWarning': logWarning,
-        });
+        },
+      );
 }
 
 class MatchAlgorithmStrategy extends TraversalStrategy {
   MatchAlgorithmStrategy({String? matchAlgorithm})
-      : super(strategyName: 'MatchAlgorithmStrategy', configuration: {
+    : super(
+        strategyName: 'MatchAlgorithmStrategy',
+        configuration: {
           if (matchAlgorithm != null) 'matchAlgorithm': matchAlgorithm,
-        });
+        },
+      );
 }
 
 class HaltedTraverserStrategy extends TraversalStrategy {
   HaltedTraverserStrategy({String? haltedTraverserFactory})
-      : super(strategyName: 'HaltedTraverserStrategy', configuration: {
+    : super(
+        strategyName: 'HaltedTraverserStrategy',
+        configuration: {
           if (haltedTraverserFactory != null)
             'haltedTraverserFactory': haltedTraverserFactory,
-        });
+        },
+      );
 }

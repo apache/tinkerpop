@@ -49,68 +49,98 @@ void main() {
     late Connection conn;
 
     setUp(() {
-      conn =
-          Connection(url, const ConnectionOptions(traversalSource: 'gmodern'));
+      conn = Connection(
+        url,
+        const ConnectionOptions(traversalSource: 'gmodern'),
+      );
     });
 
     tearDown(() => conn.close());
 
     test('submit inject returns expected count', () async {
       final result = await conn.submit(
-        RequestMessage.build('g.inject(1,2,3)')
-            .addG('gmodern')
-            .addBulkResults(false)
-            .create(),
+        RequestMessage.build(
+          'g.inject(1,2,3)',
+        ).addG('gmodern').addBulkResults(false).create(),
       );
       expect(result.items.length, 3);
     });
 
     test('submit V() on modern graph returns 6 vertices', () async {
       final result = await conn.submit(
-        RequestMessage.build('g.V()')
-            .addG('gmodern')
-            .addBulkResults(false)
-            .create(),
+        RequestMessage.build(
+          'g.V()',
+        ).addG('gmodern').addBulkResults(false).create(),
       );
       expect(result.items.length, 6);
     });
 
-    test('submit with bindings resolves variable', () async {
-      final result = await conn.submit(
-        RequestMessage.build('g.V(x).values("name")')
-            .addG('gmodern')
-            .addBindings({'x': 1})
-            .addBulkResults(false)
-            .create(),
+    test('submit with parameters resolves variable', () async {
+      final client = Client(
+        url,
+        const ConnectionOptions(traversalSource: 'gmodern'),
+      );
+      addTearDown(client.close);
+
+      final result = await client.submit(
+        'g.V(x).values("name")',
+        parameters: {'x': 1},
       );
       expect(result.items, ['marko']);
+    });
+
+    test('Client request times out after timeoutMillis', () async {
+      final client = Client(
+        url,
+        const ConnectionOptions(traversalSource: 'ggrateful'),
+      );
+      addTearDown(client.close);
+
+      final stopwatch = Stopwatch()..start();
+      await expectLater(
+        client.submit(
+          'g.V().both().both().both().path().count()',
+          requestOptions: const RequestOptions(timeoutMillis: 500),
+        ),
+        throwsA(
+          isA<ResponseError>()
+              .having((e) => e.statusCode, 'statusCode', 500)
+              .having(
+                (e) => '${e.message} ${e.serverMessage}'.toLowerCase(),
+                'message',
+                contains('timeout'),
+              ),
+        ),
+      );
+      expect(stopwatch.elapsed, lessThan(const Duration(seconds: 10)));
     });
 
     test('server error surfaces as ResponseError', () async {
       await expectLater(
         conn.submit(
-          RequestMessage.build('g.V().not_a_real_step()')
-              .addG('gmodern')
-              .create(),
+          RequestMessage.build(
+            'g.V().not_a_real_step()',
+          ).addG('gmodern').create(),
         ),
         throwsA(isA<ResponseError>()),
       );
     });
 
-    test('result contains correct types after GraphBinary deserialization',
-        () async {
-      final result = await conn.submit(
-        RequestMessage.build('g.V(1).values("age")')
-            .addG('gmodern')
-            .addBulkResults(false)
-            .create(),
-      );
-      expect(result.items.length, 1);
-      final age = result.items.first;
-      // age comes back as a Dart int (GraphBinary int32 decoded)
-      expect(age, isA<int>());
-      expect(age, 29);
-    });
+    test(
+      'result contains correct types after GraphBinary deserialization',
+      () async {
+        final result = await conn.submit(
+          RequestMessage.build(
+            'g.V(1).values("age")',
+          ).addG('gmodern').addBulkResults(false).create(),
+        );
+        expect(result.items.length, 1);
+        final age = result.items.first;
+        // age comes back as a Dart int (GraphBinary int32 decoded)
+        expect(age, isA<int>());
+        expect(age, 29);
+      },
+    );
 
     test('Client submits a batchSize request option', () async {
       final client = Client(
@@ -121,10 +151,7 @@ void main() {
 
       final result = await client.submit(
         'g.V().values("name")',
-        requestOptions: const RequestOptions(
-          batchSize: 1,
-          bulkResults: false,
-        ),
+        requestOptions: const RequestOptions(batchSize: 1, bulkResults: false),
       );
       expect(result.items, hasLength(6));
     });
@@ -169,8 +196,10 @@ void main() {
       final g = traversal().withRemote(remote);
       final names = await g.V().values(['name']).toList();
       expect(names.length, 6);
-      expect(names,
-          containsAll(['marko', 'vadas', 'josh', 'peter', 'lop', 'ripple']));
+      expect(
+        names,
+        containsAll(['marko', 'vadas', 'josh', 'peter', 'lop', 'ripple']),
+      );
     });
 
     test('g.V().has("name","marko").values("age") returns 29', () async {
@@ -188,10 +217,9 @@ void main() {
 
     test('g.V().out("knows").values("name") returns knows edges', () async {
       final g = traversal().withRemote(remote);
-      final names = await g
-          .V()
-          .has('name', 'marko')
-          .out(['knows']).values(['name']).toList();
+      final names = await g.V().has('name', 'marko').out(['knows']).values([
+        'name',
+      ]).toList();
       expect(names.length, 2);
       expect(names, containsAll(['vadas', 'josh']));
     });
@@ -269,22 +297,24 @@ void main() {
       }
     });
 
-    test('cluster default batch size is applied to traversal requests',
-        () async {
-      final cluster = Cluster.build()
-          .addContactPoint(Uri.parse(url).host)
-          .port(Uri.parse(url).port)
-          .path(Uri.parse(url).path)
-          .resultIterationBatchSize(2)
-          .create();
-      try {
-        final g = traversal().withRemote(cluster.connect('gmodern'));
-        final names = await g.V().values('name').toList();
-        expect(names, hasLength(6));
-      } finally {
-        await cluster.close();
-      }
-    });
+    test(
+      'cluster default batch size is applied to traversal requests',
+      () async {
+        final cluster = Cluster.build()
+            .addContactPoint(Uri.parse(url).host)
+            .port(Uri.parse(url).port)
+            .path(Uri.parse(url).path)
+            .resultIterationBatchSize(2)
+            .create();
+        try {
+          final g = traversal().withRemote(cluster.connect('gmodern'));
+          final names = await g.V().values('name').toList();
+          expect(names, hasLength(6));
+        } finally {
+          await cluster.close();
+        }
+      },
+    );
   });
 
   // ---------------------------------------------------------------------------
@@ -355,10 +385,9 @@ void main() {
       );
       try {
         final result = await conn.submit(
-          RequestMessage.build('g.inject(42)')
-              .addG('gmodern')
-              .addBulkResults(false)
-              .create(),
+          RequestMessage.build(
+            'g.inject(42)',
+          ).addG('gmodern').addBulkResults(false).create(),
         );
         expect(result.items.length, 1);
       } finally {

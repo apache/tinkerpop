@@ -63,37 +63,37 @@ class Anon {
   static GraphTraversal _a() => GraphTraversal(null, null, GremlinLang());
 
   // Source-spawn steps (create anonymous traversals rooted at a step)
-  static GraphTraversal V(
-          [dynamic first = _anonUnspecified,
-          dynamic second = _anonUnspecified,
-          dynamic third = _anonUnspecified,
-          dynamic fourth = _anonUnspecified,
-          dynamic fifth = _anonUnspecified,
-          dynamic sixth = _anonUnspecified]) =>
-      GraphTraversal(
-          null,
-          null,
-          GremlinLang()
-            ..addStep(
-                'V',
-                _normalizeAnonVarArgs(
-                    [first, second, third, fourth, fifth, sixth])));
+  static GraphTraversal V([
+    dynamic first = _anonUnspecified,
+    dynamic second = _anonUnspecified,
+    dynamic third = _anonUnspecified,
+    dynamic fourth = _anonUnspecified,
+    dynamic fifth = _anonUnspecified,
+    dynamic sixth = _anonUnspecified,
+  ]) => GraphTraversal(
+    null,
+    null,
+    GremlinLang()..addStep(
+      'V',
+      _normalizeAnonVarArgs([first, second, third, fourth, fifth, sixth]),
+    ),
+  );
 
-  static GraphTraversal E(
-          [dynamic first = _anonUnspecified,
-          dynamic second = _anonUnspecified,
-          dynamic third = _anonUnspecified,
-          dynamic fourth = _anonUnspecified,
-          dynamic fifth = _anonUnspecified,
-          dynamic sixth = _anonUnspecified]) =>
-      GraphTraversal(
-          null,
-          null,
-          GremlinLang()
-            ..addStep(
-                'E',
-                _normalizeAnonVarArgs(
-                    [first, second, third, fourth, fifth, sixth])));
+  static GraphTraversal E([
+    dynamic first = _anonUnspecified,
+    dynamic second = _anonUnspecified,
+    dynamic third = _anonUnspecified,
+    dynamic fourth = _anonUnspecified,
+    dynamic fifth = _anonUnspecified,
+    dynamic sixth = _anonUnspecified,
+  ]) => GraphTraversal(
+    null,
+    null,
+    GremlinLang()..addStep(
+      'E',
+      _normalizeAnonVarArgs([first, second, third, fourth, fifth, sixth]),
+    ),
+  );
 
   static GraphTraversal inject([
     dynamic a = _anonUnspecified,
@@ -126,130 +126,132 @@ class Anon {
     dynamic ab = _anonUnspecified,
     dynamic ac = _anonUnspecified,
     dynamic ad = _anonUnspecified,
-  ]) =>
-      GraphTraversal(
-          null,
-          null,
-          GremlinLang()
-            ..addStep(
-                'inject',
-                _normalizeAnonLiteralVarArgs([
-                  a,
-                  b,
-                  c,
-                  d,
-                  e,
-                  f,
-                  g,
-                  h,
-                  i,
-                  j,
-                  k,
-                  l,
-                  m,
-                  n,
-                  o,
-                  p,
-                  q,
-                  r,
-                  s,
-                  t,
-                  u,
-                  v,
-                  w,
-                  x,
-                  y,
-                  z,
-                  aa,
-                  ab,
-                  ac,
-                  ad
-                ])));
+  ]) => GraphTraversal(
+    null,
+    null,
+    GremlinLang()..addStep(
+      'inject',
+      _normalizeAnonLiteralVarArgs([
+        a,
+        b,
+        c,
+        d,
+        e,
+        f,
+        g,
+        h,
+        i,
+        j,
+        k,
+        l,
+        m,
+        n,
+        o,
+        p,
+        q,
+        r,
+        s,
+        t,
+        u,
+        v,
+        w,
+        x,
+        y,
+        z,
+        aa,
+        ab,
+        ac,
+        ad,
+      ]),
+    ),
+  );
 
   static GraphTraversal addV([dynamic label]) => _a().addV_(label);
   static GraphTraversal addE(dynamic label) => _a().addE(label);
 
   // Vertex/edge traversal steps
-  static GraphTraversal out(
-          [dynamic first = _anonUnspecified,
-          dynamic second = _anonUnspecified,
-          dynamic third = _anonUnspecified]) =>
-      _a().out(first, second, third);
-  static GraphTraversal in_(
-          [dynamic first = _anonUnspecified,
-          dynamic second = _anonUnspecified,
-          dynamic third = _anonUnspecified]) =>
-      _a().in_(first, second, third);
-  static GraphTraversal both(
-          [dynamic first = _anonUnspecified,
-          dynamic second = _anonUnspecified,
-          dynamic third = _anonUnspecified]) =>
-      _a().both(first, second, third);
-  static GraphTraversal outE(
-          [dynamic first = _anonUnspecified,
-          dynamic second = _anonUnspecified,
-          dynamic third = _anonUnspecified]) =>
-      _a().outE(first, second, third);
-  static GraphTraversal inE(
-          [dynamic first = _anonUnspecified,
-          dynamic second = _anonUnspecified,
-          dynamic third = _anonUnspecified]) =>
-      _a().inE(first, second, third);
-  static GraphTraversal bothE(
-          [dynamic first = _anonUnspecified,
-          dynamic second = _anonUnspecified,
-          dynamic third = _anonUnspecified]) =>
-      _a().bothE(first, second, third);
+  static GraphTraversal out([
+    dynamic first = _anonUnspecified,
+    dynamic second = _anonUnspecified,
+    dynamic third = _anonUnspecified,
+  ]) => _a().out(first, second, third);
+  static GraphTraversal in_([
+    dynamic first = _anonUnspecified,
+    dynamic second = _anonUnspecified,
+    dynamic third = _anonUnspecified,
+  ]) => _a().in_(first, second, third);
+  static GraphTraversal both([
+    dynamic first = _anonUnspecified,
+    dynamic second = _anonUnspecified,
+    dynamic third = _anonUnspecified,
+  ]) => _a().both(first, second, third);
+  static GraphTraversal outE([
+    dynamic first = _anonUnspecified,
+    dynamic second = _anonUnspecified,
+    dynamic third = _anonUnspecified,
+  ]) => _a().outE(first, second, third);
+  static GraphTraversal inE([
+    dynamic first = _anonUnspecified,
+    dynamic second = _anonUnspecified,
+    dynamic third = _anonUnspecified,
+  ]) => _a().inE(first, second, third);
+  static GraphTraversal bothE([
+    dynamic first = _anonUnspecified,
+    dynamic second = _anonUnspecified,
+    dynamic third = _anonUnspecified,
+  ]) => _a().bothE(first, second, third);
   static GraphTraversal outV() => _a().outV();
   static GraphTraversal inV() => _a().inV();
   static GraphTraversal bothV() => _a().bothV();
   static GraphTraversal otherV() => _a().otherV();
 
   // Property steps
-  static GraphTraversal values(
-          [dynamic first = _anonUnspecified,
-          dynamic second = _anonUnspecified,
-          dynamic third = _anonUnspecified]) =>
-      _a().values(first, second, third);
-  static GraphTraversal properties(
-          [dynamic first = _anonUnspecified,
-          dynamic second = _anonUnspecified,
-          dynamic third = _anonUnspecified]) =>
-      _a().properties(first, second, third);
+  static GraphTraversal values([
+    dynamic first = _anonUnspecified,
+    dynamic second = _anonUnspecified,
+    dynamic third = _anonUnspecified,
+  ]) => _a().values(first, second, third);
+  static GraphTraversal properties([
+    dynamic first = _anonUnspecified,
+    dynamic second = _anonUnspecified,
+    dynamic third = _anonUnspecified,
+  ]) => _a().properties(first, second, third);
   static GraphTraversal propertyMap([dynamic keys = _anonUnspecified]) =>
       identical(keys, _anonUnspecified)
-          ? _a().propertyMap()
-          : _a().propertyMap(keys);
+      ? _a().propertyMap()
+      : _a().propertyMap(keys);
   static GraphTraversal elementMap([dynamic keys = _anonUnspecified]) =>
       identical(keys, _anonUnspecified)
-          ? _a().elementMap()
-          : _a().elementMap(keys);
+      ? _a().elementMap()
+      : _a().elementMap(keys);
   static GraphTraversal valueMap([dynamic args = _anonUnspecified]) =>
       identical(args, _anonUnspecified) ? _a().valueMap() : _a().valueMap(args);
-  static GraphTraversal property(dynamic first,
-          [dynamic second = _anonUnspecified,
-          dynamic third = _anonUnspecified,
-          dynamic fourth = _anonUnspecified,
-          dynamic fifth = _anonUnspecified,
-          dynamic sixth = _anonUnspecified,
-          dynamic seventh = _anonUnspecified,
-          dynamic eighth = _anonUnspecified]) =>
-      GraphTraversal(
-          null,
-          null,
-          GremlinLang()
-            ..addStep(
-                'property',
-                _normalizeAnonVarArgs([
-                  first,
-                  second,
-                  third,
-                  fourth,
-                  fifth,
-                  sixth,
-                  seventh,
-                  eighth
-                ])));
+  static GraphTraversal property(
+    dynamic first, [
+    dynamic second = _anonUnspecified,
+    dynamic third = _anonUnspecified,
+    dynamic fourth = _anonUnspecified,
+    dynamic fifth = _anonUnspecified,
+    dynamic sixth = _anonUnspecified,
+    dynamic seventh = _anonUnspecified,
+    dynamic eighth = _anonUnspecified,
+  ]) => GraphTraversal(
+    null,
+    null,
+    GremlinLang()..addStep(
+      'property',
+      _normalizeAnonVarArgs([
+        first,
+        second,
+        third,
+        fourth,
+        fifth,
+        sixth,
+        seventh,
+        eighth,
+      ]),
+    ),
+  );
 
   // Identity / navigation
   static GraphTraversal id() => _a().id();
@@ -258,30 +260,34 @@ class Anon {
   static GraphTraversal constant(dynamic value) => _a().constant(value);
 
   // Filter steps
-  static GraphTraversal has(dynamic first,
-          [dynamic second = _anonUnspecified,
-          dynamic third = _anonUnspecified]) =>
-      _a().has(first, second, third);
-  static GraphTraversal hasLabel(dynamic first,
-          [dynamic second = _anonUnspecified,
-          dynamic third = _anonUnspecified]) =>
-      _a().hasLabel(first, second, third);
-  static GraphTraversal hasId(dynamic first,
-          [dynamic second = _anonUnspecified,
-          dynamic third = _anonUnspecified]) =>
-      _a().hasId(first, second, third);
+  static GraphTraversal has(
+    dynamic first, [
+    dynamic second = _anonUnspecified,
+    dynamic third = _anonUnspecified,
+  ]) => _a().has(first, second, third);
+  static GraphTraversal hasLabel(
+    dynamic first, [
+    dynamic second = _anonUnspecified,
+    dynamic third = _anonUnspecified,
+  ]) => _a().hasLabel(first, second, third);
+  static GraphTraversal hasId(
+    dynamic first, [
+    dynamic second = _anonUnspecified,
+    dynamic third = _anonUnspecified,
+  ]) => _a().hasId(first, second, third);
   static GraphTraversal hasNot(String key) => _a().hasNot(key);
-  static GraphTraversal where(dynamic predicateOrTraversal,
-          [dynamic predicate]) =>
-      _a().where(predicateOrTraversal, predicate);
+  static GraphTraversal where(
+    dynamic predicateOrTraversal, [
+    dynamic predicate,
+  ]) => _a().where(predicateOrTraversal, predicate);
   static GraphTraversal is_(dynamic predicateOrValue) =>
       _a().is_(predicateOrValue);
   static GraphTraversal not_(dynamic traversal) => _a().not_(traversal);
-  static GraphTraversal dedup(
-          [dynamic first = _anonUnspecified,
-          dynamic second = _anonUnspecified,
-          dynamic third = _anonUnspecified]) =>
-      _a().dedup(first, second, third);
+  static GraphTraversal dedup([
+    dynamic first = _anonUnspecified,
+    dynamic second = _anonUnspecified,
+    dynamic third = _anonUnspecified,
+  ]) => _a().dedup(first, second, third);
   static GraphTraversal simplePath() => _a().simplePath();
   static GraphTraversal cyclicPath() => _a().cyclicPath();
   static GraphTraversal filter_(dynamic traversalOrPredicate) =>
@@ -302,23 +308,33 @@ class Anon {
       _a().map_(traversalOrLambda);
   static GraphTraversal flatMap(dynamic traversalOrLambda) =>
       _a().flatMap(traversalOrLambda);
-  static GraphTraversal select(dynamic first,
-          [dynamic second, dynamic third, dynamic fourth]) =>
-      _a().select(first, second, third, fourth);
-  static GraphTraversal project(dynamic key,
-          [dynamic second = _anonUnspecified,
-          dynamic third = _anonUnspecified,
-          dynamic fourth = _anonUnspecified]) =>
-      _a().project(key, second, third, fourth);
+  static GraphTraversal select(
+    dynamic first, [
+    dynamic second,
+    dynamic third,
+    dynamic fourth,
+  ]) => _a().select(first, second, third, fourth);
+  static GraphTraversal project(
+    dynamic key, [
+    dynamic second = _anonUnspecified,
+    dynamic third = _anonUnspecified,
+    dynamic fourth = _anonUnspecified,
+  ]) => _a().project(key, second, third, fourth);
   static GraphTraversal by(dynamic arg, [dynamic order]) => _a().by(arg, order);
 
   // Logic
-  static GraphTraversal and_(
-          [dynamic first, dynamic second, dynamic third, dynamic fourth]) =>
-      _a().and_(first, second, third, fourth);
-  static GraphTraversal or_(
-          [dynamic first, dynamic second, dynamic third, dynamic fourth]) =>
-      _a().or_(first, second, third, fourth);
+  static GraphTraversal and_([
+    dynamic first,
+    dynamic second,
+    dynamic third,
+    dynamic fourth,
+  ]) => _a().and_(first, second, third, fourth);
+  static GraphTraversal or_([
+    dynamic first,
+    dynamic second,
+    dynamic third,
+    dynamic fourth,
+  ]) => _a().or_(first, second, third, fourth);
 
   // Ordering
   static GraphTraversal order([dynamic scope]) => _a().order(scope);
@@ -338,16 +354,24 @@ class Anon {
 
   // Branch steps
   static GraphTraversal branch(dynamic traversal) => _a().branch(traversal);
-  static GraphTraversal choose(dynamic first,
-          [dynamic second, dynamic third]) =>
-      _a().choose(first, second, third);
+  static GraphTraversal choose(
+    dynamic first, [
+    dynamic second,
+    dynamic third,
+  ]) => _a().choose(first, second, third);
   static GraphTraversal optional(dynamic traversal) => _a().optional(traversal);
-  static GraphTraversal union(dynamic first,
-          [dynamic second, dynamic third, dynamic fourth]) =>
-      _a().union(first, second, third, fourth);
-  static GraphTraversal coalesce(dynamic first,
-          [dynamic second, dynamic third, dynamic fourth]) =>
-      _a().coalesce(first, second, third, fourth);
+  static GraphTraversal union(
+    dynamic first, [
+    dynamic second,
+    dynamic third,
+    dynamic fourth,
+  ]) => _a().union(first, second, third, fourth);
+  static GraphTraversal coalesce(
+    dynamic first, [
+    dynamic second,
+    dynamic third,
+    dynamic fourth,
+  ]) => _a().coalesce(first, second, third, fourth);
   static GraphTraversal repeat(dynamic traversalOrName, [dynamic traversal]) =>
       _a().repeat(traversalOrName, traversal);
   static GraphTraversal emit([dynamic traversalOrPredicate]) =>
@@ -359,17 +383,19 @@ class Anon {
   static GraphTraversal local(dynamic traversal) => _a().local(traversal);
 
   // Matching
-  static GraphTraversal match_(dynamic first,
-          [dynamic second,
-          dynamic third,
-          dynamic fourth,
-          dynamic fifth,
-          dynamic sixth]) =>
-      _a().match_(first, second, third, fourth, fifth, sixth);
-  static GraphTraversal as_(dynamic labels,
-          [dynamic second = _anonUnspecified,
-          dynamic third = _anonUnspecified]) =>
-      _a().as_(labels, second, third);
+  static GraphTraversal match_(
+    dynamic first, [
+    dynamic second,
+    dynamic third,
+    dynamic fourth,
+    dynamic fifth,
+    dynamic sixth,
+  ]) => _a().match_(first, second, third, fourth, fifth, sixth);
+  static GraphTraversal as_(
+    dynamic labels, [
+    dynamic second = _anonUnspecified,
+    dynamic third = _anonUnspecified,
+  ]) => _a().as_(labels, second, third);
 
   // Group / aggregate
   static GraphTraversal group([dynamic sideEffectKey]) =>
@@ -391,15 +417,17 @@ class Anon {
 
   // Math & misc
   static GraphTraversal math_(String expression) => _a().math_(expression);
-  static GraphTraversal concat(dynamic first,
-          [dynamic second = _anonUnspecified,
-          dynamic third = _anonUnspecified]) =>
-      _a().concat(first, second, third);
-  static GraphTraversal intersect(dynamic first,
-          [dynamic second = _anonUnspecified]) =>
-      identical(second, _anonUnspecified)
-          ? _a().intersect(first)
-          : _a().intersect(first, second);
+  static GraphTraversal concat(
+    dynamic first, [
+    dynamic second = _anonUnspecified,
+    dynamic third = _anonUnspecified,
+  ]) => _a().concat(first, second, third);
+  static GraphTraversal intersect(
+    dynamic first, [
+    dynamic second = _anonUnspecified,
+  ]) => identical(second, _anonUnspecified)
+      ? _a().intersect(first)
+      : _a().intersect(first, second);
   static GraphTraversal length([dynamic scope]) => _a().length(scope);
   static GraphTraversal sample(dynamic scopeOrAmount, [dynamic amount]) =>
       _a().sample(scopeOrAmount, amount);
@@ -413,10 +441,15 @@ class Anon {
   // Service / call step
   static GraphTraversal call_(String procedure, [List<dynamic>? args]) =>
       GraphTraversal(
-          null, null, GremlinLang()..addStep('call', [procedure, ...?args]));
-  static GraphTraversal call(
-          [dynamic procedure, dynamic second, dynamic third]) =>
-      _a().call(procedure, second, third);
+        null,
+        null,
+        GremlinLang()..addStep('call', [procedure, ...?args]),
+      );
+  static GraphTraversal call([
+    dynamic procedure,
+    dynamic second,
+    dynamic third,
+  ]) => _a().call(procedure, second, third);
 
   // Discard / fail
   static GraphTraversal discard() => _a().discard();
