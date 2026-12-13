@@ -23,15 +23,6 @@ import '../feature/ignores.dart';
 /// whose work removes it, under "Keeping gremlin-dart current" in the README.
 final jiraOwner = RegExp(r'^TINKERPOP-\d+$');
 
-/// The work items that block Stage 3. An inherent entry stays after Stage 3,
-/// so it may not name one of them as its owner.
-const stage3Blockers = <String>{
-  'T1', 'T2', 'RD1', 'R1', 'T3a', 'T3b', 'A0a', 'A11', 'T4', 'A0b', 'A0c', //
-  'A0d', 'A0e', 'A0f', 'A1', 'A3', 'A4b-1', 'A5a', 'A5b', 'A5c', 'A5d', //
-  'A5e', 'A5f', 'A6a', 'A6b', 'A7', 'R2', 'R8a', 'R8r', 'R9', 'R10', 'R6a', //
-  'R7', 'R11', 'R12', 'R3', 'R4', 'A4a', 'A2', 'R8b', 'T6', 'T9', 'RD2',
-};
-
 bool _present(String? value) => value != null && value.trim().isNotEmpty;
 
 /// The problems with one entry; empty when it is valid.
@@ -53,8 +44,9 @@ List<String> entryProblems(FeatureIgnore entry) {
       if (!_present(entry.precedent)) {
         problems.add('names an official-GLV precedent (inherent)');
       }
-      if (stage3Blockers.contains(entry.owner)) {
-        problems.add('names no owner that blocks Stage 3, not ${entry.owner}');
+      // An inherent entry stays, so no JIRA issue's work removes it.
+      if (_present(entry.owner) && jiraOwner.hasMatch(entry.owner!)) {
+        problems.add('names no JIRA issue as its owner, not ${entry.owner}');
       }
   }
   return problems;
@@ -97,8 +89,8 @@ void main() {
       );
 
       expect(check(IgnoreKind.temporary), isNotEmpty);
-      expect(check(IgnoreKind.temporary, owner: 'A1'), isNotEmpty);
-      expect(check(IgnoreKind.temporary, owner: 'T9'), isNotEmpty);
+      expect(check(IgnoreKind.temporary, owner: 'gremlin-dart'), isNotEmpty);
+      expect(check(IgnoreKind.temporary, owner: 'TINKERPOP'), isNotEmpty);
       expect(check(IgnoreKind.temporary, owner: 'TINKERPOP-'), isNotEmpty);
       expect(
         check(IgnoreKind.temporary, owner: 'TINKERPOP-9999', observed: ''),
@@ -120,7 +112,11 @@ void main() {
       );
       expect(check(IgnoreKind.inherent), isNotEmpty);
       expect(
-        check(IgnoreKind.inherent, precedent: 'p.py:1', owner: 'A3'),
+        check(
+          IgnoreKind.inherent,
+          precedent: 'p.py:1',
+          owner: 'TINKERPOP-9999',
+        ),
         isNotEmpty,
       );
       expect(check(IgnoreKind.inherent, precedent: 'p.py:1'), isEmpty);

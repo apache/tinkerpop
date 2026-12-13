@@ -15,6 +15,8 @@
 // specific language governing permissions and limitations
 // under the License.
 
+import 'dart:io';
+
 import 'package:gremlin_dart/gremlin_dart.dart';
 import 'package:test/test.dart';
 
@@ -278,4 +280,25 @@ void main() {
       });
     },
   );
+
+  test('each removed token name is an analyzer error', () async {
+    const fixture = 'test/fixtures/removed_api_tokens.dart';
+    final lines = File(fixture).readAsLinesSync();
+    final expected = <int>[
+      for (var i = 0; i < lines.length; i++)
+        if (lines[i].endsWith('// removed')) i + 1,
+    ];
+    expect(expected, hasLength(17));
+
+    final result = await Process.run(Platform.resolvedExecutable, [
+      'analyze',
+      '--format=machine',
+      fixture,
+    ]);
+    final errorLines = [
+      for (final line in '${result.stdout}${result.stderr}'.split('\n'))
+        if (line.startsWith('ERROR|')) int.parse(line.split('|')[4]),
+    ]..sort();
+    expect(errorLines, expected, reason: '${result.stdout}${result.stderr}');
+  }, timeout: const Timeout(Duration(minutes: 5)));
 }

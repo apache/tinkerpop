@@ -26,7 +26,7 @@ import 'package:test/test.dart';
 const _barrel = 'lib/gremlin_dart.dart';
 const _namesFile = 'test/unit/api_names.txt';
 const _surfaceFixture = 'test/fixtures/api_surface.dart';
-const _removedFixture = 'test/fixtures/removed_api_r8b.dart';
+const _removedFixture = 'test/fixtures/removed_api_internal_names.dart';
 
 /// Each export directive of [source], with comments removed and whitespace
 /// collapsed.

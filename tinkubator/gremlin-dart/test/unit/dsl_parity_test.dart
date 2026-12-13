@@ -545,7 +545,7 @@ void main() {
   // Anonymous traversal statics that Java's __ does not have
   // ---------------------------------------------------------------------------
   test('each removed anonymous static is an analyzer error', () async {
-    const fixture = 'test/fixtures/removed_api_a4b1.dart';
+    const fixture = 'test/fixtures/removed_api_anon_statics.dart';
     final lines = File(fixture).readAsLinesSync();
     final expected = <int>[
       for (var i = 0; i < lines.length; i++)

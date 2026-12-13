@@ -16,8 +16,8 @@
 // under the License.
 
 // Uses each token name the token enums replace. This file is excluded from
-// package analysis; token_parity_test.dart analyzes it and expects exactly one
-// error on each line marked "removed".
+// package analysis; token_rendering_test.dart analyzes it and expects exactly
+// one error on each line marked "removed".
 
 import 'package:gremlin_dart/gremlin_dart.dart';
 

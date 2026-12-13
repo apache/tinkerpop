@@ -116,8 +116,8 @@ temporaryDartGremlinFile.toFile().withWriter('UTF-8') { Writer writer ->
     }
     writer.writeLine('};')
 
-    // The scenarios whose traversals are placeholders, with the reason and the change set that makes them
-    // translatable (null when no change set does). test/unit/placeholders_test.dart reads this map.
+    // The scenarios whose traversals are placeholders, with the reason and the JIRA issue whose work makes them
+    // translatable (null when none does). test/unit/placeholders_test.dart reads this map.
     writer.writeLine('\nfinal Map<String, ({String reason, String? owner})> generatedPlaceholders =')
     writer.writeLine('    <String, ({String reason, String? owner})>{')
     placeholders.each { String scenarioKey, TranslatorException error ->

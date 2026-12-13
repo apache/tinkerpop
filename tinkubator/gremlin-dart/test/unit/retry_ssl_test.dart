@@ -147,7 +147,7 @@ void main() {
   });
 
   test('each removed retry name is an analyzer error', () async {
-    const fixture = 'test/fixtures/removed_api_r8r.dart';
+    const fixture = 'test/fixtures/removed_api_retry.dart';
     final lines = File(fixture).readAsLinesSync();
     final expected = <int>[
       for (var i = 0; i < lines.length; i++)

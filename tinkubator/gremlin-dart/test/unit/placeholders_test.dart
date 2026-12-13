@@ -22,10 +22,10 @@ import 'package:test/test.dart';
 import '../feature/feature_runner.dart';
 import '../feature/steps.dart' show skipTags;
 
-/// The change sets that add the Dart API a placeholder stands in for. A
-/// placeholder with any other owner, or none, must be skipped by a standard
-/// tag.
-const allowedPlaceholderOwners = <String>{'A4a', 'A6a'};
+/// The owner a placeholder may name instead of being skipped by a standard
+/// tag: the JIRA issue (TINKERPOP-<n>) whose work adds the Dart API it stands
+/// in for.
+final jiraOwner = RegExp(r'^TINKERPOP-\d+$');
 
 const _featureDir =
     '../../gremlin-test/src/main/resources/org/apache/tinkerpop/gremlin/test/features';
@@ -55,7 +55,7 @@ Map<String, Placeholder> readPlaceholders(String source) {
 }
 
 /// The problems with one placeholder; empty when a standard tag skips its
-/// scenario or an allowed change set owns it.
+/// scenario or a JIRA issue owns it.
 List<String> placeholderProblems(
   String scenarioKey,
   Placeholder placeholder,
@@ -63,11 +63,9 @@ List<String> placeholderProblems(
 ) {
   if (tags == null) return ['name a scenario of the feature files'];
   if (tags.any(skipTags.containsKey)) return const [];
-  if (allowedPlaceholderOwners.contains(placeholder.owner)) return const [];
-  return [
-    'be skipped by a standard tag or owned by one of '
-        '$allowedPlaceholderOwners, not ${placeholder.owner}',
-  ];
+  final owner = placeholder.owner;
+  if (owner != null && jiraOwner.hasMatch(owner)) return const [];
+  return ['be skipped by a standard tag or owned by a JIRA issue, not $owner'];
 }
 
 Directory _featureDirectory() {
@@ -95,7 +93,7 @@ Map<String, Set<String>> _scenarioTags(Directory root) {
 
 void main() {
   group('translator placeholders', () {
-    test('each is skipped by a standard tag or has an allowed owner', () {
+    test('each is skipped by a standard tag or owned by a JIRA issue', () {
       final placeholders = readPlaceholders(
         File('test/feature/gremlin.dart').readAsStringSync(),
       );
@@ -120,8 +118,8 @@ final Map<String, ({String reason, String? owner})> generatedPlaceholders =
     <String, ({String reason, String? owner})>{
   'a.feature::geo': (reason: 'geometry \\'x\\'', owner: null),
   'a.feature::match':
-      (reason: 'no match', owner: 'A4a'),
-  'a.feature::other': (reason: 'r', owner: 'R4'),
+      (reason: 'no match', owner: 'TINKERPOP-9999'),
+  'a.feature::other': (reason: 'r', owner: 'gremlin-dart'),
 };
 ''';
       final placeholders = readPlaceholders(source);

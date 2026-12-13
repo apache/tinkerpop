@@ -713,7 +713,7 @@ void main() {
     }
 
     test('connections have no commit or rollback', () async {
-      const fixture = 'test/fixtures/removed_api_r9.dart';
+      const fixture = 'test/fixtures/removed_api_connection_transactions.dart';
       final lines = File(fixture).readAsLinesSync();
       final expected = <int>[
         for (var i = 0; i < lines.length; i++)

@@ -151,10 +151,10 @@ public class DartTranslateVisitor extends AbstractTranslateVisitor {
 
     /**
      * The Gremlin constructs this visitor does not translate. Each one throws an {@link UnsupportedException} that
-     * names the construct, why Dart cannot express it and the change set whose work adds it to the Dart API, or no
+     * names the construct, why Dart cannot express it and the JIRA issue whose work adds it to the Dart API, or no
      * owner when the construct stays unsupported. build/generate.groovy writes a placeholder for every feature
      * scenario that uses one, and test/unit/placeholders_test.dart checks that each placeholder is either skipped
-     * by a standard tag or owned by an allowed change set. Remove an entry when the Dart API gains the construct.
+     * by a standard tag or owned by a JIRA issue. Remove an entry when the Dart API gains the construct.
      */
     public enum Unsupported {
         GEOMETRY_GTYPE("geometry GType values have no Dart type; the DataGeometry tag skips these scenarios", null),
@@ -176,7 +176,7 @@ public class DartTranslateVisitor extends AbstractTranslateVisitor {
             return reason;
         }
 
-        /** The change set that adds the construct to the Dart API, or null when it stays unsupported. */
+        /** The JIRA issue (TINKERPOP-<n>) whose work adds the construct to the Dart API, or null when none does. */
         public String getOwner() {
             return owner;
         }

@@ -326,7 +326,7 @@ void main() {
   }
 
   test('each removed authentication name is one analyzer error', () async {
-    const fixture = 'test/fixtures/removed_api_r10.dart';
+    const fixture = 'test/fixtures/removed_api_auth.dart';
     final lines = File(fixture).readAsLinesSync();
     final expected = <int>[
       for (var i = 0; i < lines.length; i++)
