@@ -15,29 +15,59 @@
 // specific language governing permissions and limitations
 // under the License.
 
+import 'dart:async';
+
+import 'package:meta/meta.dart';
+
 import '../structure/graph.dart';
 import 'gremlin_lang.dart';
+import 'gvalue.dart';
 import 'traversal_strategy.dart';
 
 const Object _predicateUnspecified = Object();
 
+enum _ResultsState { fresh, pulling, claimed, failed }
+
+/// A traversal that can be submitted to a remote source and iterated.
+///
+/// The results are read once. The first terminal call submits the request;
+/// [hasNext], [next], [nextN], [toList], [toSet] and [iterate] then share one
+/// iterator over the results, with each traverser expanded to its bulk.
+/// [toStream] hands the results to a stream instead, after which every other
+/// terminal call throws a [StateError]. When the server or the transport
+/// reports an error, the call that hit it and every later terminal call
+/// throw that error.
+///
+/// Each terminal call casts each result with `as R`. A result that is not an
+/// `R` throws a [TypeError]; that result is consumed and the rest stay
+/// available.
 class Traversal {
   final Graph? graph;
   final TraversalStrategies? traversalStrategies;
   final GremlinLang gremlinLang;
 
-  // Non-private so subclasses and strategies in other files can set them.
+  /// The raw results, set by the strategy that submits the traversal. Read
+  /// them through the terminal methods.
+  @internal
   Stream<dynamic>? resultsStream;
   Future<void>? _strategiesApplied;
+
+  _ResultsState _state = _ResultsState.fresh;
+  StreamIterator<dynamic>? _results;
+  dynamic _pendingValue;
+  int _pendingBulk = 0;
+  Object? _error;
+  StackTrace? _errorStackTrace;
 
   Traversal(this.graph, this.traversalStrategies, [GremlinLang? gremlinLang])
     : gremlinLang = gremlinLang ?? GremlinLang();
 
   GremlinLang getGremlinLang() => gremlinLang;
 
-  /// Whether the traversal has been submitted. No step can be added to a
-  /// submitted traversal.
-  bool get isLocked => _strategiesApplied != null;
+  /// Whether the traversal has been submitted or its results claimed. No step
+  /// can be added to such a traversal.
+  bool get isLocked =>
+      _strategiesApplied != null || _state != _ResultsState.fresh;
 
   Future<void> applyStrategies() {
     _strategiesApplied ??=
@@ -45,34 +75,221 @@ class Traversal {
     return _strategiesApplied!;
   }
 
-  Future<List<T>> toList<T>() async {
-    await applyStrategies();
-    final result = <T>[];
-    await for (final item in resultsStream ?? const Stream.empty()) {
-      if (item is Traverser) {
-        for (int i = 0; i < item.bulk; i++) {
-          result.add(item.object as T);
-        }
-      } else {
-        result.add(item as T);
-      }
+  /// Whether a result is left. The first call submits the traversal.
+  Future<bool> hasNext() async {
+    await _startPulling();
+    return _advance();
+  }
+
+  /// The next result. Throws a [StateError] when no result is left.
+  Future<R> next<R>() async {
+    await _startPulling();
+    if (!await _advance()) {
+      throw StateError('The traversal has no more results');
+    }
+    return _take() as R;
+  }
+
+  /// Up to [n] of the remaining results, or an empty list when none is left.
+  /// Throws an [ArgumentError] when [n] is negative.
+  Future<List<R>> nextN<R>(int n) async {
+    if (n < 0) {
+      throw ArgumentError.value(n, 'n', 'must not be negative');
+    }
+    await _startPulling();
+    final result = <R>[];
+    while (result.length < n && await _advance()) {
+      result.add(_take() as R);
     }
     return result;
   }
 
-  Future<T?> next<T>() async {
-    await applyStrategies();
-    if (resultsStream == null) return null;
-    // For one-off next(), collect into list then take first; streaming
-    // callers should use toList() or iterate() for efficiency.
-    final items = await toList<T>();
-    return items.isEmpty ? null : items.first;
+  /// The remaining results.
+  Future<List<R>> toList<R>() async {
+    await _startPulling();
+    final result = <R>[];
+    while (await _advance()) {
+      result.add(_take() as R);
+    }
+    return result;
   }
 
+  /// The remaining results, without duplicates.
+  Future<Set<R>> toSet<R>() async {
+    await _startPulling();
+    final result = <R>{};
+    while (await _advance()) {
+      result.add(_take() as R);
+    }
+    return result;
+  }
+
+  /// Reads and discards the remaining results. Called first, it submits a
+  /// copy of the traversal with `discard()` appended, so the server sends no
+  /// results; the traversal itself is left unchanged.
   Future<void> iterate() async {
-    if (!isLocked) gremlinLang.addStep('discard');
-    await applyStrategies();
-    await resultsStream?.drain<void>();
+    if (_state == _ResultsState.fresh && _strategiesApplied == null) {
+      final copy = Traversal(
+        graph,
+        traversalStrategies,
+        GremlinLang(gremlinLang),
+      );
+      copy.gremlinLang.addStep('discard');
+      _strategiesApplied = copy.applyStrategies().then((_) {
+        resultsStream = copy.resultsStream;
+      });
+    }
+    await _startPulling();
+    while (await _advance()) {
+      _take();
+    }
+  }
+
+  /// The results as a single-subscription stream, each traverser expanded to
+  /// its bulk. Nothing is sent until the stream is listened to. A result that
+  /// is not an `R` is a [TypeError] error event, and the stream goes on; a
+  /// server or transport error is one error event, after which the stream
+  /// closes. After this call every other terminal call throws a
+  /// [StateError]. Throws a [StateError] when results were already read.
+  Stream<R> toStream<R>() {
+    _checkUsable();
+    if (_state == _ResultsState.pulling) {
+      throw StateError('results already read; toStream() must come first');
+    }
+    _state = _ResultsState.claimed;
+    StreamSubscription<dynamic>? subscription;
+    var cancelled = false;
+    late final StreamController<R> controller;
+
+    void fail(Object error, StackTrace stackTrace) {
+      _fail(error, stackTrace);
+      controller.addError(error, stackTrace);
+      subscription?.cancel();
+      controller.close();
+    }
+
+    void emit(dynamic value) {
+      try {
+        controller.add(value as R);
+      } on TypeError catch (error, stackTrace) {
+        controller.addError(error, stackTrace);
+      }
+    }
+
+    controller = StreamController<R>(
+      onListen: () async {
+        try {
+          await applyStrategies();
+        } catch (error, stackTrace) {
+          if (!cancelled) fail(error, stackTrace);
+          return;
+        }
+        final source = resultsStream ?? const Stream<dynamic>.empty();
+        if (cancelled) {
+          await source.listen(null).cancel();
+          return;
+        }
+        subscription = source.listen(
+          (item) {
+            if (item is Traverser) {
+              for (var i = 0; i < item.bulk; i++) {
+                emit(item.object);
+              }
+            } else {
+              emit(item);
+            }
+          },
+          onError: fail,
+          onDone: controller.close,
+          cancelOnError: true,
+        );
+        if (controller.isPaused) subscription!.pause();
+      },
+      onPause: () => subscription?.pause(),
+      onResume: () => subscription?.resume(),
+      onCancel: () {
+        cancelled = true;
+        return subscription?.cancel();
+      },
+    );
+    return controller.stream;
+  }
+
+  /// Throws when the results were claimed by [toStream] or failed.
+  void _checkUsable() {
+    switch (_state) {
+      case _ResultsState.claimed:
+        throw StateError('results already claimed by toStream()');
+      case _ResultsState.failed:
+        Error.throwWithStackTrace(_error!, _errorStackTrace!);
+      case _ResultsState.fresh:
+      case _ResultsState.pulling:
+        break;
+    }
+  }
+
+  /// Submits the traversal on the first call and opens the result iterator.
+  Future<void> _startPulling() async {
+    _checkUsable();
+    if (_state == _ResultsState.pulling) return;
+    _state = _ResultsState.pulling;
+    try {
+      await applyStrategies();
+    } catch (error, stackTrace) {
+      _fail(error, stackTrace);
+      rethrow;
+    }
+    _results = StreamIterator<dynamic>(
+      resultsStream ?? const Stream<dynamic>.empty(),
+    );
+  }
+
+  /// Whether a result is left, reading the next traverser when needed.
+  Future<bool> _advance() async {
+    _checkUsable();
+    while (_pendingBulk <= 0) {
+      final results = _results;
+      if (results == null) {
+        // Another call is still submitting the traversal.
+        await applyStrategies();
+        continue;
+      }
+      final bool more;
+      try {
+        more = await results.moveNext();
+      } catch (error, stackTrace) {
+        _fail(error, stackTrace);
+        rethrow;
+      }
+      if (!more) return false;
+      final item = results.current;
+      if (item is Traverser) {
+        _pendingValue = item.object;
+        _pendingBulk = item.bulk;
+      } else {
+        _pendingValue = item;
+        _pendingBulk = 1;
+      }
+    }
+    return true;
+  }
+
+  /// Consumes one result; call only after [_advance] returned true.
+  dynamic _take() {
+    _pendingBulk--;
+    final value = _pendingValue;
+    if (_pendingBulk <= 0) _pendingValue = null;
+    return value;
+  }
+
+  void _fail(Object error, StackTrace stackTrace) {
+    if (_state == _ResultsState.failed) return;
+    _state = _ResultsState.failed;
+    _error = error;
+    _errorStackTrace = stackTrace;
+    _pendingBulk = 0;
+    _pendingValue = null;
+    _results?.cancel();
   }
 
   @override
@@ -85,8 +302,8 @@ class RemoteTraversal extends Traversal {
   }
 }
 
-class Traverser<T> {
-  final T object;
+class Traverser<R> {
+  final R object;
   int bulk;
 
   Traverser(this.object, [int? bulk]) : bulk = bulk ?? 1;
@@ -114,8 +331,8 @@ class P {
   /// Whether the predicate has a second operand, which may be `null`.
   bool get hasOther => !identical(_other, _predicateUnspecified);
 
-  P and_(dynamic arg) => P('and', this, arg);
-  P or_(dynamic arg) => P('or', this, arg);
+  P and(dynamic arg) => P('and', this, arg);
+  P or(dynamic arg) => P('or', this, arg);
 
   static P within([
     dynamic a = _predicateUnspecified,
@@ -142,7 +359,7 @@ class P {
   static P lte(dynamic a) => P('lte', a);
   static P inside(dynamic a, dynamic b) => P('inside', a, b);
   static P outside(dynamic a, dynamic b) => P('outside', a, b);
-  static P not_(dynamic a) => P('not', a);
+  static P not(dynamic a) => P('not', a);
   static P typeOf(dynamic a) => P('typeOf', a);
 
   /// Two predicates are equal when they are of the same class and have the
@@ -200,8 +417,9 @@ class TextP extends P {
   ]);
 
   /// containing, notContaining, startingWith, notStartingWith, endingWith and
-  /// notEndingWith take a String or an anonymous traversal, as Java's TextP
-  /// does; regex and notRegex take a String. `null` is sent as `null`.
+  /// notEndingWith take a String, a `GValue<String>` or an anonymous
+  /// traversal, as Java's TextP does; regex and notRegex take a String or a
+  /// `GValue<String>`. `null` is sent as `null`.
   static TextP containing(Object? value) =>
       TextP('containing', _textOperand('containing', value, traversal: true));
   static TextP notContaining(Object? value) => TextP(
@@ -240,12 +458,14 @@ Object? _textOperand(
   required bool traversal,
 }) {
   if (value == null || value is String) return value;
+  if (value is GValue && value.value is String) return value;
   if (traversal && value is Traversal) return value;
   throw ArgumentError.value(
     value,
     'value',
-    'TextP.$predicate takes a String${traversal ? ' or an anonymous '
-              'traversal' : ''}, not ${value.runtimeType}',
+    'TextP.$predicate takes a String, a GValue<String>${traversal ? ' or an '
+              'anonymous traversal' : ''}, not ${value is GValue ? 'a GValue of '
+              '${value.value.runtimeType}' : value.runtimeType}',
   );
 }
 
@@ -261,33 +481,13 @@ List<dynamic> _normalizePredicateArgs(List<dynamic> args) {
 }
 
 // ---------------------------------------------------------------------------
-// EnumValue
+// CardinalityValue
 // ---------------------------------------------------------------------------
 
-class EnumValue {
-  final String typeName;
-  final String elementName;
-
-  const EnumValue(this.typeName, this.elementName);
-
-  dynamic call(dynamic value) =>
-      typeName == 'Cardinality' ? CardinalityValue(this, value) : {this: value};
-
-  @override
-  String toString() => '$typeName.$elementName';
-
-  @override
-  bool operator ==(Object other) =>
-      other is EnumValue &&
-      typeName == other.typeName &&
-      elementName == other.elementName;
-
-  @override
-  int get hashCode => Object.hash(typeName, elementName);
-}
-
+/// A value with the cardinality it is written with, as `Cardinality.single(v)`
+/// builds it.
 class CardinalityValue {
-  final EnumValue cardinality;
+  final Cardinality cardinality;
   final dynamic value;
 
   const CardinalityValue(this.cardinality, this.value);
@@ -300,31 +500,67 @@ class CardinalityValue {
 class GInt {
   final int value;
   const GInt(this.value);
+
+  @override
+  bool operator ==(Object other) => other is GInt && other.value == value;
+
+  @override
+  int get hashCode => Object.hash(GInt, value);
 }
 
 class GLong {
   final int value;
   const GLong(this.value);
+
+  @override
+  bool operator ==(Object other) => other is GLong && other.value == value;
+
+  @override
+  int get hashCode => Object.hash(GLong, value);
 }
 
 class GFloat {
   final double value;
   const GFloat(this.value);
+
+  @override
+  bool operator ==(Object other) => other is GFloat && other.value == value;
+
+  @override
+  int get hashCode => Object.hash(GFloat, value);
 }
 
 class GDouble {
   final double value;
   const GDouble(this.value);
+
+  @override
+  bool operator ==(Object other) => other is GDouble && other.value == value;
+
+  @override
+  int get hashCode => Object.hash(GDouble, value);
 }
 
 class GShort {
   final int value;
   const GShort(this.value);
+
+  @override
+  bool operator ==(Object other) => other is GShort && other.value == value;
+
+  @override
+  int get hashCode => Object.hash(GShort, value);
 }
 
 class GByte {
   final int value;
   const GByte(this.value);
+
+  @override
+  bool operator ==(Object other) => other is GByte && other.value == value;
+
+  @override
+  int get hashCode => Object.hash(GByte, value);
 }
 
 /// Wraps a single Unicode code point so it serialises as GraphBinary `char`
@@ -335,6 +571,13 @@ class GByte {
 class GChar {
   final int codePoint;
   const GChar(this.codePoint);
+
+  @override
+  bool operator ==(Object other) =>
+      other is GChar && other.codePoint == codePoint;
+
+  @override
+  int get hashCode => Object.hash(GChar, codePoint);
 
   String toStr() => String.fromCharCode(codePoint);
 
@@ -348,6 +591,15 @@ class GDecimal {
   final int scale;
   final BigInt unscaled;
   const GDecimal(this.scale, this.unscaled);
+
+  /// Two decimals are equal when they have the same scale and unscaled value,
+  /// as Java's `BigDecimal.equals` does, so `1.0` and `1.00` differ.
+  @override
+  bool operator ==(Object other) =>
+      other is GDecimal && other.scale == scale && other.unscaled == unscaled;
+
+  @override
+  int get hashCode => Object.hash(GDecimal, scale, unscaled);
 
   static final _decimal = RegExp(
     r'^[+-]?(?:(\d+)(?:\.(\d*))?|\.(\d+))(?:[eE]([+-]?\d+))?$',
@@ -388,159 +640,322 @@ class GDecimal {
 }
 
 // ---------------------------------------------------------------------------
-// Enum singletons (mirrors JS driver exports)
+// Tokens
 // ---------------------------------------------------------------------------
 
-EnumValue _e(String type, String name) => EnumValue(type, name);
+/// A Gremlin token: an enum value that renders and serializes as
+/// `typeName.gremlinName`, the name Java gives it.
+abstract interface class GremlinEnum {
+  /// The Java enum name, such as `Direction`.
+  String get typeName;
 
-final barrier = (normSack: _e('Barrier', 'normSack'));
-final cardinality = (
-  list: _e('Cardinality', 'list'),
-  set_: _e('Cardinality', 'set'),
-  single: _e('Cardinality', 'single'),
-);
-final column = (keys: _e('Column', 'keys'), values: _e('Column', 'values'));
-final direction = (
-  // ignore: non_constant_identifier_names
-  BOTH: _e('Direction', 'BOTH'),
-  // ignore: non_constant_identifier_names
-  IN: _e('Direction', 'IN'),
-  // ignore: non_constant_identifier_names
-  OUT: _e('Direction', 'OUT'),
-  both: _e('Direction', 'BOTH'),
-  in_: _e('Direction', 'IN'),
-  out: _e('Direction', 'OUT'),
-);
-final gtype = (
-  // ignore: non_constant_identifier_names
-  BOOLEAN: _e('GType', 'BOOLEAN'),
-  // ignore: non_constant_identifier_names
-  BIGDECIMAL: _e('GType', 'BIGDECIMAL'),
-  // ignore: non_constant_identifier_names
-  BIGINT: _e('GType', 'BIGINT'),
-  // ignore: non_constant_identifier_names
-  BINARY: _e('GType', 'BINARY'),
-  // ignore: non_constant_identifier_names
-  BYTE: _e('GType', 'BYTE'),
-  // ignore: non_constant_identifier_names
-  CHAR: _e('GType', 'CHAR'),
-  // ignore: non_constant_identifier_names
-  DATETIME: _e('GType', 'DATETIME'),
-  // ignore: non_constant_identifier_names
-  DOUBLE: _e('GType', 'DOUBLE'),
-  // ignore: non_constant_identifier_names
-  DURATION: _e('GType', 'DURATION'),
-  // ignore: non_constant_identifier_names
-  FLOAT: _e('GType', 'FLOAT'),
-  // ignore: non_constant_identifier_names
-  GRAPH: _e('GType', 'GRAPH'),
-  // ignore: non_constant_identifier_names
-  INTEGER: _e('GType', 'INTEGER'),
-  // ignore: non_constant_identifier_names
-  INT: _e('GType', 'INT'),
-  // ignore: non_constant_identifier_names
-  LIST: _e('GType', 'LIST'),
-  // ignore: non_constant_identifier_names
-  LONG: _e('GType', 'LONG'),
-  // ignore: non_constant_identifier_names
-  MAP: _e('GType', 'MAP'),
-  // ignore: non_constant_identifier_names
-  NULL: _e('GType', 'NULL'),
-  // ignore: non_constant_identifier_names
-  PATH: _e('GType', 'PATH'),
-  // ignore: non_constant_identifier_names
-  PROPERTY: _e('GType', 'PROPERTY'),
-  // ignore: non_constant_identifier_names
-  SET: _e('GType', 'SET'),
-  // ignore: non_constant_identifier_names
-  SHORT: _e('GType', 'SHORT'),
-  // ignore: non_constant_identifier_names
-  STRING: _e('GType', 'STRING'),
-  // ignore: non_constant_identifier_names
-  TREE: _e('GType', 'TREE'),
-  // ignore: non_constant_identifier_names
-  UUID: _e('GType', 'UUID'),
-  // ignore: non_constant_identifier_names
-  VPROPERTY: _e('GType', 'VPROPERTY'),
-  // ignore: non_constant_identifier_names
-  VERTEX: _e('GType', 'VERTEX'),
-  // ignore: non_constant_identifier_names
-  VERTEXPROPERTY: _e('GType', 'VERTEXPROPERTY'),
-  // ignore: non_constant_identifier_names
-  EDGE: _e('GType', 'EDGE'),
-);
-final dt = (
-  second: _e('DT', 'second'),
-  minute: _e('DT', 'minute'),
-  hour: _e('DT', 'hour'),
-  day: _e('DT', 'day'),
-);
-final merge = (
-  onCreate: _e('Merge', 'onCreate'),
-  onMatch: _e('Merge', 'onMatch'),
-  outV: _e('Merge', 'outV'),
-  inV: _e('Merge', 'inV'),
-);
-final operator_ = (
-  addAll: _e('Operator', 'addAll'),
-  and_: _e('Operator', 'and'),
-  assign: _e('Operator', 'assign'),
-  div: _e('Operator', 'div'),
-  max: _e('Operator', 'max'),
-  min: _e('Operator', 'min'),
-  minus: _e('Operator', 'minus'),
-  mult: _e('Operator', 'mult'),
-  or_: _e('Operator', 'or'),
-  sum: _e('Operator', 'sum'),
-  sumLong: _e('Operator', 'sumLong'),
-);
-final order = (
-  asc: _e('Order', 'asc'),
-  desc: _e('Order', 'desc'),
-  shuffle: _e('Order', 'shuffle'),
-);
-final pop = (
-  all: _e('Pop', 'all'),
-  first: _e('Pop', 'first'),
-  last: _e('Pop', 'last'),
-  mixed: _e('Pop', 'mixed'),
-);
-final scope = (global: _e('Scope', 'global'), local: _e('Scope', 'local'));
-final t = (
-  id: _e('T', 'id'),
-  key: _e('T', 'key'),
-  key_: _e('T', 'key'),
-  label: _e('T', 'label'),
-  value: _e('T', 'value'),
-  value_: _e('T', 'value'),
-);
-final pick = (
-  any: _e('Pick', 'any'),
-  none: _e('Pick', 'none'),
-  unproductive: _e('Pick', 'unproductive'),
-);
+  /// The Java constant name, such as `OUT`.
+  String get gremlinName;
+}
 
-const withOptions = (
-  tokens: '~tinkerpop.valueMap.tokens',
-  none: 0,
-  ids: 1,
-  labels: 2,
-  keys: 4,
-  values: 8,
-  all: 15,
-  indexer: '~tinkerpop.index.indexer',
-  list: 0,
-  map: 1,
-  map_: 1,
-);
-// ignore: constant_identifier_names
-const WithOptions = withOptions;
+/// The barrier consumers of `barrier()`.
+enum Barrier implements GremlinEnum {
+  normSack('normSack');
 
-// ignore: constant_identifier_names
-const IO = (
-  reader: '~tinkerpop.io.reader',
-  writer: '~tinkerpop.io.writer',
-  gryo: 'gryo',
-  graphson: 'graphson',
-  graphml: 'graphml',
-);
+  const Barrier(this.gremlinName);
+
+  @override
+  final String gremlinName;
+
+  @override
+  String get typeName => 'Barrier';
+
+  @override
+  String toString() => '$typeName.$gremlinName';
+}
+
+/// The cardinality of a vertex property. Call a value to give a property value the cardinality it is
+/// written with: `Cardinality.single(v)`.
+enum Cardinality implements GremlinEnum {
+  list('list'),
+  set('set'),
+  single('single');
+
+  const Cardinality(this.gremlinName);
+
+  @override
+  final String gremlinName;
+
+  @override
+  String get typeName => 'Cardinality';
+
+  /// The [value] with this cardinality, rendered as `Cardinality.single(v)`.
+  CardinalityValue call(dynamic value) => CardinalityValue(this, value);
+
+  @override
+  String toString() => '$typeName.$gremlinName';
+}
+
+/// The columns of a map entry or path. `values_` takes the underscore because an enum cannot declare a
+/// member named `values`.
+enum Column implements GremlinEnum {
+  keys('keys'),
+  values_('values');
+
+  const Column(this.gremlinName);
+
+  @override
+  final String gremlinName;
+
+  @override
+  String get typeName => 'Column';
+
+  @override
+  String toString() => '$typeName.$gremlinName';
+}
+
+/// The direction of an edge. [from] and [to] are the same values as [out] and [in_], as in Java, so
+/// `Direction.from` renders `Direction.OUT`.
+enum Direction implements GremlinEnum {
+  out('OUT'),
+  in_('IN'),
+  both('BOTH');
+
+  const Direction(this.gremlinName);
+
+  @override
+  final String gremlinName;
+
+  @override
+  String get typeName => 'Direction';
+
+  /// The same value as [out].
+  static const from = out;
+
+  /// The same value as [in_].
+  static const to = in_;
+
+  @override
+  String toString() => '$typeName.$gremlinName';
+}
+
+/// The date units of `dateAdd()` and `dateDiff()`.
+enum DT implements GremlinEnum {
+  second('second'),
+  minute('minute'),
+  hour('hour'),
+  day('day');
+
+  const DT(this.gremlinName);
+
+  @override
+  final String gremlinName;
+
+  @override
+  String get typeName => 'DT';
+
+  @override
+  String toString() => '$typeName.$gremlinName';
+}
+
+/// The Gremlin types of `asNumber()` and `P.typeOf()`. A member renders as Java's upper case name:
+/// `GType.int` renders `GType.INT`.
+enum GType implements GremlinEnum {
+  bigDecimal('BIGDECIMAL'),
+  bigInt('BIGINT'),
+  binary('BINARY'),
+  boolean('BOOLEAN'),
+  byte('BYTE'),
+  char('CHAR'),
+  dateTime('DATETIME'),
+  double('DOUBLE'),
+  duration('DURATION'),
+  edge('EDGE'),
+  float('FLOAT'),
+  graph('GRAPH'),
+  int('INT'),
+  list('LIST'),
+  long('LONG'),
+  map('MAP'),
+  null_('NULL'),
+  number('NUMBER'),
+  path('PATH'),
+  property('PROPERTY'),
+  set('SET'),
+  short('SHORT'),
+  string('STRING'),
+  tree('TREE'),
+  uuid('UUID'),
+  vertex('VERTEX'),
+  vproperty('VPROPERTY');
+
+  const GType(this.gremlinName);
+
+  @override
+  final String gremlinName;
+
+  @override
+  String get typeName => 'GType';
+
+  @override
+  String toString() => '$typeName.$gremlinName';
+}
+
+/// The option keys of `mergeV()` and `mergeE()`.
+enum Merge implements GremlinEnum {
+  onCreate('onCreate'),
+  onMatch('onMatch'),
+  outV('outV'),
+  inV('inV');
+
+  const Merge(this.gremlinName);
+
+  @override
+  final String gremlinName;
+
+  @override
+  String get typeName => 'Merge';
+
+  @override
+  String toString() => '$typeName.$gremlinName';
+}
+
+/// The operators of `sack()` and `fold()`.
+enum Operator implements GremlinEnum {
+  addAll('addAll'),
+  and('and'),
+  assign('assign'),
+  div('div'),
+  max('max'),
+  min('min'),
+  minus('minus'),
+  mult('mult'),
+  or('or'),
+  sum('sum'),
+  sumLong('sumLong');
+
+  const Operator(this.gremlinName);
+
+  @override
+  final String gremlinName;
+
+  @override
+  String get typeName => 'Operator';
+
+  @override
+  String toString() => '$typeName.$gremlinName';
+}
+
+/// The orders of `order().by()`.
+enum Order implements GremlinEnum {
+  asc('asc'),
+  desc('desc'),
+  shuffle('shuffle');
+
+  const Order(this.gremlinName);
+
+  @override
+  final String gremlinName;
+
+  @override
+  String get typeName => 'Order';
+
+  @override
+  String toString() => '$typeName.$gremlinName';
+}
+
+/// The special option keys of `choose()`.
+enum Pick implements GremlinEnum {
+  any('any'),
+  none('none'),
+  unproductive('unproductive');
+
+  const Pick(this.gremlinName);
+
+  @override
+  final String gremlinName;
+
+  @override
+  String get typeName => 'Pick';
+
+  @override
+  String toString() => '$typeName.$gremlinName';
+}
+
+/// Which of several values with one label `select()` takes.
+enum Pop implements GremlinEnum {
+  all('all'),
+  first('first'),
+  last('last'),
+  mixed('mixed');
+
+  const Pop(this.gremlinName);
+
+  @override
+  final String gremlinName;
+
+  @override
+  String get typeName => 'Pop';
+
+  @override
+  String toString() => '$typeName.$gremlinName';
+}
+
+/// Whether a step applies to the traversal stream or to each object.
+enum Scope implements GremlinEnum {
+  global('global'),
+  local('local');
+
+  const Scope(this.gremlinName);
+
+  @override
+  final String gremlinName;
+
+  @override
+  String get typeName => 'Scope';
+
+  @override
+  String toString() => '$typeName.$gremlinName';
+}
+
+/// The element tokens.
+enum T implements GremlinEnum {
+  id('id'),
+  key('key'),
+  label('label'),
+  value('value');
+
+  const T(this.gremlinName);
+
+  @override
+  final String gremlinName;
+
+  @override
+  String get typeName => 'T';
+
+  @override
+  String toString() => '$typeName.$gremlinName';
+}
+
+/// The keys and values of the `with_()` options of `valueMap()`, `index()`,
+/// `match()` and the multi-label steps.
+abstract final class WithOptions {
+  static const tokens = '~tinkerpop.valueMap.tokens';
+  static const none = 0;
+  static const ids = 1;
+  static const labels = 2;
+  static const keys = 4;
+  static const values = 8;
+  static const all = 15;
+  static const indexer = '~tinkerpop.index.indexer';
+  static const list = 0;
+  static const map = 1;
+  static const queryLanguage = 'queryLanguage';
+  static const multiLabelKey = 'multilabel';
+  static const singleLabelKey = 'singlelabel';
+}
+
+/// The keys and values of the `with_()` options of `io()`.
+abstract final class IO {
+  static const reader = '~tinkerpop.io.reader';
+  static const writer = '~tinkerpop.io.writer';
+  static const registry = '~tinkerpop.io.registry';
+  static const gryo = 'gryo';
+  static const graphson = 'graphson';
+  static const graphml = 'graphml';
+}

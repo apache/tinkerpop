@@ -24,6 +24,7 @@ export 'structure/graph.dart';
 export 'process/traversal.dart';
 export 'process/traversal_strategy.dart';
 export 'process/gremlin_lang.dart';
+export 'process/gvalue.dart' show GValue;
 export 'process/graph_traversal.dart';
 export 'process/anonymous_traversal.dart'
     show traversal, Anon, AnonymousTraversalSource;

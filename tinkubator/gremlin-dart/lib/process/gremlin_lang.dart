@@ -15,12 +15,14 @@
 // specific language governing permissions and limitations
 // under the License.
 
+import 'dart:collection';
 import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:uuid/uuid_value.dart';
 
 import '../structure/graph.dart';
+import 'gvalue.dart';
 import 'traversal.dart';
 import 'traversal_strategy.dart';
 
@@ -30,12 +32,23 @@ const int _int32Max = 2147483647;
 class GremlinLang {
   String _gremlin = '';
   final List<OptionsStrategy> _optionsStrategies;
+  final Map<String, dynamic> _parameters;
+
+  // The parameters of the step being rendered, merged into _parameters once
+  // every argument of the step rendered. Null outside a step builder.
+  Map<String, dynamic>? _pending;
 
   GremlinLang([GremlinLang? toClone])
     : _gremlin = toClone?._gremlin ?? '',
-      _optionsStrategies = List.of(toClone?._optionsStrategies ?? []);
+      _optionsStrategies = List.of(toClone?._optionsStrategies ?? []),
+      _parameters = Map.of(toClone?._parameters ?? const {});
 
   List<OptionsStrategy> getOptionsStrategies() => _optionsStrategies;
+
+  /// The parameters the gremlin text uses: the name and value of each
+  /// [GValue] passed to a step, including those of child traversals. The map
+  /// cannot be modified.
+  Map<String, dynamic> get parameters => UnmodifiableMapView(_parameters);
 
   // -------------------------------------------------------------------------
   // Serialisation helpers
@@ -60,7 +73,11 @@ class GremlinLang {
         return '${_predicateAsString(p.value)}.$operatorName(${_predicateAsString(p.other)})';
       }
       final buf = StringBuffer('$operatorName(');
-      if (p.value is List && p.value is! Uint8List) {
+      // The grammar takes no variable inside a list literal, so a list that
+      // holds a GValue is written as the varargs form.
+      if (p.value is List && (p.value as List).any((v) => v is GValue)) {
+        buf.write((p.value as List).map(_argAsString).join(','));
+      } else if (p.value is List && p.value is! Uint8List) {
         buf.write('[');
         buf.write((p.value as List).map(_argAsString).join(','));
         buf.write(']');
@@ -79,6 +96,8 @@ class GremlinLang {
   String _argAsString(dynamic arg) {
     if (arg == null) return 'null';
     if (arg is bool) return arg ? 'true' : 'false';
+
+    if (arg is GValue) return _gValueAsString(arg);
 
     if (arg is GLong) return '${arg.value}L';
     if (arg is GFloat) return _fpAsString(arg.value, 'F');
@@ -121,7 +140,7 @@ class GremlinLang {
 
     if (arg is P) return _predicateAsString(arg);
 
-    if (arg is EnumValue) return arg.toString();
+    if (arg is GremlinEnum) return arg.toString();
 
     if (arg is CardinalityValue) {
       return '${arg.cardinality}(${_argAsString(arg.value)})';
@@ -139,13 +158,13 @@ class GremlinLang {
 
     if (arg is Vertex) return _argAsString(arg.id);
 
-    if (arg is GremlinLang) return arg.getGremlin('__');
+    if (arg is GremlinLang) return _childAsString(arg);
 
     if (arg is Traversal) {
       if (arg.graph != null) {
         throw StateError('Child traversal must be anonymous - use __ not g');
       }
-      return arg.getGremlinLang().getGremlin('__');
+      return _childAsString(arg.getGremlinLang());
     }
 
     if (arg is Uint8List) {
@@ -173,6 +192,33 @@ class GremlinLang {
     }
 
     throw ArgumentError('GremlinLang cannot represent type ${arg.runtimeType}');
+  }
+
+  // A GValue renders as its name. Its value must render as a literal, so a
+  // value that GremlinLang cannot send fails here rather than at submit.
+  String _gValueAsString(GValue gValue) {
+    final pending = _pending;
+    if (pending == null) {
+      throw ArgumentError.value(
+        gValue,
+        'value',
+        'A GValue can only be a step argument, not part of a literal',
+      );
+    }
+    checkParameterName(gValue.name);
+    valueToGremlinLiteral(gValue.value);
+    addParameter(pending, _parameters, gValue.name, gValue.value);
+    return gValue.name;
+  }
+
+  String _childAsString(GremlinLang child) {
+    final pending = _pending;
+    if (pending != null) {
+      child._parameters.forEach(
+        (name, value) => addParameter(pending, _parameters, name, value),
+      );
+    }
+    return child.getGremlin('__');
   }
 
   // Java's BigDecimal.toString() without its exponent forms: the digits with
@@ -246,26 +292,54 @@ class GremlinLang {
   // -------------------------------------------------------------------------
 
   // Each builder renders its arguments before it changes anything, so an
-  // argument that cannot be rendered leaves this GremlinLang unchanged.
+  // argument that cannot be rendered leaves this GremlinLang, its text and
+  // its parameters, unchanged.
 
-  GremlinLang addStep(String name, [List<dynamic>? args]) {
+  GremlinLang addStep(String name, [List<dynamic>? args]) => _build(() {
     final step = StringBuffer('.$name(');
     if (args != null) step.writeAll(args.map(_argAsString), ',');
     step.write(')');
     _gremlin += step.toString();
+  });
+
+  GremlinLang addSource(String name, [List<dynamic>? args]) =>
+      _build(() => _addSource(name, args));
+
+  GremlinLang _build(void Function() render) {
+    final pending = _pending = <String, dynamic>{};
+    try {
+      render();
+    } finally {
+      _pending = null;
+    }
+    _parameters.addAll(pending);
     return this;
   }
 
-  GremlinLang addSource(String name, [List<dynamic>? args]) {
+  void _addSource(String name, List<dynamic>? args) {
     if (name == 'withStrategies' && args != null) {
       final options = args.whereType<OptionsStrategy>().toList();
       final nonOptions = args.where((s) => s is! OptionsStrategy).toList();
       final argsStr = nonOptions.map(_argAsString).join(',');
+      // multilabel and singlelabel change what the server returns, so they
+      // are rendered into the gremlin text, as Java's GremlinLang does. Each is
+      // rendered by the call that first adds it to the options; every other
+      // option key is sent as a request field or not at all.
+      final labels = StringBuffer();
+      for (final key in const ['multilabel', 'singlelabel']) {
+        final present = _optionsStrategies.any(
+          (s) => s.configuration.containsKey(key),
+        );
+        if (!present && options.any((s) => s.configuration.containsKey(key))) {
+          labels.write('.with("$key")');
+        }
+      }
       _optionsStrategies.addAll(options);
+      _gremlin += labels.toString();
       if (nonOptions.isNotEmpty) {
         _gremlin += '.withStrategies($argsStr)';
       }
-      return this;
+      return;
     }
     // Strategy names for withoutStrategies are unquoted class-name identifiers,
     // not string literals.  Every other TinkerPop driver (Go, JS, Python)
@@ -278,13 +352,12 @@ class GremlinLang {
       if (names.isNotEmpty) {
         _gremlin += '.withoutStrategies($names)';
       }
-      return this;
+      return;
     }
     final argsStr = args != null && args.isNotEmpty
         ? args.map(_argAsString).join(',')
         : '';
     _gremlin += '.$name($argsStr)';
-    return this;
   }
 
   // -------------------------------------------------------------------------

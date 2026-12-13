@@ -147,7 +147,7 @@ class RoundRobin implements LoadBalancingStrategy {
 ///     .port(8182)
 ///     .create();
 ///
-/// final g = traversal().withRemote(cluster.connect());
+/// final g = traversal().with_(cluster.connect());
 /// final names = await g.V().values('name').toList<String>();
 /// await cluster.close();
 /// ```
@@ -284,7 +284,7 @@ class Cluster {
 // ---------------------------------------------------------------------------
 
 /// A [RemoteConnection] backed by a [Cluster].  Returned by
-/// [Cluster.connect]; use it with [AnonymousTraversalSource.withRemote].
+/// [Cluster.connect]; use it with [AnonymousTraversalSource.with_].
 class ClusterRemoteConnection extends RemoteConnection
     implements TransactionCapableRemoteConnectionBase {
   final Cluster _cluster;

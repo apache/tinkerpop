@@ -140,7 +140,7 @@ class _GraphBinaryValueWriter {
       writeProperty(value);
     } else if (value is Path) {
       writePath(value);
-    } else if (value is EnumValue) {
+    } else if (value is GremlinEnum) {
       writeEnum(value);
     } else {
       throw ArgumentError(
@@ -423,24 +423,18 @@ class _GraphBinaryValueWriter {
     writeList(value.properties, fullyQualified: false);
   }
 
-  void writeEnum(EnumValue value, {bool fullyQualified = true}) {
-    final type = switch (value.typeName) {
-      'Direction' => DataType.direction,
-      'Merge' => DataType.merge,
-      'T' => DataType.t,
-      'GType' => DataType.gType,
+  void writeEnum(GremlinEnum value, {bool fullyQualified = true}) {
+    final type = switch (value) {
+      Direction() => DataType.direction,
+      Merge() => DataType.merge,
+      T() => DataType.t,
+      GType() => DataType.gType,
       _ => throw ArgumentError(
         'Unsupported GraphBinary enum: ${value.typeName}',
       ),
     };
     _writeHeader(type, fullyQualified);
-    // Normalize gremlin-lang Direction aliases to canonical Java enum names.
-    final name = switch (value.elementName) {
-      'from' => 'OUT',
-      'to' => 'IN',
-      _ => value.elementName,
-    };
-    writeString(name, fullyQualified: true);
+    writeString(value.gremlinName, fullyQualified: true);
   }
 
   void _writeHeader(DataType type, bool fullyQualified) {

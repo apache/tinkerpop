@@ -206,8 +206,8 @@ class Transaction {
     _onClosed?.call();
   }
 
-  Future<T> _enqueue<T>(Future<T> Function() action) {
-    final completer = Completer<T>();
+  Future<R> _enqueue<R>(Future<R> Function() action) {
+    final completer = Completer<R>();
     final previous = _pending;
     _pending = () async {
       try {

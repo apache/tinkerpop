@@ -93,6 +93,7 @@ String strategyNameOf(dynamic strategy) {
     OrderLimitStrategy: 'OrderLimitStrategy',
     PathProcessorStrategy: 'PathProcessorStrategy',
     PathRetractionStrategy: 'PathRetractionStrategy',
+    // ignore: deprecated_member_use_from_same_package
     ProductiveByStrategy: 'ProductiveByStrategy',
     ProfileStrategy: 'ProfileStrategy',
     ReferenceElementStrategy: 'ReferenceElementStrategy',
@@ -143,9 +144,63 @@ abstract class TransactionCapableRemoteConnectionBase
 // Common strategies
 // ---------------------------------------------------------------------------
 
+/// Options for a traversal, as `with_()` on the traversal source sets them.
+///
+/// The driver sends `timeoutMillis`, `batchSize`, `materializeProperties`,
+/// `bulkResults` and `language` as fields of the request, and the constructor
+/// throws an [ArgumentError] for a value of one of them that the server would
+/// reject. `multilabel` and `singlelabel` are rendered into the gremlin text.
+/// Every other key is accepted and not sent, as in the other GLVs.
 class OptionsStrategy extends TraversalStrategy {
   OptionsStrategy([Map<String, dynamic>? options])
-    : super(strategyName: 'OptionsStrategy', configuration: options);
+    : super(
+        strategyName: 'OptionsStrategy',
+        configuration: _checkOptions(options),
+      );
+
+  static const _int32Max = 2147483647;
+
+  static Map<String, dynamic>? _checkOptions(Map<String, dynamic>? options) {
+    options?.forEach(_checkOption);
+    return options;
+  }
+
+  static void _checkOption(String key, dynamic value) {
+    final plain = asPlainInt(value);
+    switch (key) {
+      case 'timeoutMillis':
+        if ((value is! int && value is! GInt && value is! GLong) ||
+            (plain as int) < 0) {
+          throw ArgumentError.value(
+            value,
+            key,
+            'must be an int, GInt or GLong of 0 or more',
+          );
+        }
+      case 'batchSize':
+        if ((value is! int && value is! GInt && value is! GLong) ||
+            (plain as int) < 1 ||
+            plain > _int32Max) {
+          throw ArgumentError.value(
+            value,
+            key,
+            'must be an int, GInt or GLong from 1 to $_int32Max',
+          );
+        }
+      case 'materializeProperties':
+        if (value != 'tokens' && value != 'all') {
+          throw ArgumentError.value(value, key, "must be 'tokens' or 'all'");
+        }
+      case 'bulkResults':
+        if (value is! bool) {
+          throw ArgumentError.value(value, key, 'must be a bool');
+        }
+      case 'language':
+        if (value is! String || value.isEmpty) {
+          throw ArgumentError.value(value, key, 'must be a non-empty String');
+        }
+    }
+  }
 }
 
 class PartitionStrategy extends TraversalStrategy {
@@ -331,6 +386,10 @@ class PathRetractionStrategy extends TraversalStrategy {
   PathRetractionStrategy() : super(strategyName: 'PathRetractionStrategy');
 }
 
+@Deprecated(
+  'As of release 3.7.7, not replaced. This strategy was added as a temporary '
+  'way to mimic pre-3.5.0 null processing behavior.',
+)
 class ProductiveByStrategy extends TraversalStrategy {
   ProductiveByStrategy() : super(strategyName: 'ProductiveByStrategy');
 }

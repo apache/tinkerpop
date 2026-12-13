@@ -54,9 +54,9 @@ void main() {
       expect(gl.getGremlin(), contains('null'));
     });
 
-    test('serialises EnumValue', () {
+    test('serialises a token', () {
       final gl = GremlinLang();
-      gl.addStep('order', [order.asc]);
+      gl.addStep('order', [Order.asc]);
       expect(gl.getGremlin(), contains('Order.asc'));
     });
 

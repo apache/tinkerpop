@@ -35,7 +35,7 @@ void excludedOverloads(GraphTraversalSource g) {
   g.withSack(() => 1, (x) => x, (a, b) => a); // rejected
   // aggregate(Scope, String): Java has no such overload and the grammar
   // rejects it; aggregate takes one key
-  g.V().aggregate(scope.local, 'a'); // rejected
+  g.V().aggregate(Scope.local, 'a'); // rejected
   // GraphTraversal.branch(Function<Traverser<E>, M>)
   g.V().branch((x) => x); // rejected
   // GraphTraversal.flatMap(Function<Traverser<E>, Iterator<E2>>)

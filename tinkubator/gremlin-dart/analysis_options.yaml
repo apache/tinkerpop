@@ -31,6 +31,7 @@ linter:
     - avoid_relative_lib_imports
     - avoid_slow_async_io
     - cancel_subscriptions
+    - deprecated_member_use_from_same_package
     - close_sinks
     - prefer_relative_imports
     - unawaited_futures

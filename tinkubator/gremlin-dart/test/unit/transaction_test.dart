@@ -78,7 +78,7 @@ void main() {
         'http://localhost/gremlin',
         const ConnectionOptions(traversalSource: 'gtx'),
       );
-      final g = traversal().withRemote(connection);
+      final g = traversal().with_(connection);
 
       final tx = g.tx();
 

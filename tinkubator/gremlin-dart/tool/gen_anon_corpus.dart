@@ -24,7 +24,7 @@ import 'dart:io';
 /// erased signature: the gremlin `g.V().step(args)` becomes
 /// `g.inject(1).map(__.step(args))` and the Dart call
 /// `g.V().step(args)` in render_corpus_test.dart becomes
-/// `g.inject(1).map_(Anon.step(args))`. The rows replace the `__` rows of
+/// `g.inject(1).map(Anon.step(args))`. The rows replace the `__` rows of
 /// render-corpus.tsv and the calls go to test/unit/anon_corpus_cases.dart.
 /// render_corpus_test.dart fails when either file differs from a fresh run.
 ///
@@ -111,7 +111,7 @@ Map<String, String> generateAnonCorpus() {
     );
     cases.add(
       "  '$caseId': (g) => "
-      '${_wrap(call, 'g.V().', 'g.inject(1).map_(Anon.', ')')},',
+      '${_wrap(call, 'g.V().', 'g.inject(1).map(Anon.', ')')},',
     );
   }
 

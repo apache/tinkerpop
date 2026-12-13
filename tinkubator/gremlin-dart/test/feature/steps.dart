@@ -247,7 +247,7 @@ class FeatureSteps {
     // @GraphComputerOnly scenarios run with g.withComputer(), as gremlin-dotnet
     // routes them (CommonSteps.cs:168-171).
     final g = traversal()
-        .withRemote(graph.connection)
+        .with_(graph.connection)
         .with_('language', 'gremlin-lang');
     world.g = world.tags.contains('GraphComputerOnly') ? g.withComputer() : g;
     if (emptiedGraphs.contains(graphName)) {
@@ -276,7 +276,7 @@ class FeatureSteps {
   Future<void> _iterateNext() async {
     final traversal = _buildPendingTraversal();
     try {
-      final value = await traversal.next();
+      final value = await traversal.hasNext() ? await traversal.next() : null;
       if (value == null) {
         world.result = <dynamic>[];
       } else if (value is Iterable && value is! String && value is! Map) {
@@ -571,7 +571,7 @@ class FeatureSteps {
     if (value is GShort) return value.value;
     if (value is GDecimal) return value.toDouble();
     if (value is UuidValue) return value.toString();
-    if (value is EnumValue) return value.toString();
+    if (value is GremlinEnum) return value.toString();
     if (value is Path) return value.objects.map(_normalize).toList();
     if (value is Property) return Property(value.key, _normalize(value.value));
     if (value is VertexProperty) {

@@ -255,15 +255,44 @@ void main() {
       expect(decoded.edges.single.properties, [const Property('weight', 0.5)]);
     });
 
-    test('writer and reader round-trip GType enum values', () {
-      final bytes = GraphBinaryWriter().encodeValue(
-        const EnumValue('GType', 'VERTEX'),
-      );
-      expect(bytes.sublist(0, 2), [DataType.gType.code, 0x00]);
+    test('writer and reader round-trip token enum values', () {
+      final tokens = <GremlinEnum, DataType>{
+        T.id: DataType.t,
+        Direction.out: DataType.direction,
+        Merge.onCreate: DataType.merge,
+        GType.int: DataType.gType,
+      };
+      for (final MapEntry(key: token, value: type) in tokens.entries) {
+        final bytes = GraphBinaryWriter().encodeValue(token);
+        expect(bytes.sublist(0, 2), [type.code, 0x00], reason: '$token');
+        final decoded = GraphBinaryReader().decodeValue(bytes);
+        expect(decoded == token, isTrue, reason: '$token');
+        expect(identical(decoded, token), isTrue, reason: '$token');
+      }
+    });
 
+    test('writer sends a Direction alias as the constant it names', () {
       expect(
-        GraphBinaryReader().decodeValue(bytes),
-        const EnumValue('GType', 'VERTEX'),
+        GraphBinaryWriter().encodeValue(Direction.from),
+        GraphBinaryWriter().encodeValue(Direction.out),
+      );
+      expect(
+        GraphBinaryReader().decodeValue(
+          GraphBinaryWriter().encodeValue(Direction.to),
+        ),
+        same(Direction.in_),
+      );
+    });
+
+    test('reader rejects an unknown enum name', () {
+      // A Direction named 'UP'.
+      final unknown = Uint8List.fromList([
+        DataType.direction.code, 0x00, //
+        DataType.string.code, 0x00, 0x00, 0x00, 0x00, 0x02, 0x55, 0x50,
+      ]);
+      expect(
+        () => GraphBinaryReader().decodeValue(unknown),
+        throwsFormatException,
       );
     });
 

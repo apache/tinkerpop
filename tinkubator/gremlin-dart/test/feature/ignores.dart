@@ -137,39 +137,9 @@ final featureIgnores = <FeatureIgnore>[
     kind: IgnoreKind.temporary,
     owner: 'R3',
   ),
-  for (final name in _multilabelOption)
-    FeatureIgnore(
-      scenario: name,
-      observed:
-          'Expected: a non-negative value Actual: <-1>: the server returns '
-          'T.label as one String (e.g. expected {T.id: 1, T.label: {person}, '
-          'name: marko, age: 29} in [{T.id: 1, T.label: person, name: marko, '
-          'age: 29}])',
-      reason: _multilabelReason,
-      kind: IgnoreKind.temporary,
-      owner: 'R2',
-    ),
 ];
 
 const _charWireReason =
     'the GraphBinary reader reads a char as a 4-byte code point, but the '
     'server writes it as 1 to 4 UTF-8 bytes; the scenario passes once char '
     'is read as UTF-8';
-
-const _multilabelReason =
-    "with_('multilabel') is not rendered into the gremlin text, so the "
-    'server returns single labels; the scenario passes once with_ renders '
-    '.with("multilabel")';
-
-/// Scenarios that read labels through g.with_('multilabel').
-const _multilabelOption = <String>[
-  // map/ElementMap.feature
-  'g_withXmultilabelX_VXmarkoX_elementMap',
-  'g_withXmultilabelX_V_elementMap_multilabel',
-  'g_withXmultilabelX_V_elementMap_zero_label_vertex',
-  'g_withXmultilabelX_E_elementMap',
-  // map/ValueMap.feature
-  'g_withXmultilabelX_VXmarkoX_valueMap_withXtokensX',
-  'g_withXmultilabelX_V_valueMap_withXtokensX_multilabel',
-  'g_withXmultilabelX_V_valueMapXtrueX_zero_label_vertex',
-];

@@ -102,9 +102,9 @@ class VertexProperty extends Element {
   String toString() => 'vp[$label->$value]';
 }
 
-class Property<T> {
+class Property<R> {
   final String key;
-  final T value;
+  final R value;
 
   const Property(this.key, this.value);
 

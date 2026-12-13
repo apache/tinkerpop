@@ -56,6 +56,10 @@ final Map<String, Traversal Function(GraphTraversalSource g)> corpusCases = {
   'source-addE-string': (g) => g.addE('a'),
   'source-addE-traversal': (g) => g.addE(Anon.out()),
   'source-addV-none': (g) => g.addV(),
+  'source-addV-strings': (g) => g.addV(['a', 'b', 'c']),
+  'source-addV-traversals': (g) => g.addV([Anon.out(), Anon.out(), Anon.in_()]),
+  'source-match-string': (g) => g.match('MATCH (n) RETURN n'),
+  'source-match-string-map': (g) => g.match('MATCH (n) RETURN n', {'a': 1}),
   'source-call-none': (g) => g.call(),
   'source-call-string': (g) => g.call('a'),
   'source-call-string-map': (g) => g.call('a', {'a': 1}),
@@ -84,6 +88,8 @@ final Map<String, Traversal Function(GraphTraversalSource g)> corpusCases = {
   'source-inject-null': (g) => g.inject(null),
   'source-io-string': (g) => g.io('a'),
   'source-mergeE-map': (g) => g.mergeE({'a': 1}),
+  'source-mergeE-direction-alias': (g) =>
+      g.mergeE({Direction.from: 1, Direction.to: 2}),
   'source-mergeE-traversal': (g) => g.mergeE(Anon.out()),
   'source-mergeE-null': (g) => g.mergeE(null),
   'source-mergeV-map': (g) => g.mergeV({'a': 1}),
@@ -92,6 +98,10 @@ final Map<String, Traversal Function(GraphTraversalSource g)> corpusCases = {
   'source-union-traversals': (g) => g.union(Anon.out(), Anon.in_()),
   'source-union-list': (g) => g.union([Anon.out(), Anon.in_()]),
   'source-with-string': (g) => g.with_('a').V(),
+  'source-with-multilabel': (g) => g.with_('multilabel').V(),
+  'source-with-multilabel-once': (g) =>
+      g.with_('multilabel').with_('batchSize', 1).V(),
+  'source-with-singlelabel': (g) => g.with_('singlelabel').V(),
   'source-with-string-object': (g) => g.with_('a', 1).V(),
   'source-with-string-null': (g) => g.with_('a', null).V(),
   'source-withBulk-boolean': (g) => g.withBulk(true).V(),
@@ -110,11 +120,11 @@ final Map<String, Traversal Function(GraphTraversalSource g)> corpusCases = {
   'source-withPath-none': (g) => g.withPath().V(),
   'source-withSack-object': (g) => g.withSack(1).V(),
   'source-withSack-null': (g) => g.withSack(null).V(),
-  'source-withSack-object-operator': (g) => g.withSack(1, operator_.sum).V(),
+  'source-withSack-object-operator': (g) => g.withSack(1, Operator.sum).V(),
   'source-withSideEffect-string-object': (g) => g.withSideEffect('a', 1).V(),
   'source-withSideEffect-string-null': (g) => g.withSideEffect('a', null).V(),
   'source-withSideEffect-string-object-operator': (g) =>
-      g.withSideEffect('a', 1, operator_.sum).V(),
+      g.withSideEffect('a', 1, Operator.sum).V(),
   'source-withStrategies-strategies': (g) =>
       g.withStrategies(ReadOnlyStrategy(), ReadOnlyStrategy()).V(),
   'source-withStrategies-vertexProgram': (g) =>
@@ -132,19 +142,32 @@ final Map<String, Traversal Function(GraphTraversalSource g)> corpusCases = {
   'traversal-addE-string': (g) => g.V().addE('a'),
   'traversal-addE-traversal': (g) => g.V().addE(Anon.out()),
   'traversal-addV-none': (g) => g.V().addV(),
+  'traversal-addV-strings': (g) => g.V().addV(['a', 'b', 'c']),
+  'traversal-addV-traversals': (g) =>
+      g.V().addV([Anon.out(), Anon.out(), Anon.in_()]),
+  'traversal-addLabel-strings': (g) => g.V().addLabel('a', 'b', 'c'),
+  'traversal-addLabel-list': (g) => g.V().addLabel(['a', 'b', 'c', 'd']),
+  'traversal-addLabel-traversals': (g) =>
+      g.V().addLabel(Anon.out(), Anon.out(), Anon.in_()),
+  'traversal-dropLabel-strings': (g) => g.V().dropLabel('a', 'b', 'c'),
+  'traversal-dropLabel-list': (g) => g.V().dropLabel(['a', 'b', 'c', 'd']),
+  'traversal-dropLabel-traversals': (g) =>
+      g.V().dropLabel(Anon.out(), Anon.out(), Anon.in_()),
+  'traversal-dropLabels-none': (g) => g.V().dropLabels(),
   'traversal-aggregate-string': (g) => g.V().aggregate('a'),
   'traversal-all-predicate': (g) => g.V().all(P.gt(1)),
-  'traversal-and-traversals': (g) => g.V().and_(Anon.out(), Anon.in_()),
+  'traversal-and-traversals': (g) => g.V().and(Anon.out(), Anon.in_()),
   'traversal-any-predicate': (g) => g.V().any(P.gt(1)),
-  'traversal-as-strings': (g) => g.V().as_('a', 'b', 'c'),
+  'traversal-as-strings': (g) => g.V().as('a', 'b', 'c'),
   'traversal-asBool-none': (g) => g.V().asBool(),
   'traversal-asDate-none': (g) => g.V().asDate(),
   'traversal-asNumber-none': (g) => g.V().asNumber(),
-  'traversal-asNumber-gtype': (g) => g.V().asNumber(gtype.INT),
+  'traversal-asNumber-gtype': (g) => g.V().asNumber(GType.int),
+  'traversal-asNumber-number': (g) => g.V().asNumber(GType.number),
   'traversal-asString-none': (g) => g.V().asString(),
-  'traversal-asString-scope': (g) => g.V().asString(scope.local),
+  'traversal-asString-scope': (g) => g.V().asString(Scope.local),
   'traversal-barrier-none': (g) => g.V().barrier(),
-  'traversal-barrier-consumer': (g) => g.V().barrier(barrier.normSack),
+  'traversal-barrier-consumer': (g) => g.V().barrier(Barrier.normSack),
   'traversal-barrier-int': (g) => g.V().barrier(1),
   'traversal-both-none': (g) => g.V().both(),
   'traversal-both-strings': (g) => g.V().both('a', 'b'),
@@ -153,23 +176,23 @@ final Map<String, Traversal Function(GraphTraversalSource g)> corpusCases = {
   'traversal-bothV-none': (g) => g.V().bothV(),
   'traversal-branch-traversal': (g) => g.V().branch(Anon.out()),
   'traversal-by-none': (g) => g.V().order().by(),
-  'traversal-by-comparator': (g) => g.V().order().by(order.desc),
-  'traversal-by-function-comparator': (g) => g.V().order().by(t.id, order.desc),
-  'traversal-by-function': (g) => g.V().order().by(t.id),
-  'traversal-by-order': (g) => g.V().order().by(order.desc),
+  'traversal-by-comparator': (g) => g.V().order().by(Order.desc),
+  'traversal-by-function-comparator': (g) => g.V().order().by(T.id, Order.desc),
+  'traversal-by-function': (g) => g.V().order().by(T.id),
+  'traversal-by-order': (g) => g.V().order().by(Order.desc),
   'traversal-by-string': (g) => g.V().order().by('a'),
-  'traversal-by-string-comparator': (g) => g.V().order().by('a', order.desc),
-  'traversal-by-t': (g) => g.V().order().by(t.id),
+  'traversal-by-string-comparator': (g) => g.V().order().by('a', Order.desc),
+  'traversal-by-t': (g) => g.V().order().by(T.id),
   'traversal-by-traversal': (g) => g.V().order().by(Anon.out()),
   'traversal-by-traversal-comparator': (g) =>
-      g.V().order().by(Anon.out(), order.desc),
+      g.V().order().by(Anon.out(), Order.desc),
   'traversal-call-string': (g) => g.V().call('a'),
   'traversal-call-string-map': (g) => g.V().call('a', {'a': 1}),
   'traversal-call-string-map-traversal': (g) =>
       g.V().call('a', {'a': 1}, Anon.out()),
   'traversal-call-string-traversal': (g) => g.V().call('a', Anon.out()),
   'traversal-cap-strings': (g) => g.V().cap('a', 'b', 'c'),
-  'traversal-choose-function': (g) => g.V().choose(t.id),
+  'traversal-choose-function': (g) => g.V().choose(T.id),
   'traversal-choose-p-traversal': (g) => g.V().choose(P.gt(1), Anon.out()),
   'traversal-choose-p-traversal-traversal': (g) =>
       g.V().choose(P.gt(1), Anon.out(), Anon.out()),
@@ -177,7 +200,7 @@ final Map<String, Traversal Function(GraphTraversalSource g)> corpusCases = {
       g.V().choose(P.gt(1), Anon.out()),
   'traversal-choose-predicate-traversal-traversal': (g) =>
       g.V().choose(P.gt(1), Anon.out(), Anon.out()),
-  'traversal-choose-t': (g) => g.V().choose(t.id),
+  'traversal-choose-t': (g) => g.V().choose(T.id),
   'traversal-choose-traversal-traversal': (g) =>
       g.V().choose(Anon.out(), Anon.out()),
   'traversal-choose-traversal-traversal-traversal': (g) =>
@@ -194,14 +217,14 @@ final Map<String, Traversal Function(GraphTraversalSource g)> corpusCases = {
   'traversal-connectedComponent-none': (g) => g.V().connectedComponent(),
   'traversal-constant-object': (g) => g.V().constant(1),
   'traversal-count-none': (g) => g.V().count(),
-  'traversal-count-scope': (g) => g.V().count(scope.local),
+  'traversal-count-scope': (g) => g.V().count(Scope.local),
   'traversal-cyclicPath-none': (g) => g.V().cyclicPath(),
-  'traversal-dateAdd-dt-int': (g) => g.V().dateAdd(dt.day, 1),
+  'traversal-dateAdd-dt-int': (g) => g.V().dateAdd(DT.day, 1),
   'traversal-dateDiff-date': (g) => g.V().dateDiff(DateTime.utc(1970)),
   'traversal-dateDiff-offsetdatetime': (g) =>
       g.V().dateDiff(DateTime.utc(2020)),
   'traversal-dateDiff-traversal': (g) => g.V().dateDiff(Anon.out()),
-  'traversal-dedup-scope-strings': (g) => g.V().dedup(scope.local, 'a', 'b'),
+  'traversal-dedup-scope-strings': (g) => g.V().dedup(Scope.local, 'a', 'b'),
   'traversal-dedup-strings': (g) => g.V().dedup('a', 'b'),
   'traversal-difference-object': (g) => g.V().difference(1),
   'traversal-discard-none': (g) => g.V().discard(),
@@ -219,10 +242,10 @@ final Map<String, Traversal Function(GraphTraversalSource g)> corpusCases = {
   'traversal-filter-traversal': (g) => g.V().filter(Anon.out()),
   'traversal-flatMap-traversal': (g) => g.V().flatMap(Anon.out()),
   'traversal-fold-none': (g) => g.V().fold(),
-  'traversal-fold-object-bifunction': (g) => g.V().fold(1, operator_.sum),
-  'traversal-format-string': (g) => g.V().format_('a'),
-  'traversal-from-string': (g) => g.addE('x').from_('a'),
-  'traversal-from-traversal': (g) => g.addE('x').from_(Anon.out()),
+  'traversal-fold-object-bifunction': (g) => g.V().fold(1, Operator.sum),
+  'traversal-format-string': (g) => g.V().format('a'),
+  'traversal-from-string': (g) => g.addE('x').from('a'),
+  'traversal-from-traversal': (g) => g.addE('x').from(Anon.out()),
   'traversal-group-none': (g) => g.V().group(),
   'traversal-group-string': (g) => g.V().group('a'),
   'traversal-groupCount-none': (g) => g.V().groupCount(),
@@ -230,14 +253,19 @@ final Map<String, Traversal Function(GraphTraversalSource g)> corpusCases = {
   'traversal-has-string': (g) => g.V().has('a'),
   'traversal-has-string-object': (g) => g.V().has('a', 1),
   'traversal-has-string-predicate': (g) => g.V().has('a', P.gt(1)),
+  'traversal-has-string-predicate-and': (g) =>
+      g.V().has('age', P.gt(1).and(P.lt(3))),
+  'traversal-has-string-predicate-not': (g) => g.V().has('age', P.not(P.eq(1))),
+  'traversal-has-string-textp-or': (g) =>
+      g.V().has('name', TextP.containing('a').or(TextP.endingWith('b'))),
   'traversal-has-string-string-object': (g) => g.V().has('a', 'b', 1),
   'traversal-has-string-string-predicate': (g) => g.V().has('a', 'b', P.gt(1)),
   'traversal-has-string-string-traversal': (g) =>
       g.V().has('a', 'b', Anon.out()),
   'traversal-has-string-traversal': (g) => g.V().has('a', Anon.out()),
-  'traversal-has-token-object': (g) => g.V().has(t.id, 1),
-  'traversal-has-token-predicate': (g) => g.V().has(t.id, P.gt(1)),
-  'traversal-has-token-traversal': (g) => g.V().has(t.id, Anon.out()),
+  'traversal-has-token-object': (g) => g.V().has(T.id, 1),
+  'traversal-has-token-predicate': (g) => g.V().has(T.id, P.gt(1)),
+  'traversal-has-token-traversal': (g) => g.V().has(T.id, Anon.out()),
   'traversal-hasId-objects': (g) => g.V().hasId(1, 1, 1),
   'traversal-hasId-predicate': (g) => g.V().hasId(P.gt(1)),
   'traversal-hasKey-predicate': (g) => g.V().hasKey(P.eq('a')),
@@ -262,28 +290,32 @@ final Map<String, Traversal Function(GraphTraversalSource g)> corpusCases = {
   'traversal-intersect-object': (g) => g.V().intersect(1),
   'traversal-is-object': (g) => g.V().is_(1),
   'traversal-is-predicate': (g) => g.V().is_(P.gt(1)),
-  'traversal-key-none': (g) => g.V().key_(),
+  'traversal-key-none': (g) => g.V().key(),
   'traversal-lTrim-none': (g) => g.V().lTrim(),
-  'traversal-lTrim-scope': (g) => g.V().lTrim(scope.local),
+  'traversal-lTrim-scope': (g) => g.V().lTrim(Scope.local),
+  // ignore: deprecated_member_use_from_same_package
   'traversal-label-none': (g) => g.V().label(),
+  'traversal-labels-none': (g) => g.V().labels(),
   'traversal-length-none': (g) => g.V().length(),
-  'traversal-length-scope': (g) => g.V().length(scope.local),
-  'traversal-limit-scope-long': (g) => g.V().limit(scope.local, 1),
+  'traversal-length-scope': (g) => g.V().length(Scope.local),
+  'traversal-limit-scope-long': (g) => g.V().limit(Scope.local, 1),
   'traversal-limit-long': (g) => g.V().limit(1),
   'traversal-local-traversal': (g) => g.V().local(Anon.out()),
   'traversal-loops-none': (g) => g.V().loops(),
   'traversal-loops-string': (g) => g.V().loops('a'),
-  'traversal-map-traversal': (g) => g.V().map_(Anon.out()),
-  'traversal-match-string': (g) => g.V().match_('a'),
-  'traversal-match-string-map': (g) => g.V().match_('a', {'a': 1}),
+  'traversal-map-traversal': (g) => g.V().map(Anon.out()),
+  'traversal-match-string': (g) => g.V().match('MATCH (n) RETURN n'),
+  'traversal-match-string-map': (g) =>
+      g.V().match('MATCH (n) RETURN n', {'a': 1}),
   'traversal-match-traversals': (g) =>
-      g.V().match_(Anon.as_('a').out().as_('b'), Anon.as_('b').in_().as_('c')),
-  'traversal-math-string': (g) => g.V().math_('a'),
+      g.V().match(Anon.as('a').out().as('b'), Anon.as('b').in_().as('c')),
+  'traversal-match-traversal': (g) => g.V().match(Anon.as('a').out().as('b')),
+  'traversal-math-string': (g) => g.V().math('a'),
   'traversal-max-none': (g) => g.V().max(),
-  'traversal-max-scope': (g) => g.V().max(scope.local),
+  'traversal-max-scope': (g) => g.V().max(Scope.local),
   'traversal-mean-none': (g) => g.V().mean(),
-  'traversal-mean-scope': (g) => g.V().mean(scope.local),
-  'traversal-merge-object': (g) => g.V().merge_(1),
+  'traversal-mean-scope': (g) => g.V().mean(Scope.local),
+  'traversal-merge-object': (g) => g.V().merge(1),
   'traversal-mergeE-none': (g) => g.V().mergeE(),
   'traversal-mergeE-map': (g) => g.V().mergeE({'a': 1}),
   'traversal-mergeE-traversal': (g) => g.V().mergeE(Anon.out()),
@@ -291,21 +323,21 @@ final Map<String, Traversal Function(GraphTraversalSource g)> corpusCases = {
   'traversal-mergeV-map': (g) => g.V().mergeV({'a': 1}),
   'traversal-mergeV-traversal': (g) => g.V().mergeV(Anon.out()),
   'traversal-min-none': (g) => g.V().min(),
-  'traversal-min-scope': (g) => g.V().min(scope.local),
+  'traversal-min-scope': (g) => g.V().min(Scope.local),
   'traversal-none-predicate': (g) => g.V().none(P.gt(1)),
-  'traversal-not-traversal': (g) => g.V().not_(Anon.out()),
+  'traversal-not-traversal': (g) => g.V().not(Anon.out()),
   'traversal-option-m-map': (g) =>
-      g.V().choose(Anon.out()).option(merge.onCreate, {'a': 1}),
+      g.V().choose(Anon.out()).option(Merge.onCreate, {'a': 1}),
   'traversal-option-m-traversal': (g) =>
       g.V().choose(Anon.out()).option(1, Anon.out()),
   'traversal-option-merge-map-cardinality': (g) =>
-      g.mergeV(null).option(merge.onCreate, {'a': 1}, cardinality.list),
+      g.mergeV(null).option(Merge.onCreate, {'a': 1}, Cardinality.list),
   'traversal-option-traversal': (g) =>
       g.V().branch(Anon.out()).option(Anon.out()),
   'traversal-optional-traversal': (g) => g.V().optional(Anon.out()),
-  'traversal-or-traversals': (g) => g.V().or_(Anon.out(), Anon.in_()),
+  'traversal-or-traversals': (g) => g.V().or(Anon.out(), Anon.in_()),
   'traversal-order-none': (g) => g.V().order(),
-  'traversal-order-scope': (g) => g.V().order(scope.local),
+  'traversal-order-scope': (g) => g.V().order(Scope.local),
   'traversal-otherV-none': (g) => g.V().otherV(),
   'traversal-out-none': (g) => g.V().out(),
   'traversal-outE-none': (g) => g.V().outE(),
@@ -324,71 +356,72 @@ final Map<String, Traversal Function(GraphTraversalSource g)> corpusCases = {
   'traversal-property-objects': (g) => g.V().property(1, 1, 1, 1),
   'traversal-property-traversal': (g) => g.V().property(Anon.out()),
   'traversal-property-cardinality-objects': (g) =>
-      g.V().property(cardinality.list, 1, 1, 1, 1),
+      g.V().property(Cardinality.list, 1, 1, 1, 1),
   'traversal-propertyMap-strings': (g) => g.V().propertyMap('a', 'b'),
   'traversal-propertyMap-list': (g) => g.V().propertyMap(['a', 'b']),
   'traversal-rTrim-none': (g) => g.V().rTrim(),
-  'traversal-rTrim-scope': (g) => g.V().rTrim(scope.local),
-  'traversal-range-scope-long-long': (g) => g.V().range(scope.local, 1, 1),
+  'traversal-rTrim-scope': (g) => g.V().rTrim(Scope.local),
+  'traversal-range-scope-long-long': (g) => g.V().range(Scope.local, 1, 1),
   'traversal-range-long-long': (g) => g.V().range(1, 1),
   'traversal-read-none': (g) => g.io('a.json').read(),
   'traversal-repeat-string-traversal': (g) => g.V().repeat('a', Anon.out()),
   'traversal-repeat-traversal': (g) => g.V().repeat(Anon.out()),
   'traversal-replace-scope-string-string': (g) =>
-      g.V().replace(scope.local, 'a', 'b'),
+      g.V().replace(Scope.local, 'a', 'b'),
   'traversal-replace-string-string': (g) => g.V().replace('a', 'b'),
   'traversal-reverse-none': (g) => g.V().reverse(),
   'traversal-sack-none': (g) => g.V().sack(),
-  'traversal-sack-bifunction': (g) => g.V().sack(operator_.sum),
-  'traversal-sample-scope-int': (g) => g.V().sample(scope.local, 1),
+  'traversal-sack-bifunction': (g) => g.V().sack(Operator.sum),
+  'traversal-sample-scope-int': (g) => g.V().sample(Scope.local, 1),
   'traversal-sample-int': (g) => g.V().sample(1),
-  'traversal-select-column': (g) => g.V().select(column.keys),
-  'traversal-select-pop-string': (g) => g.V().select(pop.last, 'a'),
-  'traversal-select-pop-traversal': (g) => g.V().select(pop.last, Anon.out()),
+  'traversal-select-column': (g) => g.V().select(Column.keys),
+  'traversal-select-column-values': (g) => g.V().select(Column.values_),
+  'traversal-select-pop-string': (g) => g.V().select(Pop.last, 'a'),
+  'traversal-select-pop-traversal': (g) => g.V().select(Pop.last, Anon.out()),
   'traversal-select-string': (g) => g.V().select('a'),
   'traversal-select-strings': (g) => g.V().select('a', 'b', 'c', 'd'),
   'traversal-select-traversal': (g) => g.V().select(Anon.out()),
   'traversal-shortestPath-none': (g) => g.V().identity().shortestPath(),
   'traversal-sideEffect-traversal': (g) => g.V().sideEffect(Anon.out()),
   'traversal-simplePath-none': (g) => g.V().simplePath(),
-  'traversal-skip-scope-long': (g) => g.V().skip(scope.local, 1),
+  'traversal-skip-scope-long': (g) => g.V().skip(Scope.local, 1),
   'traversal-skip-long': (g) => g.V().skip(1),
-  'traversal-split-scope-string': (g) => g.V().split(scope.local, 'a'),
+  'traversal-split-scope-string': (g) => g.V().split(Scope.local, 'a'),
   'traversal-split-string': (g) => g.V().split('a'),
   'traversal-subgraph-string': (g) => g.V().subgraph('a'),
-  'traversal-substring-scope-int': (g) => g.V().substring(scope.local, 1),
+  'traversal-substring-scope-int': (g) => g.V().substring(Scope.local, 1),
   'traversal-substring-scope-int-int': (g) =>
-      g.V().substring(scope.local, 1, 1),
+      g.V().substring(Scope.local, 1, 1),
   'traversal-substring-int': (g) => g.V().substring(1),
   'traversal-substring-int-int': (g) => g.V().substring(1, 1),
   'traversal-sum-none': (g) => g.V().sum(),
-  'traversal-sum-scope': (g) => g.V().sum(scope.local),
+  'traversal-sum-scope': (g) => g.V().sum(Scope.local),
   'traversal-tail-none': (g) => g.V().tail(),
-  'traversal-tail-scope': (g) => g.V().tail(scope.local),
-  'traversal-tail-scope-long': (g) => g.V().tail(scope.local, 1),
+  'traversal-tail-scope': (g) => g.V().tail(Scope.local),
+  'traversal-tail-scope-long': (g) => g.V().tail(Scope.local, 1),
   'traversal-tail-long': (g) => g.V().tail(1),
   'traversal-timeLimit-long': (g) => g.V().timeLimit(1),
   'traversal-times-int': (g) => g.V().times(1),
-  'traversal-to-direction': (g) => g.V().to(direction.OUT),
-  'traversal-to-direction-strings': (g) => g.V().to(direction.OUT, 'a', 'b'),
+  'traversal-to-direction': (g) => g.V().to(Direction.out),
+  'traversal-to-direction-strings': (g) => g.V().to(Direction.out, 'a', 'b'),
   'traversal-to-string': (g) => g.addE('x').to('a'),
   'traversal-to-traversal': (g) => g.addE('x').to(Anon.out()),
-  'traversal-toE-direction': (g) => g.V().toE(direction.OUT),
-  'traversal-toE-direction-strings': (g) => g.V().toE(direction.OUT, 'a', 'b'),
+  'traversal-toE-direction': (g) => g.V().toE(Direction.out),
+  'traversal-toE-direction-strings': (g) => g.V().toE(Direction.out, 'a', 'b'),
   'traversal-toLower-none': (g) => g.V().toLower(),
-  'traversal-toLower-scope': (g) => g.V().toLower(scope.local),
+  'traversal-toLower-scope': (g) => g.V().toLower(Scope.local),
   'traversal-toUpper-none': (g) => g.V().toUpper(),
-  'traversal-toUpper-scope': (g) => g.V().toUpper(scope.local),
-  'traversal-toV-direction': (g) => g.V().toV(direction.OUT),
+  'traversal-toUpper-scope': (g) => g.V().toUpper(Scope.local),
+  'traversal-toV-direction': (g) => g.V().toV(Direction.out),
   'traversal-tree-none': (g) => g.V().tree(),
   'traversal-tree-string': (g) => g.V().tree('a'),
   'traversal-trim-none': (g) => g.V().trim(),
-  'traversal-trim-scope': (g) => g.V().trim(scope.local),
+  'traversal-trim-scope': (g) => g.V().trim(Scope.local),
   'traversal-unfold-none': (g) => g.V().unfold(),
   'traversal-union-traversals': (g) => g.V().union(Anon.out(), Anon.in_()),
   'traversal-until-predicate': (g) => g.V().until(P.gt(1)),
   'traversal-until-traversal': (g) => g.V().until(Anon.out()),
-  'traversal-value-none': (g) => g.V().value_(),
+  'traversal-value-none': (g) => g.V().value(),
   'traversal-valueMap-strings': (g) => g.V().valueMap('a', 'b'),
   'traversal-valueMap-boolean-strings': (g) => g.V().valueMap(true, 'a', 'b'),
   'traversal-valueMap-list': (g) => g.V().valueMap(['a', 'b']),
@@ -401,9 +434,9 @@ final Map<String, Traversal Function(GraphTraversalSource g)> corpusCases = {
   'traversal-with-string-object': (g) => g.V().with_('a', 1),
   'traversal-write-none': (g) => g.io('a.json').write(),
   'traversal-out-string': (g) => g.V().out('a'),
-  'traversal-from-vertex': (g) => g.addE('x').from_(Vertex(1, 'v')),
+  'traversal-from-vertex': (g) => g.addE('x').from(Vertex(1, 'v')),
   'traversal-to-vertex': (g) =>
-      g.addE('x').from_(Vertex(1, 'v')).to(Vertex(1, 'v')),
+      g.addE('x').from(Vertex(1, 'v')).to(Vertex(1, 'v')),
   'traversal-hasValue-list': (g) => g.V().properties().hasValue([1, 2]),
   'traversal-has-string-null': (g) => g.V().has('a', null),
   'traversal-has-string-string-null': (g) => g.V().has('a', 'b', null),
@@ -418,45 +451,45 @@ final Map<String, Traversal Function(GraphTraversalSource g)> corpusCases = {
   'traversal-inE-null': (g) => g.V().inE(null),
   'traversal-bothE-null': (g) => g.V().bothE(null),
   'traversal-dedup-null': (g) => g.V().dedup(null),
-  'traversal-dedup-scope-null': (g) => g.V().dedup(scope.local, null),
-  'traversal-to-direction-null': (g) => g.V().to(direction.OUT, null),
-  'traversal-toE-direction-null': (g) => g.V().toE(direction.OUT, null),
+  'traversal-dedup-scope-null': (g) => g.V().dedup(Scope.local, null),
+  'traversal-to-direction-null': (g) => g.V().to(Direction.out, null),
+  'traversal-toE-direction-null': (g) => g.V().toE(Direction.out, null),
   'traversal-V-null': (g) => g.V().V(null),
   'traversal-E-null': (g) => g.V().E(null),
   'traversal-mergeV-null': (g) => g.V().mergeV(null),
   'traversal-mergeE-null': (g) => g.V().mergeE(null),
   'traversal-property-null': (g) => g.V().property('a', null),
   'traversal-property-cardinality-null': (g) =>
-      g.V().property(cardinality.list, 'a', null),
+      g.V().property(Cardinality.list, 'a', null),
   'traversal-concat-null': (g) => g.V().concat(null),
   'traversal-elementMap-null': (g) => g.V().elementMap(null),
-  'traversal-fold-null-bifunction': (g) => g.V().fold(null, operator_.sum),
+  'traversal-fold-null-bifunction': (g) => g.V().fold(null, Operator.sum),
   'traversal-project-null': (g) => g.V().project('a', null),
   'traversal-properties-null': (g) => g.V().properties(null),
   'traversal-propertyMap-null': (g) => g.V().propertyMap(null),
   'traversal-replace-scope-string-null': (g) =>
-      g.V().replace(scope.local, 'a', null),
+      g.V().replace(Scope.local, 'a', null),
   'traversal-select-pop-strings': (g) =>
-      g.V().select(pop.last, ['a', 'b', 'c', 'd']),
+      g.V().select(Pop.last, ['a', 'b', 'c', 'd']),
   'traversal-select-strings-null': (g) => g.V().select('a', 'b', null),
-  'traversal-split-scope-null': (g) => g.V().split(scope.local, null),
+  'traversal-split-scope-null': (g) => g.V().split(Scope.local, null),
   'traversal-valueMap-null': (g) => g.V().valueMap(null),
   'traversal-valueMap-boolean-null': (g) => g.V().valueMap(true, null),
   'traversal-values-null': (g) => g.V().values(null),
-  'traversal-as-list': (g) => g.V().as_('a', ['b', 'c', 'd']),
-  'traversal-as-null': (g) => g.V().as_('a', null),
+  'traversal-as-list': (g) => g.V().as('a', ['b', 'c', 'd']),
+  'traversal-as-null': (g) => g.V().as('a', null),
   'traversal-cap-list': (g) => g.V().cap('a', ['b', 'c', 'd']),
   'traversal-cap-null': (g) => g.V().cap('a', null),
   'traversal-inject-null': (g) => g.V().inject(null),
   'traversal-option-m-null': (g) =>
-      g.V().choose(Anon.out()).option(merge.onCreate, null),
+      g.V().choose(Anon.out()).option(Merge.onCreate, null),
   'traversal-with-string-null': (g) => g.V().with_('a', null),
   'p-between': (g) => g.V().is_(P.between(1, 2)),
   'p-between-null': (g) => g.V().is_(P.between(1, null)),
   'p-inside': (g) => g.V().is_(P.inside(1, 2)),
   'p-outside': (g) => g.V().is_(P.outside(1, 2)),
-  'p-not': (g) => g.V().is_(P.not_(P.gt(1))),
-  'p-typeOf-gtype': (g) => g.V().is_(P.typeOf(gtype.INT)),
+  'p-not': (g) => g.V().is_(P.not(P.gt(1))),
+  'p-typeOf-gtype': (g) => g.V().is_(P.typeOf(GType.int)),
   'p-typeOf-string': (g) => g.V().is_(P.typeOf('INT')),
   'p-eq': (g) => g.V().is_(P.eq(1)),
   'p-eq-null': (g) => g.V().is_(P.eq(null)),
@@ -504,6 +537,92 @@ final Map<String, Traversal Function(GraphTraversalSource g)> corpusCases = {
       g.V().has('name', TextP.notEndingWith(Anon.constant('m'))),
   'textp-regex': (g) => g.V().has('a', TextP.regex('a')),
   'textp-notRegex': (g) => g.V().has('a', TextP.notRegex('a')),
+  'traversal-addE-gvalue': (g) => g.V().addE(GValue('x0', 'a')),
+  'traversal-addV-gvalue': (g) => g.V().addV(GValue('x0', 'a')),
+  'traversal-both-gvalues': (g) =>
+      g.V().both(GValue('x0', 'a'), GValue('x1', 'b')),
+  'traversal-bothE-gvalues': (g) =>
+      g.V().bothE(GValue('x0', 'a'), GValue('x1', 'b')),
+  'traversal-call-string-gvalue': (g) =>
+      g.V().call('a', GValue('x0', {'a': 1})),
+  'traversal-call-string-gvalue-traversal': (g) =>
+      g.V().call('a', GValue('x0', {'a': 1}), Anon.out()),
+  'traversal-has-gvalue-string-object': (g) =>
+      g.V().has(GValue('x0', 'a'), 'a', 1),
+  'traversal-has-gvalue-string-predicate': (g) =>
+      g.V().has(GValue('x0', 'a'), 'a', P.gt(1)),
+  'traversal-hasLabel-gvalues': (g) =>
+      g.V().hasLabel(GValue('x0', 'a'), GValue('x1', 'b'), GValue('x2', 'c')),
+  'traversal-in-gvalues': (g) =>
+      g.V().in_(GValue('x0', 'a'), GValue('x1', 'b')),
+  'traversal-inE-gvalues': (g) =>
+      g.V().inE(GValue('x0', 'a'), GValue('x1', 'b')),
+  'traversal-limit-gvalue': (g) => g.V().limit(GValue('x0', 1)),
+  'traversal-limit-scope-gvalue': (g) =>
+      g.V().limit(Scope.local, GValue('x0', 1)),
+  'traversal-mergeE-gvalue': (g) => g.V().mergeE(GValue('x0', {'a': 1})),
+  'traversal-mergeV-gvalue': (g) => g.V().mergeV(GValue('x0', {'a': 1})),
+  'traversal-option-m-gvalue': (g) =>
+      g.V().choose(Anon.out()).option(Merge.onCreate, GValue('x0', {'a': 1})),
+  'traversal-out-gvalues': (g) =>
+      g.V().out(GValue('x0', 'a'), GValue('x1', 'b')),
+  'traversal-outE-gvalues': (g) =>
+      g.V().outE(GValue('x0', 'a'), GValue('x1', 'b')),
+  'traversal-range-gvalues': (g) =>
+      g.V().range(GValue('x0', 1), GValue('x1', 2)),
+  'traversal-range-scope-gvalues': (g) =>
+      g.V().range(Scope.local, GValue('x0', 1), GValue('x1', 2)),
+  'traversal-skip-gvalue': (g) => g.V().skip(GValue('x0', 1)),
+  'traversal-skip-scope-gvalue': (g) =>
+      g.V().skip(Scope.local, GValue('x0', 1)),
+  'traversal-tail-gvalue': (g) => g.V().tail(GValue('x0', 1)),
+  'traversal-tail-scope-gvalue': (g) =>
+      g.V().tail(Scope.local, GValue('x0', 1)),
+  'traversal-to-direction-gvalues': (g) =>
+      g.V().to(Direction.out, GValue('x0', 'a'), GValue('x1', 'b')),
+  'traversal-toE-direction-gvalues': (g) =>
+      g.V().toE(Direction.out, GValue('x0', 'a'), GValue('x1', 'b')),
+  'source-addE-gvalue': (g) => g.addE(GValue('x0', 'a')),
+  'source-addV-gvalue': (g) => g.addV(GValue('x0', 'a')),
+  'source-call-string-gvalue': (g) => g.call('a', GValue('x0', {'a': 1})),
+  'source-call-string-gvalue-traversal': (g) =>
+      g.call('a', GValue('x0', {'a': 1}), Anon.out()),
+  'source-mergeE-gvalue': (g) => g.mergeE(GValue('x0', {'a': 1})),
+  'source-mergeV-gvalue': (g) => g.mergeV(GValue('x0', {'a': 1})),
+  'p-between-gvalues': (g) =>
+      g.V().is_(P.between(GValue('x0', 1), GValue('x1', 2))),
+  'p-eq-gvalue': (g) => g.V().is_(P.eq(GValue('x0', 1))),
+  'p-eq-gvalue-has': (g) => g.V().has('age', P.eq(GValue('x', 29))),
+  'p-gt-gvalue': (g) => g.V().is_(P.gt(GValue('x0', 1))),
+  'p-gte-gvalue': (g) => g.V().is_(P.gte(GValue('x0', 1))),
+  'p-inside-gvalues': (g) =>
+      g.V().is_(P.inside(GValue('x0', 1), GValue('x1', 2))),
+  'p-lt-gvalue': (g) => g.V().is_(P.lt(GValue('x0', 1))),
+  'p-lte-gvalue': (g) => g.V().is_(P.lte(GValue('x0', 1))),
+  'p-neq-gvalue': (g) => g.V().is_(P.neq(GValue('x0', 1))),
+  'p-outside-gvalues': (g) =>
+      g.V().is_(P.outside(GValue('x0', 1), GValue('x1', 2))),
+  'p-within-gvalues': (g) =>
+      g.V().is_(P.within(GValue('x0', 1), GValue('x1', 2))),
+  'p-without-gvalues': (g) =>
+      g.V().is_(P.without(GValue('x0', 1), GValue('x1', 2))),
+  'textp-containing-gvalue': (g) =>
+      g.V().has('a', TextP.containing(GValue('x0', 'a'))),
+  'textp-containing-gvalue-name': (g) =>
+      g.V().has('name', TextP.containing(GValue('x', 'ar'))),
+  'textp-endingWith-gvalue': (g) =>
+      g.V().has('a', TextP.endingWith(GValue('x0', 'a'))),
+  'textp-notContaining-gvalue': (g) =>
+      g.V().has('a', TextP.notContaining(GValue('x0', 'a'))),
+  'textp-notEndingWith-gvalue': (g) =>
+      g.V().has('a', TextP.notEndingWith(GValue('x0', 'a'))),
+  'textp-notRegex-gvalue': (g) =>
+      g.V().has('a', TextP.notRegex(GValue('x0', 'a'))),
+  'textp-notStartingWith-gvalue': (g) =>
+      g.V().has('a', TextP.notStartingWith(GValue('x0', 'a'))),
+  'textp-regex-gvalue': (g) => g.V().has('a', TextP.regex(GValue('x0', 'a'))),
+  'textp-startingWith-gvalue': (g) =>
+      g.V().has('a', TextP.startingWith(GValue('x0', 'a'))),
   ...anonCorpusCases,
 };
 
@@ -520,7 +639,16 @@ class CorpusRow {
   final String caseId;
   final String dart;
 
-  CorpusRow(this.javaClass, this.overload, this.caseId, this.dart);
+  /// The parameters the gremlin uses, as gremlin-dart renders them, or ''.
+  final String parameters;
+
+  CorpusRow(
+    this.javaClass,
+    this.overload,
+    this.caseId,
+    this.dart, [
+    this.parameters = '',
+  ]);
 
   String get key => '$javaClass\t$overload';
 }
@@ -540,7 +668,13 @@ class ExclusionRow {
 List<CorpusRow> parseCorpus(List<List<String>> rows) => [
   for (final cols in rows)
     if (cols.length == 5 || cols.length == 6)
-      CorpusRow(cols[0], cols[1], cols[2], cols[3])
+      CorpusRow(
+        cols[0],
+        cols[1],
+        cols[2],
+        cols[3],
+        cols.length == 6 ? cols[5] : '',
+      )
     else
       throw FormatException('corpus row needs 5 or 6 columns', cols.join('\t')),
 ];
@@ -587,8 +721,9 @@ List<String> coverageProblems(
   for (final key in overloads) {
     final inCorpus = covered.contains(key);
     final isExcluded = excluded.contains(key);
-    if (!inCorpus && !isExcluded)
+    if (!inCorpus && !isExcluded) {
       problems.add('neither corpus nor excluded: $key');
+    }
     if (inCorpus && isExcluded) problems.add('both corpus and excluded: $key');
   }
   for (final key in {...covered, ...excluded}) {
@@ -616,7 +751,15 @@ void main() {
       test(row.caseId, () {
         final call = corpusCases[row.caseId];
         expect(call, isNotNull, reason: 'no Dart call for ${row.caseId}');
-        expect(call!(_g()).gremlinLang.getGremlin(), row.dart);
+        final gremlinLang = call!(_g()).gremlinLang;
+        expect(gremlinLang.getGremlin(), row.dart);
+        final parameters = gremlinLang.parameters;
+        expect(
+          parameters.isEmpty
+              ? ''
+              : GremlinLang.valueToGremlinLiteral(parameters),
+          row.parameters,
+        );
       });
     }
 
