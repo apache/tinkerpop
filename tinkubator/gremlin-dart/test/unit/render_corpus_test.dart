@@ -44,6 +44,36 @@ GraphTraversalSource _g() =>
     GraphTraversalSource(Graph(), TraversalStrategies());
 
 /// The Dart call of each corpus case id.
+final class _Point {
+  final int x;
+  final int y;
+  _Point(this.x, this.y);
+}
+
+final class _Uint8 {
+  final int value;
+  _Uint8(this.value);
+}
+
+// A source whose GremlinLang renders _Point and _Uint8 through their adapters.
+GraphTraversalSource _gWithPdts() => GraphTraversalSource(
+  Graph(),
+  TraversalStrategies(),
+  GremlinLang.withPdtRegistry(
+    PdtRegistry()
+      ..register<_Point>(
+        'Point',
+        fromFields: (f) => _Point(f['x'] as int, f['y'] as int),
+        toFields: (p) => {'x': p.x, 'y': p.y},
+      )
+      ..registerPrimitive<_Uint8>(
+        'Uint8',
+        parse: (v) => _Uint8(int.parse(v)),
+        format: (u) => '${u.value}',
+      ),
+  ),
+);
+
 final Map<String, Traversal Function(GraphTraversalSource g)> corpusCases = {
   'source-V-none': (g) => g.V(),
   'source-E-objects': (g) => g.E(1, 1),
@@ -86,6 +116,13 @@ final Map<String, Traversal Function(GraphTraversalSource g)> corpusCases = {
       g.inject(Duration(milliseconds: -1500)),
   'source-inject-list': (g) => g.inject([1, 2]),
   'source-inject-null': (g) => g.inject(null),
+  'source-inject-composite-pdt': (g) =>
+      g.inject(CompositePdt('Point', {'x': 1, 'y': 2})),
+  'source-inject-primitive-pdt': (g) => g.inject(PrimitivePdt('Uint8', '5')),
+  'source-inject-registered-composite-pdt': (_) =>
+      _gWithPdts().inject(_Point(1, 2)),
+  'source-inject-registered-primitive-pdt': (_) =>
+      _gWithPdts().inject(_Uint8(5)),
   'source-io-string': (g) => g.io('a'),
   'source-mergeE-map': (g) => g.mergeE({'a': 1}),
   'source-mergeE-direction-alias': (g) =>
@@ -487,6 +524,8 @@ final Map<String, Traversal Function(GraphTraversalSource g)> corpusCases = {
   'traversal-option-m-null': (g) =>
       g.V().choose(Anon.out()).option(Merge.onCreate, null),
   'traversal-with-string-null': (g) => g.V().with_('a', null),
+  'traversal-with-shortestPath-target': (g) =>
+      g.V().identity().shortestPath().with_(ShortestPath.target, Anon.hasId(1)),
   'p-between': (g) => g.V().is_(P.between(1, 2)),
   'p-between-null': (g) => g.V().is_(P.between(1, null)),
   'p-inside': (g) => g.V().is_(P.inside(1, 2)),

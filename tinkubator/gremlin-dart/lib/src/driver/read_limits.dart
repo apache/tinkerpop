@@ -54,6 +54,16 @@ class GraphBinaryReadLimits {
 
   /// Most bytes of the whole response body after it is inflated, framing
   /// and status included.
+  ///
+  /// It also caps what the driver retains of a response while it is read:
+  /// at most `maxResponseBytes + 1 MiB + 264192` bytes, that is 1 MiB of
+  /// unread bytes in blocks the driver owns, the rest of a `dart:io` chunk
+  /// that did not fit in them (at most `maxResponseBytes`), and the output
+  /// of one 256-byte slice of a deflated body (at most 264192 bytes). The
+  /// chunk `dart:io` is delivering comes on top: `dart:io` allocates and
+  /// sizes it, so this limit does not cap it, but a chunk whose backing
+  /// buffer is larger than this limit is never kept, only a copy of its
+  /// bytes.
   final int maxResponseBytes;
 
   const GraphBinaryReadLimits({

@@ -20,21 +20,43 @@
 // caller: every transport failure becomes a ConnectionException.
 
 import 'dart:async';
-import 'dart:convert';
 import 'dart:io' as io;
-import 'dart:math' show min;
 import 'dart:typed_data';
 
 import 'connection.dart' show SslOptions;
+import 'response_body.dart' show InflateException;
 import 'response_error.dart';
 
-/// The status, headers (lower-case names, values joined by `, `) and body of
-/// a response.
+/// The status and headers (lower-case names, values joined by `, `) of a
+/// response, and its body as `dart:io` delivers it.
 class HttpSenderResponse {
   final int statusCode;
   final Map<String, String> headers;
-  final Uint8List body;
-  const HttpSenderResponse(this.statusCode, this.headers, this.body);
+
+  /// The body chunks, not inflated; with a read timeout, a wait longer than
+  /// it ends the stream with a [TimeoutException].
+  final Stream<List<int>> body;
+
+  /// Whether the server marked the body `Content-Encoding: deflate`.
+  final bool deflated;
+
+  final void Function() _abort;
+  final void Function() _release;
+
+  HttpSenderResponse._(
+    this.statusCode,
+    this.headers,
+    this.body,
+    this.deflated,
+    this._abort,
+    this._release,
+  );
+
+  /// Destroys the socket the response arrives on instead of pooling it.
+  void abort() => _abort();
+
+  /// Called once the body has been read or abandoned.
+  void release() => _release();
 }
 
 /// Owns the HTTP client and its connection pool for one `Connection`.
@@ -42,22 +64,15 @@ class HttpSenderResponse {
 /// The pool keeps at most `maxConnections` sockets to the host; a request
 /// beyond that waits in the client's queue for a free socket. A socket goes
 /// back to the pool once its response body has been read to the end, whatever
-/// the status. A socket whose response exceeds the read timeout or cannot be
-/// inflated is destroyed. So is one whose response goes past
-/// `maxResponseBytes`, or that the caller cannot decode and reports with
-/// [discardIdleSockets].
+/// the status. A socket whose response exceeds the read timeout is
+/// destroyed. So is one the caller aborts, or that the caller cannot decode
+/// and reports with [discardIdleSockets].
 ///
 /// The client never negotiates compression by itself: it sends no
-/// `Accept-Encoding` or `User-Agent` of its own, and a body the server marks
-/// `Content-Encoding: deflate` is inflated here.
+/// `Accept-Encoding` or `User-Agent` of its own, and it reports a body the
+/// server marks `Content-Encoding: deflate` as [HttpSenderResponse.deflated].
 class HttpSender {
-  /// Most bytes of the inflated body a deflated network chunk is fed to the
-  /// inflater in, so the body is checked against `maxResponseBytes` at least
-  /// that often.
-  static const int inflateSliceBytes = 256;
-
   final Duration? _readTimeout;
-  final int _maxResponseBytes;
   final io.HttpClient Function() _newClient;
   io.HttpClient _client;
   // Clients replaced by [discardIdleSockets], closed but possibly still
@@ -67,24 +82,18 @@ class HttpSender {
   final Map<Completer<HttpSenderResponse>, Uri> _pending = {};
   bool _closed = false;
 
-  /// The largest response body buffer held so far, in bytes.
-  int largestBuffer = 0;
-
   HttpSender({
     required Duration connectTimeout,
     required Duration? readTimeout,
     required Duration idleTimeout,
     required int maxConnections,
-    required int maxResponseBytes,
     SslOptions? ssl,
   }) : this._(
          readTimeout,
-         maxResponseBytes,
          () => _buildClient(idleTimeout, connectTimeout, maxConnections, ssl),
        );
 
-  HttpSender._(this._readTimeout, this._maxResponseBytes, this._newClient)
-    : _client = _newClient();
+  HttpSender._(this._readTimeout, this._newClient) : _client = _newClient();
 
   static io.HttpClient _buildClient(
     Duration idleTimeout,
@@ -148,12 +157,12 @@ class HttpSender {
     return client;
   }
 
-  /// Sends [body] with [method] to [uri] with exactly [headers].
+  /// Sends [body] with [method] to [uri] with exactly [headers], and
+  /// returns the response once its headers have arrived.
   ///
-  /// Throws a [ConnectionException] when the server cannot be reached, the
-  /// response cannot be read, or [close] is called before the response is
-  /// read, and a [FormatException] when the inflated body goes past
-  /// `maxResponseBytes`.
+  /// Throws a [ConnectionException] when the server cannot be reached, no
+  /// headers arrive within the read timeout, or [close] is called first. The
+  /// caller reads the body and passes an error it raises to [bodyError].
   Future<HttpSenderResponse> send(
     String method,
     Uri uri,
@@ -170,7 +179,12 @@ class HttpSender {
     unawaited(
       _send(method, uri, headers, body).then(
         (response) {
-          if (!result.isCompleted) result.complete(response);
+          if (!result.isCompleted) {
+            result.complete(response);
+          } else {
+            response.abort();
+            response.release();
+          }
         },
         onError: (Object e, StackTrace s) {
           if (!result.isCompleted) result.completeError(e, s);
@@ -179,24 +193,39 @@ class HttpSender {
     );
     try {
       return await result.future;
-    } on ConnectionException {
-      rethrow;
-    } on _ReadFailure catch (e) {
-      Error.throwWithStackTrace(e.error, e.stackTrace);
-    } on TimeoutException catch (e) {
-      throw ConnectionException(
+    } catch (e) {
+      throw bodyError(uri, e);
+    } finally {
+      _pending.remove(result);
+    }
+  }
+
+  /// The [ConnectionException] for a transport error met while reading a
+  /// response from [uri]; any other error unchanged.
+  Object bodyError(Uri uri, Object e) {
+    if (e is ConnectionException) return e;
+    if (e is TimeoutException) {
+      return ConnectionException(
         uri,
         'no response bytes within the read timeout of '
         '${_readTimeout?.inMilliseconds} ms',
         e,
       );
-    } catch (e) {
-      if (_closed) throw ConnectionException(uri, 'connection closed', e);
-      throw ConnectionException(uri, 'request failed: $e', e);
-    } finally {
-      _pending.remove(result);
     }
+    if (e is InflateException) {
+      return ConnectionException(
+        uri,
+        'the deflated response body could not be inflated: ${e.cause}',
+        e.cause,
+      );
+    }
+    if (_closed) return ConnectionException(uri, 'connection closed', e);
+    if (e is FormatException) return e;
+    return ConnectionException(uri, 'request failed: $e', e);
   }
+
+  /// Whether [close] has been called.
+  bool get isClosed => _closed;
 
   Future<HttpSenderResponse> _send(
     String method,
@@ -216,6 +245,8 @@ class HttpSender {
       throw ConnectionException(uri, 'connection closed', null);
     }
     _inFlight.add(request);
+    // The request stays in flight until the caller releases its response.
+    var released = true;
     try {
       // dart:io adds `Accept-Encoding: gzip` to every request.
       request.headers.removeAll(io.HttpHeaders.acceptEncodingHeader);
@@ -240,58 +271,14 @@ class HttpSender {
         );
       }
 
-      final bytes = BytesBuilder(copy: false);
-      // Each chunk of the (inflated) body is counted against
-      // maxResponseBytes before it is added to the buffer.
-      void append(List<int> chunk) {
-        if (bytes.length + chunk.length > _maxResponseBytes) {
-          throw _ReadFailure(
-            FormatException(
-              'GraphBinary response size ${bytes.length + chunk.length} at '
-              'offset ${bytes.length} is outside the read limit '
-              'maxResponseBytes ($_maxResponseBytes)',
-            ),
-            StackTrace.current,
-          );
-        }
-        bytes.add(chunk);
-        if (bytes.length > largestBuffer) largestBuffer = bytes.length;
-      }
-
-      // A deflated body runs through one streaming zlib inflater as it
-      // arrives.
       final deflated =
           response.headers
               .value(io.HttpHeaders.contentEncodingHeader)
               ?.trim()
               .toLowerCase() ==
           'deflate';
-      final ByteConversionSink? inflater = deflated
-          ? io.ZLibDecoder().startChunkedConversion(_AppendSink(append))
-          : null;
-
-      void addChunk(List<int> chunk) {
-        if (inflater == null) {
-          append(chunk);
-        } else {
-          for (var i = 0; i < chunk.length; i += inflateSliceBytes) {
-            try {
-              inflater.addSlice(
-                chunk,
-                i,
-                min(i + inflateSliceBytes, chunk.length),
-                false,
-              );
-            } on _ReadFailure {
-              rethrow;
-            } catch (e) {
-              throw _InflateException(e);
-            }
-          }
-        }
-      }
-
-      final Stream<List<int>> chunks = readTimeout == null
+      final chunked = response.headers.chunkedTransferEncoding;
+      final Stream<List<int>> timed = readTimeout == null
           ? response
           : response.timeout(
               readTimeout,
@@ -303,53 +290,33 @@ class HttpSender {
                 sink.close();
               },
             );
-      try {
-        await chunks.forEach(addChunk);
-      } on _ReadFailure {
-        discardIdleSockets();
-        rethrow;
-      } on _InflateException catch (e) {
-        request.abort();
-        throw ConnectionException(
-          uri,
-          'the deflated response body could not be inflated: ${e.cause}',
-          e.cause,
-        );
-      } on io.HttpException catch (e) {
-        // Gremlin Server ends every chunked response with trailing headers
-        // (HttpResponseCoordinator.writeTerminal), and dart:io's parser
-        // fails on them after the last chunk, when the body is complete.
-        // dart:io then destroys the socket instead of pooling it.
-        if (!response.headers.chunkedTransferEncoding ||
-            !e.message.startsWith('Failed to parse HTTP')) {
-          rethrow;
-        }
-      }
-      try {
-        inflater?.close();
-      } on _ReadFailure {
-        discardIdleSockets();
-        rethrow;
-      } catch (e) {
-        request.abort();
-        throw ConnectionException(
-          uri,
-          'the deflated response body could not be inflated: $e',
-          e,
-        );
-      }
+      // Gremlin Server ends every chunked response with trailing headers
+      // (HttpResponseCoordinator.writeTerminal), and dart:io's parser fails
+      // on them after the last chunk, when the body is complete. dart:io then
+      // destroys the socket instead of pooling it.
+      final chunks = timed.handleError(
+        (_) {},
+        test: (e) =>
+            chunked &&
+            e is io.HttpException &&
+            e.message.startsWith('Failed to parse HTTP'),
+      );
 
       final responseHeaders = <String, String>{};
       response.headers.forEach((name, values) {
         responseHeaders[name.toLowerCase()] = values.join(', ');
       });
-      return HttpSenderResponse(
+      released = false;
+      return HttpSenderResponse._(
         response.statusCode,
         responseHeaders,
-        bytes.takeBytes(),
+        chunks,
+        deflated,
+        request.abort,
+        () => _inFlight.remove(request),
       );
     } finally {
-      _inFlight.remove(request);
+      if (released) _inFlight.remove(request);
     }
   }
 
@@ -398,27 +365,4 @@ class HttpSender {
 /// try another host.
 class OpenFailedException extends ConnectionException {
   const OpenFailedException(super.uri, super.message, super.cause);
-}
-
-class _InflateException implements Exception {
-  final Object cause;
-  _InflateException(this.cause);
-}
-
-/// A read limit exceeded, passed through [HttpSender.send] unchanged.
-class _ReadFailure implements Exception {
-  final Object error;
-  final StackTrace stackTrace;
-  _ReadFailure(this.error, this.stackTrace);
-}
-
-class _AppendSink implements Sink<List<int>> {
-  final void Function(List<int>) _append;
-  _AppendSink(this._append);
-
-  @override
-  void add(List<int> data) => _append(data);
-
-  @override
-  void close() {}
 }

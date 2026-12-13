@@ -1069,3 +1069,33 @@ abstract final class IO {
   static const graphson = 'graphson';
   static const graphml = 'graphml';
 }
+
+/// The `with_()` keys of `connectedComponent()`.
+abstract final class ConnectedComponent {
+  static const component = 'gremlin.connectedComponentVertexProgram.component';
+  static const edges = '~tinkerpop.connectedComponent.edges';
+  static const propertyName = '~tinkerpop.connectedComponent.propertyName';
+}
+
+/// The `with_()` keys of `shortestPath()`.
+abstract final class ShortestPath {
+  static const distance = '~tinkerpop.shortestPath.distance';
+  static const edges = '~tinkerpop.shortestPath.edges';
+  static const includeEdges = '~tinkerpop.shortestPath.includeEdges';
+  static const maxDistance = '~tinkerpop.shortestPath.maxDistance';
+  static const target = '~tinkerpop.shortestPath.target';
+}
+
+/// The `with_()` keys of `pageRank()`.
+abstract final class PageRank {
+  static const edges = '~tinkerpop.pageRank.edges';
+  static const propertyName = '~tinkerpop.pageRank.propertyName';
+  static const times = '~tinkerpop.pageRank.times';
+}
+
+/// The `with_()` keys of `peerPressure()`.
+abstract final class PeerPressure {
+  static const edges = '~tinkerpop.peerPressure.edges';
+  static const propertyName = '~tinkerpop.peerPressure.propertyName';
+  static const times = '~tinkerpop.peerPressure.times';
+}

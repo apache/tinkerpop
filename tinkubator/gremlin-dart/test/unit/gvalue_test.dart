@@ -16,6 +16,7 @@
 // under the License.
 
 import 'package:gremlin_dart/gremlin_dart.dart';
+import 'package:gremlin_dart/src/driver/client.dart' show buildRequestMessage;
 import 'package:test/test.dart';
 
 final _g = GraphTraversalSource(Graph(), TraversalStrategies());

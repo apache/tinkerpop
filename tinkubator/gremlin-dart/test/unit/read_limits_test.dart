@@ -21,12 +21,12 @@ import 'dart:typed_data';
 
 import 'package:test/test.dart';
 
-import 'package:gremlin_dart/driver/client.dart';
-import 'package:gremlin_dart/driver/connection.dart';
-import 'package:gremlin_dart/driver/read_limits.dart';
-import 'package:gremlin_dart/driver/request_message.dart';
-import 'package:gremlin_dart/process/traversal.dart';
-import 'package:gremlin_dart/structure/graph.dart';
+import 'package:gremlin_dart/src/driver/client.dart';
+import 'package:gremlin_dart/src/driver/connection.dart';
+import 'package:gremlin_dart/src/driver/read_limits.dart';
+import 'package:gremlin_dart/src/driver/request_message.dart';
+import 'package:gremlin_dart/src/process/traversal.dart';
+import 'package:gremlin_dart/src/structure/graph.dart';
 
 RequestMessage _message() => RequestMessage.build('g.V()').addG('g').create();
 

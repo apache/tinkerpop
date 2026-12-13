@@ -41,128 +41,15 @@ GraphTraversalSource	withSideEffect(String, Supplier<A>, BinaryOperator<A>)	perm
 P	test(PBiPredicate, Object)	permanent	takes a Java PBiPredicate: Java renders a built-in one as the named predicate (P.test(Compare.gt,1) renders P.gt(1), the gt(V) row) and a custom one as P.<name>(...), which the grammar rejects (Gremlin.g4:1206-1233, the fixed predicate names only); Dart has no P.test (test/fixtures/removed_api.dart)
 P	typeOf(Class<?>)	permanent	Java-only sugar taking a Java class: Java renders P.typeOf(Integer), which the grammar rejects: Gremlin.g4:1276-1279 (GType or string only); the Dart forms are typeOf(GType) and typeOf(String)
 __	__(A...)	permanent	__.__(starts) returns inject(starts) (__.java:69) and renders as __.inject(...); a public Dart member cannot be named __ (a leading _ makes it library-private), so Anon.inject is the Dart form. Not one of the 128 __ step names
-# g.inject(1).map_(Anon.all(P.gt(1))) does not compile: The method 'all' isn't defined for the type 'Anon'.
-__	all(P<A>)	temporary	A4b-2
-# g.inject(1).map_(Anon.any(P.gt(1))) does not compile: The method 'any' isn't defined for the type 'Anon'.
-__	any(P<A>)	temporary	A4b-2
-# g.inject(1).map_(Anon.asBool()) does not compile: The method 'asBool' isn't defined for the type 'Anon'.
-__	asBool()	temporary	A4b-2
-# g.inject(1).map_(Anon.asDate()) does not compile: The method 'asDate' isn't defined for the type 'Anon'.
-__	asDate()	temporary	A4b-2
-# g.inject(1).map_(Anon.asNumber()) does not compile: The method 'asNumber' isn't defined for the type 'Anon'.
-__	asNumber()	temporary	A4b-2
-# g.inject(1).map_(Anon.asNumber(gtype.INT)) does not compile: The method 'asNumber' isn't defined for the type 'Anon'.
-__	asNumber(GType)	temporary	A4b-2
-# g.inject(1).map_(Anon.asString()) does not compile: The method 'asString' isn't defined for the type 'Anon'.
-__	asString()	temporary	A4b-2
-# g.inject(1).map_(Anon.asString(scope.local)) does not compile: The method 'asString' isn't defined for the type 'Anon'.
-__	asString(Scope)	temporary	A4b-2
-# g.inject(1).map_(Anon.barrier()) does not compile: The method 'barrier' isn't defined for the type 'Anon'.
-__	barrier()	temporary	A4b-2
-# g.inject(1).map_(Anon.barrier(barrier.normSack)) does not compile: The method 'barrier' isn't defined for the type 'Anon'.
-__	barrier(Consumer<TraverserSet<Object>>)	temporary	A4b-2
-# g.inject(1).map_(Anon.barrier(1)) does not compile: The method 'barrier' isn't defined for the type 'Anon'.
-__	barrier(int)	temporary	A4b-2
 __	branch(Function<Traverser<A>, M>)	permanent	only a lambda fits; with the token sample Java renders g.inject(1).map(__.branch(T.id)) and the grammar rejects it: Gremlin.g4:404 (traversal only). The Dart parameter is typed GraphTraversal
 __	coin(GValue<Double>)	permanent	Java GValue overload the grammar cannot carry as a variable: Gremlin.g4:445 (numericLiteral only, no variable); a GValue argument here throws ArgumentError in Dart (A2)
-# g.inject(1).map_(Anon.coin(0.5)) does not compile: The method 'coin' isn't defined for the type 'Anon'.
-__	coin(double)	temporary	A4b-2
-# g.inject(1).map_(Anon.combine(1)) does not compile: The method 'combine' isn't defined for the type 'Anon'.
-__	combine(Object)	temporary	A4b-2
-# g.inject(1).map_(Anon.conjoin('a')) does not compile: The method 'conjoin' isn't defined for the type 'Anon'.
-__	conjoin(String)	temporary	A4b-2
 __	constant(GValue<A>)	permanent	Java GValue overload the grammar cannot carry as a variable: Gremlin.g4:466 (genericLiteral only, no variable); a GValue argument here throws ArgumentError in Dart (A2)
-# g.inject(1).map_(Anon.difference(1)) does not compile: The method 'difference' isn't defined for the type 'Anon'.
-__	difference(Object)	temporary	A4b-2
-# g.inject(1).map_(Anon.disjunct(1)) does not compile: The method 'disjunct' isn't defined for the type 'Anon'.
-__	disjunct(Object)	temporary	A4b-2
-# g.inject(1).map_(Anon.element()) does not compile: The method 'element' isn't defined for the type 'Anon'.
-__	element()	temporary	A4b-2
 __	flatMap(Function<Traverser<A>, Iterator<B>>)	permanent	only a lambda fits; with the token sample Java renders g.inject(1).map(__.flatMap(T.id)) and the grammar rejects it: Gremlin.g4:533 (traversal only). The Dart parameter is typed GraphTraversal
-# g.inject(1).map_(Anon.format_('a')) does not compile: The method 'format_' isn't defined for the type 'Anon'.
-__	format(String)	temporary	A4b-2
-# g.inject(1).map_(Anon.hasKey(P.eq('a'))) does not compile: The method 'hasKey' isn't defined for the type 'Anon'.
-__	hasKey(P<String>)	temporary	A4b-2
-# g.inject(1).map_(Anon.hasKey('a', 'b', 'c')) does not compile: The method 'hasKey' isn't defined for the type 'Anon'.
-__	hasKey(String, String...)	temporary	A4b-2
-# g.inject(1).map_(Anon.hasKey(Anon.out())) does not compile: The method 'hasKey' isn't defined for the type 'Anon'.
-__	hasKey(Traversal<?, ?>)	temporary	A4b-2
-# g.inject(1).map_(Anon.hasValue(1, 1, 1)) does not compile: The method 'hasValue' isn't defined for the type 'Anon'.
-__	hasValue(Object, Object...)	temporary	A4b-2
-# g.inject(1).map_(Anon.hasValue(P.gt(1))) does not compile: The method 'hasValue' isn't defined for the type 'Anon'.
-__	hasValue(P<?>)	temporary	A4b-2
-# g.inject(1).map_(Anon.hasValue(Anon.out())) does not compile: The method 'hasValue' isn't defined for the type 'Anon'.
-__	hasValue(Traversal<?, ?>)	temporary	A4b-2
-# g.inject(1).map_(Anon.index()) does not compile: The method 'index' isn't defined for the type 'Anon'.
-__	index()	temporary	A4b-2
-# g.inject(1).map_(Anon.key_()) does not compile: The method 'key_' isn't defined for the type 'Anon'.
-__	key()	temporary	A4b-2
-# g.inject(1).map_(Anon.lTrim()) does not compile: The method 'lTrim' isn't defined for the type 'Anon'.
-__	lTrim()	temporary	A4b-2
-# g.inject(1).map_(Anon.lTrim(scope.local)) does not compile: The method 'lTrim' isn't defined for the type 'Anon'.
-__	lTrim(Scope)	temporary	A4b-2
 __	map(Function<Traverser<A>, B>)	permanent	only a lambda fits; with the token sample Java renders g.inject(1).map(__.map(T.id)) and the grammar rejects it: Gremlin.g4:688 (traversal only). The Dart parameter is typed GraphTraversal
-# g.inject(1).map_(Anon.merge_(1)) does not compile: The method 'merge_' isn't defined for the type 'Anon'.
-__	merge(Object)	temporary	A4b-2
-# g.inject(1).map_(Anon.none(P.gt(1))) does not compile: The method 'none' isn't defined for the type 'Anon'.
-__	none(P<A>)	temporary	A4b-2
-# g.inject(1).map_(Anon.product(1)) does not compile: The method 'product' isn't defined for the type 'Anon'.
-__	product(Object)	temporary	A4b-2
-# g.inject(1).map_(Anon.rTrim()) does not compile: The method 'rTrim' isn't defined for the type 'Anon'.
-__	rTrim()	temporary	A4b-2
-# g.inject(1).map_(Anon.rTrim(scope.local)) does not compile: The method 'rTrim' isn't defined for the type 'Anon'.
-__	rTrim(Scope)	temporary	A4b-2
-# g.inject(1).map_(Anon.replace(scope.local, 'a', 'b')) does not compile: The method 'replace' isn't defined for the type 'Anon'.
-__	replace(Scope, String, String)	temporary	A4b-2
-# g.inject(1).map_(Anon.replace('a', 'b')) does not compile: The method 'replace' isn't defined for the type 'Anon'.
-__	replace(String, String)	temporary	A4b-2
-# g.inject(1).map_(Anon.reverse()) does not compile: The method 'reverse' isn't defined for the type 'Anon'.
-__	reverse()	temporary	A4b-2
 __	sideEffect(Consumer<Traverser<A>>)	permanent	only a lambda fits; with the token sample Java renders g.inject(1).map(__.sideEffect(Barrier.normSack)) and the grammar rejects it: Gremlin.g4:875 (traversal only). The Dart parameter is typed GraphTraversal
-# g.inject(1).map_(Anon.subgraph('a')) does not compile: The method 'subgraph' isn't defined for the type 'Anon'.
-__	subgraph(String)	temporary	A4b-2
-# g.inject(1).map_(Anon.substring(scope.local, 1)) does not compile: The method 'substring' isn't defined for the type 'Anon'.
-__	substring(Scope, int)	temporary	A4b-2
-# g.inject(1).map_(Anon.substring(scope.local, 1, 1)) does not compile: The method 'substring' isn't defined for the type 'Anon'.
-__	substring(Scope, int, int)	temporary	A4b-2
-# g.inject(1).map_(Anon.substring(1)) does not compile: The method 'substring' isn't defined for the type 'Anon'.
-__	substring(int)	temporary	A4b-2
-# g.inject(1).map_(Anon.substring(1, 1)) does not compile: The method 'substring' isn't defined for the type 'Anon'.
-__	substring(int, int)	temporary	A4b-2
-# g.inject(1).map_(Anon.timeLimit(1)) does not compile: The method 'timeLimit' isn't defined for the type 'Anon'.
-__	timeLimit(long)	temporary	A4b-2
-# g.inject(1).map_(Anon.to(direction.OUT)) does not compile: The method 'to' isn't defined for the type 'Anon'.
-__	to(Direction)	temporary	A4b-2
-# g.inject(1).map_(Anon.to(Direction.out, GValue('x0', 'a'), GValue('x1', 'b'))) does not compile: The method 'to' isn't defined for the type 'Anon'.
-__	to(Direction, GValue<String>...)	temporary	A4b-2
-# g.inject(1).map_(Anon.to(direction.OUT, 'a', 'b')) does not compile: The method 'to' isn't defined for the type 'Anon'.
-__	to(Direction, String...)	temporary	A4b-2
-# g.inject(1).map_(Anon.toE(direction.OUT)) does not compile: The method 'toE' isn't defined for the type 'Anon'.
-__	toE(Direction)	temporary	A4b-2
-# g.inject(1).map_(Anon.toE(Direction.out, GValue('x0', 'a'), GValue('x1', 'b'))) does not compile: The method 'toE' isn't defined for the type 'Anon'.
-__	toE(Direction, GValue<String>...)	temporary	A4b-2
-# g.inject(1).map_(Anon.toE(direction.OUT, 'a', 'b')) does not compile: The method 'toE' isn't defined for the type 'Anon'.
-__	toE(Direction, String...)	temporary	A4b-2
-# g.inject(1).map_(Anon.toLower()) does not compile: The method 'toLower' isn't defined for the type 'Anon'.
-__	toLower()	temporary	A4b-2
-# g.inject(1).map_(Anon.toLower(scope.local)) does not compile: The method 'toLower' isn't defined for the type 'Anon'.
-__	toLower(Scope)	temporary	A4b-2
-# g.inject(1).map_(Anon.toUpper()) does not compile: The method 'toUpper' isn't defined for the type 'Anon'.
-__	toUpper()	temporary	A4b-2
-# g.inject(1).map_(Anon.toUpper(scope.local)) does not compile: The method 'toUpper' isn't defined for the type 'Anon'.
-__	toUpper(Scope)	temporary	A4b-2
-# g.inject(1).map_(Anon.toV(direction.OUT)) does not compile: The method 'toV' isn't defined for the type 'Anon'.
-__	toV(Direction)	temporary	A4b-2
-# g.inject(1).map_(Anon.trim()) does not compile: The method 'trim' isn't defined for the type 'Anon'.
-__	trim()	temporary	A4b-2
-# g.inject(1).map_(Anon.trim(scope.local)) does not compile: The method 'trim' isn't defined for the type 'Anon'.
-__	trim(Scope)	temporary	A4b-2
 #
 # Token and strategy rows (token_parity_test.dart): entries of java-tokens.txt and java-strategies.txt that have no
 # Dart counterpart, keyed by their first two columns, in the same columns and sorted by class and name.
-ConnectedComponent	component	temporary	A8
-ConnectedComponent	edges	temporary	A8
-ConnectedComponent	propertyName	temporary	A8
 ElementIdStrategy	idMaker	permanent	a JVM Supplier, which no request can carry; gremlin-python's ElementIdStrategy takes no configuration: strategies.py:42-45
 ElementIdStrategy	idPropertyKey	permanent	gremlin-python's ElementIdStrategy takes no configuration: strategies.py:42-45
 GType	CARTESIAN	permanent	geometry GType: Dart has no geometry type, so the translator rejects it (DartTranslateVisitor Unsupported.GEOMETRY_GTYPE) and DataGeometry scenarios are skipped; gremlin-python's GType has no geometry constant: traversal.py:272, and PythonTranslateVisitor.java:251-252 rejects it
@@ -175,36 +62,14 @@ GType	MULTIPOINT	permanent	geometry GType: Dart has no geometry type, so the tra
 GType	MULTIPOLYGON	permanent	geometry GType: Dart has no geometry type, so the translator rejects it (DartTranslateVisitor Unsupported.GEOMETRY_GTYPE) and DataGeometry scenarios are skipped; gremlin-python's GType has no geometry constant: traversal.py:272, and PythonTranslateVisitor.java:251-252 rejects it
 GType	POINT	permanent	geometry GType: Dart has no geometry type, so the translator rejects it (DartTranslateVisitor Unsupported.GEOMETRY_GTYPE) and DataGeometry scenarios are skipped; gremlin-python's GType has no geometry constant: traversal.py:272, and PythonTranslateVisitor.java:251-252 rejects it
 GType	POLYGON	permanent	geometry GType: Dart has no geometry type, so the translator rejects it (DartTranslateVisitor Unsupported.GEOMETRY_GTYPE) and DataGeometry scenarios are skipped; gremlin-python's GType has no geometry constant: traversal.py:272, and PythonTranslateVisitor.java:251-252 rejects it
-GremlinParser	connectedComponentConstants	temporary	A8
-GremlinParser	connectedComponentConstants_component	temporary	A8
-GremlinParser	connectedComponentConstants_edges	temporary	A8
-GremlinParser	connectedComponentConstants_propertyName	temporary	A8
-GremlinParser	connectedComponentStringConstant	temporary	A8
 GremlinParser	emptyQuery	permanent	the empty query string, which carries no traversal: GremlinLang.getGremlin always starts with the source name (gremlin_lang.dart:294)
 GremlinParser	genericRangeLiteral	permanent	a range literal (0..5), which no GLV writes: the translator rejects it (DartTranslateVisitor Unsupported.RANGE_LITERAL), as PythonTranslateVisitor.java:246 and JavascriptTranslateVisitor.java:195 do
 GremlinParser	geoModel	permanent	geometry: Dart has no geometry type, so the translator rejects it (DartTranslateVisitor Unsupported.GEOMETRY_LITERAL, GEO_MODEL, GEO_PREDICATE) and DataGeometry scenarios are skipped; gremlin-python has none either: PythonTranslateVisitor.java:258-264
 GremlinParser	geometryArgument	permanent	geometry: Dart has no geometry type, so the translator rejects it (DartTranslateVisitor Unsupported.GEOMETRY_LITERAL, GEO_MODEL, GEO_PREDICATE) and DataGeometry scenarios are skipped; gremlin-python has none either: PythonTranslateVisitor.java:258-264
 GremlinParser	geometryLiteral	permanent	geometry: Dart has no geometry type, so the translator rejects it (DartTranslateVisitor Unsupported.GEOMETRY_LITERAL, GEO_MODEL, GEO_PREDICATE) and DataGeometry scenarios are skipped; gremlin-python has none either: PythonTranslateVisitor.java:258-264
 GremlinParser	geometryModel	permanent	geometry: Dart has no geometry type, so the translator rejects it (DartTranslateVisitor Unsupported.GEOMETRY_LITERAL, GEO_MODEL, GEO_PREDICATE) and DataGeometry scenarios are skipped; gremlin-python has none either: PythonTranslateVisitor.java:258-264
-GremlinParser	pageRankConstants	temporary	A8
-GremlinParser	pageRankConstants_edges	temporary	A8
-GremlinParser	pageRankConstants_propertyName	temporary	A8
-GremlinParser	pageRankConstants_times	temporary	A8
-GremlinParser	pageRankStringConstant	temporary	A8
 # Dart has no PDT rendering until A9 (S6); T9 maps the row to it.
 GremlinParser	pdtLiteral	temporary	T9
-GremlinParser	peerPressureConstants	temporary	A8
-GremlinParser	peerPressureConstants_edges	temporary	A8
-GremlinParser	peerPressureConstants_propertyName	temporary	A8
-GremlinParser	peerPressureConstants_times	temporary	A8
-GremlinParser	peerPressureStringConstant	temporary	A8
-GremlinParser	shortestPathConstants	temporary	A8
-GremlinParser	shortestPathConstants_distance	temporary	A8
-GremlinParser	shortestPathConstants_edges	temporary	A8
-GremlinParser	shortestPathConstants_includeEdges	temporary	A8
-GremlinParser	shortestPathConstants_maxDistance	temporary	A8
-GremlinParser	shortestPathConstants_target	temporary	A8
-GremlinParser	shortestPathStringConstant	temporary	A8
 GremlinParser	traversalPredicate_geoContains	permanent	geometry: Dart has no geometry type, so the translator rejects it (DartTranslateVisitor Unsupported.GEOMETRY_LITERAL, GEO_MODEL, GEO_PREDICATE) and DataGeometry scenarios are skipped; gremlin-python has none either: PythonTranslateVisitor.java:258-264
 GremlinParser	traversalPredicate_geoWithin	permanent	geometry: Dart has no geometry type, so the translator rejects it (DartTranslateVisitor Unsupported.GEOMETRY_LITERAL, GEO_MODEL, GEO_PREDICATE) and DataGeometry scenarios are skipped; gremlin-python has none either: PythonTranslateVisitor.java:258-264
 GremlinParser	traversalTerminalMethod_explain	permanent	a JVM-side terminal method no GLV declares: gremlin-python's Traversal has to_list, to_set, iterate, has_next and next only: traversal.py:79-147
@@ -216,17 +81,6 @@ GremlinParser	traversalTerminalMethod_toSet	temporary	T9
 GremlinParser	traversalTerminalMethod_tryNext	permanent	a JVM-side terminal method no GLV declares: gremlin-python's Traversal has to_list, to_set, iterate, has_next and next only: traversal.py:79-147
 LazyBarrierStrategy	~gremlin.lazyBarrier.copyLabels	permanent	a hidden step label the strategy sets, not a configuration key: LazyBarrierStrategy.java:60; gremlin-python's LazyBarrierStrategy takes no configuration: strategies.py:178-180
 LazyBarrierStrategy	~gremlin.lazyBarrier.position	permanent	a hidden step label the strategy sets, not a configuration key: LazyBarrierStrategy.java:59; gremlin-python's LazyBarrierStrategy takes no configuration: strategies.py:178-180
-PageRank	edges	temporary	A8
-PageRank	propertyName	temporary	A8
-PageRank	times	temporary	A8
-PeerPressure	edges	temporary	A8
-PeerPressure	propertyName	temporary	A8
-PeerPressure	times	temporary	A8
 ProductiveByStrategy	productiveKeys	permanent	Java deprecates the strategy, not replaced: strategies.py:205-208; the Dart class becomes @Deprecated (A6b)
-ShortestPath	distance	temporary	A8
-ShortestPath	edges	temporary	A8
-ShortestPath	includeEdges	temporary	A8
-ShortestPath	maxDistance	temporary	A8
-ShortestPath	target	temporary	A8
 TraversalStrategies	EventStrategy	permanent	listens to JVM graph mutation events; gremlin-python leaves it out: strategies.py:48 (EventStrategy doesn't make sense outside JVM traversal machine)
 TraversalStrategies	GValueReductionStrategy	permanent	no official GLV declares it: none of gremlin-python, gremlin-javascript, gremlin-go or gremlin-dotnet names it

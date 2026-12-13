@@ -21,11 +21,11 @@ import 'dart:typed_data';
 
 import 'package:test/test.dart';
 
-import 'package:gremlin_dart/driver/auth.dart';
-import 'package:gremlin_dart/driver/connection.dart';
-import 'package:gremlin_dart/driver/cluster.dart';
-import 'package:gremlin_dart/driver/request_message.dart';
-import 'package:gremlin_dart/driver/response_error.dart';
+import 'package:gremlin_dart/src/driver/auth.dart';
+import 'package:gremlin_dart/src/driver/connection.dart';
+import 'package:gremlin_dart/src/driver/cluster.dart';
+import 'package:gremlin_dart/src/driver/request_message.dart';
+import 'package:gremlin_dart/src/driver/response_error.dart';
 
 void main() {
   // -------------------------------------------------------------------------

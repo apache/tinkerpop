@@ -113,7 +113,9 @@ authentication and the `ConnectionOptions` used for every host.
 
 The library `package:gremlin_dart/gremlin_dart.dart` exports the traversal API (`traversal()`, `Anon`, `P`,
 `TextP`, the tokens and the strategies), the structure types, and the driver classes, including `SslOptions`,
-`HttpRequest`, `RequestInterceptor` and `Auth`. No other package is needed to write a request interceptor:
+`HttpRequest`, `RequestInterceptor` and `Auth`. It is the only library to import: everything under the package's
+`lib/src/` directory is internal and can change in any release. No other package is needed to write a request
+interceptor:
 
 ```dart
 import 'package:gremlin_dart/gremlin_dart.dart';
@@ -141,7 +143,8 @@ example `import 'dart:io' hide HttpRequest;`.
 | `readLimits` | `GraphBinaryReadLimits()` | Bounds on each response; see [Read Limits](#read-limits). |
 | `enableUserAgentOnConnect` | `true` | Sends a `User-Agent` header such as `NotAvailable Gremlin-Dart.0.1.0 3.14.0 linux.<os version> x64`: the driver version, the Dart version, the operating system and its version, and the CPU architecture. |
 
-Each `Connection` keeps its own pool of HTTP connections, so the limits apply per host. A connection goes back to
+Each `Client` and `DriverRemoteConnection`, and each host of a `Cluster`, keeps its own pool of HTTP connections, so
+the limits apply per host. A connection goes back to
 the pool once its response has been read to the end, whatever the status code; one whose response exceeds
 `readTimeout`, cannot be decoded or goes past a read limit is closed instead. Gremlin Server ends each response
 with HTTP trailing headers, which `dart:io` does not read, so a connection to Gremlin Server is closed after each
@@ -154,7 +157,7 @@ or as a file path, not both. A client certificate needs a private key and the ot
 `privateKeyPassword` needs a private key, and `skipCertificateVerification: true` cannot be combined with trusted
 certificates.
 
-The `Client`, `DriverRemoteConnection` and `Connection` constructors and `ClusterBuilder.create()` check the settings
+The `Client` and `DriverRemoteConnection` constructors and `ClusterBuilder.create()` check the settings
 before they open any connection, and throw an `ArgumentError` naming the field that is wrong. The URL must be an
 absolute `http` or `https` URL with a host and no fragment. A `ClusterBuilder` contact point must be a host name, an
 IPv4 address or an IPv6 address in brackets (`[::1]`), with no scheme, port or path; the port and path are set with
@@ -187,7 +190,7 @@ bytes, so a malformed or oversized response fails instead of exhausting memory. 
 | `maxNestingDepth` | 512 | Nesting of collections, maps and elements. |
 | `maxDecodedValues` | 2^26 | Values decoded, each nested value counted once: per response in `submit()`, where a result with bulk b counts b, and per result in `stream()`. |
 | `maxTopLevelValueBytes` | 1 GiB | Bytes of one result, its bulk included. |
-| `maxResponseBytes` | 1 GiB | Bytes of the whole response body after it is inflated. |
+| `maxResponseBytes` | 1 GiB | Bytes of the whole response body after it is inflated; it also caps the response storage the driver retains while streaming (see [Streaming](#streaming)). |
 
 `maxValueLength` and `maxBulkedListLength` have the Java driver's defaults. The other limits are specific to
 Gremlin-Dart: with the defaults it rejects a response that Java would read only when a collection has more than 2^24
@@ -310,6 +313,24 @@ final count = await g.withComputer(workers: 2).V().count().next<int>();
 await conn.close();
 ```
 
+The OLAP steps `connectedComponent()`, `pageRank()`, `peerPressure()` and `shortestPath()` take their options
+through `with_()`. Their keys are constants of `ConnectedComponent`, `PageRank`, `PeerPressure` and `ShortestPath`,
+with lowerCamel names and the same strings as the other GLVs: `ConnectedComponent.component`, `.edges` and
+`.propertyName`; `PageRank.edges`, `.propertyName` and `.times`, and the same for `PeerPressure`; `ShortestPath.target`,
+`.edges`, `.distance`, `.maxDistance` and `.includeEdges`.
+
+```dart
+final conn = DriverRemoteConnection('http://localhost:8182/gremlin');
+final g = traversal().with_(conn);
+final paths = await g
+    .withComputer()
+    .V()
+    .shortestPath()
+    .with_(ShortestPath.target, Anon.hasId(6))
+    .toList<Path>();
+await conn.close();
+```
+
 ## Transactions
 
 On a graph that supports transactions, start one from the connection and use the traversal source it returns:
@@ -349,6 +370,27 @@ await client.submit("g.addV('person').property('name', 'pat')", requestOptions: 
 await client.submit('g.tx().commit()', requestOptions: inTx);
 await client.close();
 ```
+
+### Managed Transaction Blocks
+
+`executeInTx()` on a traversal source runs a block of work in a new transaction. It begins the transaction, passes
+the transaction-bound source to the block, commits when the block completes, and returns the block's value:
+
+```dart
+final conn = DriverRemoteConnection('http://localhost:8182/gremlin');
+final g = traversal().with_(conn);
+await g.executeInTx((gtx) async {
+  await gtx.addV('person').property('name', 'jorge').iterate();
+  await gtx.addV('person').property('name', 'josh').iterate();
+});
+final count = await g.executeInTx((gtx) => gtx.V().count().next<int>());
+await conn.close();
+```
+
+The transaction runs exactly once, with no retry. If the block throws, the transaction is rolled back and the
+block's error is rethrown with its stack trace. If the commit fails, a rollback is attempted and the commit error is
+rethrown. A rollback that fails during this cleanup is discarded: it never replaces the first error, and the driver
+does not log it. On a source without a remote connection, `executeInTx()` throws the `StateError` that `tx()` throws.
 
 ## GValue Parameterization
 
@@ -453,7 +495,51 @@ GraphTraversal withProviderOption(GraphTraversalSource g) =>
 
 ## Domain Specific Languages
 
-Gremlin-Dart does not support Domain Specific Languages yet.
+A Domain Specific Language (DSL) adds steps named for an application's domain to Gremlin. In Gremlin-Dart a DSL is a
+set of extension methods: an `extension` on `GraphTraversalSource` holds the start steps, an `extension` on
+`GraphTraversal` holds the steps that chain after others, and a class of static methods spawns anonymous traversals
+that begin with a DSL step, as `Anon` does for the standard steps. Each DSL step is built from standard steps, so the
+server receives ordinary Gremlin. The social DSL below works on the "modern" toy graph:
+
+```dart
+import 'package:gremlin_dart/gremlin_dart.dart';
+
+extension SocialTraversalSourceDsl on GraphTraversalSource {
+  GraphTraversal persons([List<String> names = const []]) {
+    final traversal = V().hasLabel('person');
+    return names.isEmpty ? traversal : traversal.has('name', P.within(names));
+  }
+}
+
+extension SocialTraversalDsl on GraphTraversal {
+  GraphTraversal knows(String personName) =>
+      out('knows').hasLabel('person').has('name', personName);
+
+  GraphTraversal createdAtLeast(int number) =>
+      outE('created').count().is_(P.gte(number));
+}
+
+class Social {
+  Social._();
+
+  static GraphTraversal _start() => GraphTraversal(null, null, GremlinLang());
+
+  static GraphTraversal createdAtLeast(int number) =>
+      _start().createdAtLeast(number);
+}
+
+Future<void> query(GraphTraversalSource g) async {
+  final friend = await g.persons(['marko']).knows('josh').toList();
+  final creators = await g
+      .persons()
+      .where(Social.createdAtLeast(2))
+      .values('name')
+      .toList<String>();
+}
+```
+
+The extensions apply wherever their library is imported. [`example/dsl.dart`](example/dsl.dart) is the complete
+example.
 
 ## Differences
 
@@ -513,6 +599,9 @@ Gremlin-Dart follows canonical Gremlin closely, with a few changes forced by the
   take one argument, `valueMap()` two and `cap()` a key and one more, so pass the keys as one `List`:
   `Anon.valueMap(true, ['a', 'b'])` sends `__.valueMap(true,'a','b')`. An argument left out is not sent, and an
   explicit `null` is sent as `null`: `g.addV(null)` sends `g.addV(null)`, not `g.addV()`.
+* **Provider-defined types are `CompositePdt`, `PrimitivePdt` and `PdtRegistry`**, where the other GLVs spell
+  `CompositePDT`, `PrimitivePDT` and `PDTRegistry`, because Dart capitalizes an acronym of more than two letters as
+  a word (see [Provider Defined Types](#provider-defined-types)).
 * **A `Vertex` passed to `from()` or `to()`** is sent as `__.V(id)`, as Java does.
 * **Predicates compare by value.** `P` and `TextP` implement `==` and `hashCode` on the operator and the operands,
   and an operand's type counts, as in Java: `P.gt(1) == P.gt(1)`, but `P.gt(1) != P.gt(1.0)`. A `TextP` is a `P`. The
@@ -530,11 +619,10 @@ Gremlin-Dart follows canonical Gremlin closely, with a few changes forced by the
 
 ## Limitations
 
-Gremlin-Dart has no release and is not published to pub.dev. It does not parse Gremlin strings, so a Gremlin string
-can only be sent to the server with `Client`. It supports GraphBinary 4 over HTTP only, and it reads each response in
-full before returning results (see [Streaming](#streaming)). The driver never resends a request: a request that
-fails, for example with an HTTP 503 or a connection error, throws to the caller, as in every official Gremlin language
-variant.
+Gremlin-Dart has no release and is not published to pub.dev. It does not parse Gremlin strings, so a Gremlin string can
+only be sent to the server with `Client`. It supports GraphBinary 4 over HTTP only. The driver never resends a request:
+a request that fails, for example with an HTTP 503 or a connection error, throws to the caller, as in every official
+Gremlin language variant.
 
 ## Application Examples
 
@@ -550,7 +638,69 @@ GREMLIN_SERVER_URL=http://localhost:8182/gremlin dart run example/basic.dart
 
 ## Provider Defined Types
 
-Gremlin-Dart does not support provider-defined types yet.
+A provider-defined type (PDT) is a value type of a graph provider that GraphBinary carries as a type name and either
+a map of fields (a CompositePDT) or a string (a PrimitivePDT). Gremlin-Dart reads one as a `CompositePdt`, with its
+`name` and an unmodifiable `fields` map, or as a `PrimitivePdt`, with its `name` and string `value`, and writes those
+types back unchanged.
+
+A `PdtRegistry` passed as `ConnectionOptions.pdtRegistry` reads and writes a PDT as your own Dart type instead.
+`register()` adds a composite type and `registerPrimitive()` a primitive one:
+
+```dart
+import 'package:gremlin_dart/gremlin_dart.dart';
+
+final class Point {
+  final int x;
+  final int y;
+  Point(this.x, this.y);
+}
+
+final class Uint8 {
+  final int value;
+  Uint8(this.value);
+}
+
+final registry = PdtRegistry()
+  ..register<Point>(
+    'Point',
+    fromFields: (fields) => Point(fields['x'] as int, fields['y'] as int),
+    toFields: (point) => {'x': point.x, 'y': point.y},
+  )
+  ..registerPrimitive<Uint8>(
+    'Uint8',
+    parse: (value) => Uint8(int.parse(value)),
+    format: (uint8) => '${uint8.value}',
+  );
+
+final client = Client(
+  'http://localhost:8182/gremlin',
+  ConnectionOptions(pdtRegistry: registry),
+);
+```
+
+A PDT whose name is registered is read through its adapter, after any PDTs among its fields, so `fromFields` sees
+your types; a name with no adapter is read as a `CompositePdt` or a `PrimitivePdt`. A value is written through an
+adapter when its `runtimeType` is exactly the registered type: an instance of a subclass, or of a class implementing a
+registered interface, is not matched. A value with neither a GraphBinary type nor an adapter throws an
+`ArgumentError` when the request is written.
+
+Registration throws an `ArgumentError` and leaves the registry unchanged when the name is empty or already
+registered, when the type is already registered, or when the type is `Object`, `Never` or a subtype of a type
+Gremlin-Dart writes itself (`bool`, `num`, `String`, `BigInt`, `DateTime`, `Duration`, `Iterable`, `Map`,
+`UuidValue`, the graph structure types, the `G` wrappers, the token enums, `CardinalityValue`, `CompositePdt` and
+`PrimitivePdt`), whose adapter could never be used. Give the type argument explicitly: a `fromFields` that returns its
+argument makes the type `Map<String, dynamic>`, which is rejected. An adapter callback that throws while a request is
+written gives an `ArgumentError`, and nothing is sent. One that throws while a response is read gives a
+`FormatException('PDT adapter for <name> failed: <error>')` for that response. A PDT on the wire whose name is not a
+non-empty string, whose fields are not a map with string keys or whose primitive value is not a string is also a
+`FormatException`.
+
+A step argument that is a PDT is written into the Gremlin text as Java's `GremlinLang` writes it: a `CompositePdt` as
+`PDT('Point',['x':1,'y':2])` and a `PrimitivePdt` as `PDT('Uint8','5')`. A traversal source from
+`traversal().with_(DriverRemoteConnection(url, ConnectionOptions(pdtRegistry: registry)))`, or from a transaction of
+that connection, writes a value of a registered type the same way through its adapter, so `g.inject(Point(1, 2))` is
+sent as `g.inject(PDT('Point',['x':1,'y':2]))`. An anonymous traversal (`Anon`) has no registry, so a registered
+value inside one throws an `ArgumentError`; pass a `CompositePdt` or a `PrimitivePdt` there instead.
 
 ## Serialization
 
@@ -587,8 +737,8 @@ deprecated `label` is the first label, or `''` when there is none, as Java's `la
 ### Streaming
 
 `Client.stream()` returns a `Stream` of results, and a remote traversal reads its results from such a stream, which
-`toStream()` hands to the caller (see [Differences](#differences)). The driver still reads the whole HTTP response
-before it decodes the first result, so results arrive only after the server has finished the response:
+`toStream()` hands to the caller (see [Differences](#differences)). The driver decodes each result as soon as its
+bytes arrive, so the first results reach the caller while the server is still sending the rest:
 
 ```dart
 final client = Client('http://localhost:8182/gremlin');
@@ -597,6 +747,26 @@ await for (final name in client.stream('g.V().values("name")')) {
 }
 await client.close();
 ```
+
+A result of a bulked response is one `Traverser` with its bulk, which a remote traversal reads as that many results.
+When the server reports a failure after some results, those results stay delivered and the stream ends with a
+`ResponseException`. Cancelling the subscription before the end of the response closes its connection instead of
+reading the rest. `submit()` reads the same results to the end and returns them all.
+
+While the subscriber is paused, the driver stops reading from the socket once it holds 1 MiB of unread response
+bytes. The response storage it retains is then at most `maxResponseBytes` + 1 MiB + 264192 bytes:
+
+* up to 1 MiB of unread bytes, in blocks the driver allocates and owns;
+* up to `maxResponseBytes` for the part of a chunk from `dart:io` that did not fit in that 1 MiB, kept until it fits;
+* up to 264192 bytes of inflated output from one 256-byte slice of a deflated body, 1032 times the slice at
+  deflate's largest expansion.
+
+On top of that comes the chunk `dart:io` is delivering. `dart:io` allocates it and chooses its size before the driver
+sees it, so the driver does not cap it: an 8 MiB response over loopback arrived in chunks of up to about 3.8 MB.
+`maxResponseBytes` caps the retained terms. A response whose chunks hold more bytes in total than `maxResponseBytes`
+fails, and a chunk whose backing buffer is larger than `maxResponseBytes` (`dart:io` can deliver a small view of a large
+buffer) is not kept after it is delivered: the driver copies the bytes it still needs. The result being decoded is
+bounded separately, by `maxTopLevelValueBytes` and `maxDecodedValues` (see [Read Limits](#read-limits)).
 
 ## Building and Testing
 

@@ -15,17 +15,28 @@
 // specific language governing permissions and limitations
 // under the License.
 
+import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:uuid/uuid_value.dart';
 
+import '../../../driver/byte_queue.dart';
 import '../../../driver/read_limits.dart';
+import '../../../driver/response_body.dart';
 import '../../../driver/response_error.dart';
 import '../../../process/traversal.dart';
 import '../../../structure/graph.dart';
+import '../../../structure/pdt.dart';
 import 'data_type.dart';
 
+/// Reads GraphBinary values and responses.
+///
+/// A response is read from a [ByteSource] as its bytes arrive: each result
+/// is decoded as soon as its bytes are there, and a read waits only for the
+/// bytes it needs. Every read limit is checked against consumed-byte offsets
+/// and value counts before the read waits, so how the body is split into
+/// chunks does not change which response fails or where.
 class GraphBinaryReader {
   static const String _mimeType = 'application/vnd.graphbinary-v4.0';
   static const int _version = 0x84;
@@ -34,99 +45,142 @@ class GraphBinaryReader {
   /// The bounds every read checks before it reads, allocates or iterates.
   final GraphBinaryReadLimits limits;
 
-  GraphBinaryReader([this.limits = const GraphBinaryReadLimits()]);
+  /// The adapters that provider-defined types are read through.
+  final PdtRegistry? pdtRegistry;
+
+  GraphBinaryReader([
+    this.limits = const GraphBinaryReadLimits(),
+    this.pdtRegistry,
+  ]);
 
   String get mimeType => _mimeType;
 
   /// Decodes a single fully-qualified value previously encoded by
   /// [GraphBinaryWriter.encodeValue].
-  dynamic decodeValue(Uint8List bytes) =>
-      _GraphBinaryValueReader(bytes, limits).readAny();
+  Future<dynamic> decodeValue(Uint8List bytes) => _GraphBinaryValueReader(
+    BufferSource(bytes),
+    limits,
+    pdtRegistry,
+  ).readAny();
 
-  Future<Map<String, dynamic>> readResponse(Uint8List bytes) async =>
+  Future<Map<String, dynamic>> readResponse(Uint8List bytes) =>
       decodeResponse(bytes);
 
-  /// Decodes a whole response body, synchronously.
+  /// Decodes a whole response body that is already in memory.
   ///
   /// [limits].maxDecodedValues counts the values of the whole response, a
   /// result with bulk b counting b, unless [perResult] is true; then it
   /// counts the values of each result, its bulk not multiplying them.
   /// Throws a [FormatException] when the bytes cannot be decoded or go past
   /// one of [limits].
-  Map<String, dynamic> decodeResponse(
+  Future<Map<String, dynamic>> decodeResponse(
     Uint8List bytes, {
     bool perResult = false,
-  }) {
+  }) async {
     if (bytes.isEmpty) {
       throw ArgumentError('GraphBinary response is empty.');
     }
-
-    final reader = _GraphBinaryValueReader(bytes, limits);
-    final version = reader.readUint8();
-    if (version != _version) {
-      throw FormatException(
-        'Unsupported GraphBinary version: 0x${version.toRadixString(16)}',
-      );
-    }
-
-    final bulked = reader.readUint8() == 0x01;
     final data = <dynamic>[];
-    while (!reader.atEndMarker()) {
-      reader.startResult(perResult);
-      final value = reader.readAny();
-
-      if (bulked) {
-        final bulk = reader.readResponseBulk();
-        if (!perResult) reader.countCopies(bulk - 1);
-        data.add({'v': value, 'bulk': bulk});
-      } else {
-        data.add(value);
-      }
-      reader.endResult();
+    final reader = _GraphBinaryValueReader(
+      BufferSource(bytes),
+      limits,
+      pdtRegistry,
+    );
+    final bulked = await _readHeader(reader);
+    while (!await reader.atEndMarker()) {
+      final (value, bulk) = await _readResult(reader, bulked, perResult);
+      data.add(bulked ? {'v': value, 'bulk': bulk} : value);
     }
-    if (!identical(reader.readAny(), _endOfStream)) {
-      throw const FormatException('Expected the GraphBinary end marker');
-    }
-
-    final status = _readStatus(reader);
+    final status = await _readEnd(reader);
     return {
       'status': status,
       'result': {'data': data, 'bulked': bulked},
     };
   }
 
-  Stream<dynamic> readResponseStream(Stream<Uint8List> source) async* {
-    final chunks = <int>[];
-    await for (final chunk in source) {
-      chunks.addAll(chunk);
+  /// The results of the response read from [source], each yielded as soon
+  /// as it is decoded, then a [ResponseException] when the status after
+  /// them is a failure.
+  ///
+  /// With [perResult], maxDecodedValues counts the values of each result and
+  /// a result of a bulked response is a [Traverser] with its bulk. Without
+  /// it the count is over the whole response and a result with bulk b is
+  /// yielded b times, counting b. A body with no bytes has no results.
+  Stream<dynamic> readResults(
+    ByteSource source, {
+    required bool perResult,
+  }) async* {
+    if (!await source.fill(1)) return;
+    final reader = _GraphBinaryValueReader(source, limits, pdtRegistry);
+    final bulked = await _readHeader(reader);
+    while (!await reader.atEndMarker()) {
+      final (value, bulk) = await _readResult(reader, bulked, perResult);
+      if (!bulked) {
+        yield value;
+      } else if (perResult) {
+        yield Traverser(value, bulk);
+      } else {
+        for (var i = 0; i < bulk; i++) {
+          yield value;
+        }
+      }
     }
-    yield* Stream.fromIterable(
-      results(decodeResponse(Uint8List.fromList(chunks), perResult: true)),
-    );
+    ResponseException.throwIfFailed(await _readEnd(reader));
   }
 
-  /// The results of a decoded [response], each with its bulk as a
-  /// [Traverser] when the response is bulked. Throws a [ResponseException]
-  /// when the response's status is a failure.
-  Iterable<dynamic> results(Map<String, dynamic> response) {
-    ResponseException.throwIfFailed(
-      response['status'] as Map<String, dynamic>?,
-    );
-    final result = response['result'] as Map<String, dynamic>;
-    final data = result['data'] as List;
-    if (result['bulked'] == true) {
-      return [
-        for (final item in data.cast<Map>())
-          Traverser(item['v'], item['bulk'] as int? ?? 1),
-      ];
+  /// The results of the response [source] delivers, as [readResults] with
+  /// perResult yields them.
+  Stream<dynamic> readResponseStream(Stream<List<int>> source) => readResults(
+    ResponseBody(
+      source,
+      deflate: false,
+      maxResponseBytes: limits.maxResponseBytes,
+    ),
+    perResult: true,
+  );
+
+  // Reads the version byte and the bulked flag.
+  Future<bool> _readHeader(_GraphBinaryValueReader reader) async {
+    final version = await reader.readUint8();
+    if (version != _version) {
+      throw FormatException(
+        'Unsupported GraphBinary version: 0x${version.toRadixString(16)}',
+      );
     }
-    return data;
+    return await reader.readUint8() == 0x01;
   }
 
-  Map<String, dynamic> _readStatus(_GraphBinaryValueReader reader) {
-    final code = reader.readInt32();
-    final message = reader.readNullableBareString();
-    final exception = reader.readNullableBareString();
+  // Reads one top-level result and its bulk, 1 when not [bulked].
+  Future<(dynamic, int)> _readResult(
+    _GraphBinaryValueReader reader,
+    bool bulked,
+    bool perResult,
+  ) async {
+    reader.startResult(perResult);
+    final value = await reader.readAny();
+    var bulk = 1;
+    if (bulked) {
+      bulk = await reader.readResponseBulk();
+      if (!perResult) reader.countCopies(bulk - 1);
+    }
+    reader.endResult();
+    return (value, bulk);
+  }
+
+  // Reads the end marker and the status after it.
+  Future<Map<String, dynamic>> _readEnd(_GraphBinaryValueReader reader) async {
+    if (!identical(await reader.readAny(), _endOfStream)) {
+      throw const FormatException('Expected the GraphBinary end marker');
+    }
+    return _readStatus(reader);
+  }
+
+  Future<Map<String, dynamic>> _readStatus(
+    _GraphBinaryValueReader reader,
+  ) async {
+    final code = await reader.readInt32();
+    final message = await reader.readNullableBareString();
+    final exception = await reader.readNullableBareString();
     return {'code': code, 'message': message, 'exception': exception};
   }
 }
@@ -134,9 +188,12 @@ class GraphBinaryReader {
 class _GraphBinaryValueReader {
   static const int _bulkFlag = 0x02;
 
-  final Uint8List _bytes;
-  final ByteData _data;
+  final ByteSource _source;
+  final ByteQueue _queue;
   final GraphBinaryReadLimits _limits;
+  final PdtRegistry? _pdtRegistry;
+
+  // Bytes consumed so far.
   int _offset = 0;
 
   // Collections, maps and elements being read, the current one included.
@@ -148,13 +205,13 @@ class _GraphBinaryValueReader {
   // Where the top-level result being read starts, or null outside one.
   int? _resultStart;
 
-  _GraphBinaryValueReader(this._bytes, this._limits)
-    : _data = ByteData.sublistView(_bytes);
+  _GraphBinaryValueReader(this._source, this._limits, this._pdtRegistry)
+    : _queue = _source.queue;
 
   /// Whether the next value is the end marker that follows the results.
-  bool atEndMarker() {
-    _require(1);
-    return _bytes[_offset] == DataType.marker.code;
+  Future<bool> atEndMarker() async {
+    await _require(1);
+    return _queue.peekUint8() == DataType.marker.code;
   }
 
   /// Starts measuring a top-level result against maxTopLevelValueBytes, and
@@ -168,9 +225,9 @@ class _GraphBinaryValueReader {
 
   /// Reads the bulk of a result in a bulked response: a Long, between 1 and
   /// maxBulkedListLength. It is not counted as a value.
-  int readResponseBulk() {
+  Future<int> readResponseBulk() async {
     final offset = _offset;
-    final bulk = _readAnyValue(false);
+    final bulk = await _readAnyValue(false);
     if (bulk is! int) {
       throw FormatException(
         'GraphBinary result bulk at offset $offset is not a Long: $bulk',
@@ -203,80 +260,77 @@ class _GraphBinaryValueReader {
     _decoded += copies;
   }
 
-  int readUint8() {
-    _require(1);
-    return _bytes[_offset++];
+  Future<int> readUint8() async {
+    await _require(1);
+    _offset++;
+    return _queue.readUint8();
   }
 
-  int readInt8() {
-    _require(1);
-    return _data.getInt8(_offset++);
-  }
+  Future<int> readInt8() async => (await _fixed(1)).getInt8(0);
 
-  int readInt16() {
-    _require(2);
-    final value = _data.getInt16(_offset, Endian.big);
-    _offset += 2;
-    return value;
-  }
+  Future<int> readInt16() async => (await _fixed(2)).getInt16(0, Endian.big);
 
-  int readInt32() {
-    _require(4);
-    final value = _data.getInt32(_offset, Endian.big);
-    _offset += 4;
-    return value;
-  }
+  Future<int> readInt32() async => (await _fixed(4)).getInt32(0, Endian.big);
 
-  int readInt64() {
-    final value = readBigInt64();
-    return value.toInt();
-  }
+  Future<int> readInt64() async => (await readBigInt64()).toInt();
 
-  BigInt readBigInt64() {
-    _require(8);
+  Future<BigInt> readBigInt64() async {
+    final data = await _fixed(8);
     BigInt value = BigInt.zero;
     for (var i = 0; i < 8; i++) {
-      value = (value << 8) | BigInt.from(_bytes[_offset + i]);
+      value = (value << 8) | BigInt.from(data.getUint8(i));
     }
-    _offset += 8;
-    if ((_bytes[_offset - 8] & 0x80) != 0) {
+    if ((data.getUint8(0) & 0x80) != 0) {
       value -= BigInt.one << 64;
     }
     return value;
   }
 
-  double readFloat32() {
-    _require(4);
-    final value = _data.getFloat32(_offset, Endian.big);
-    _offset += 4;
-    return value;
+  Future<double> readFloat32() async =>
+      (await _fixed(4)).getFloat32(0, Endian.big);
+
+  Future<double> readFloat64() async =>
+      (await _fixed(8)).getFloat64(0, Endian.big);
+
+  // Consumes [count] bytes, a fixed width of at most 16, once they are
+  // there; read the result before the next read.
+  Future<ByteData> _fixed(int count) async {
+    await _require(count);
+    _offset += count;
+    return _queue.readData(count);
   }
 
-  double readFloat64() {
-    _require(8);
-    final value = _data.getFloat64(_offset, Endian.big);
-    _offset += 8;
-    return value;
-  }
-
-  Uint8List readBytes(int length) {
+  /// Consumes [length] bytes and returns a copy of them, taking them from
+  /// the queue as they arrive.
+  Future<Uint8List> readBytes(int length) async {
     if (length < 0) {
       throw FormatException('Negative byte length: $length at offset $_offset');
     }
-    _require(length);
-    final value = Uint8List.sublistView(_bytes, _offset, _offset + length);
-    _offset += length;
-    return value;
+    _checkResultSize(length);
+    if (_queue.length >= length) {
+      _offset += length;
+      return _queue.read(length);
+    }
+    final bytes = BytesBuilder(copy: false);
+    var left = length;
+    while (left > 0) {
+      if (_queue.length == 0) await _require(1);
+      final n = _queue.length < left ? _queue.length : left;
+      bytes.add(_queue.read(n));
+      _offset += n;
+      left -= n;
+    }
+    return bytes.takeBytes();
   }
 
-  dynamic readAny() => _readAnyValue(true);
+  Future<dynamic> readAny() => _readAnyValue(true);
 
   // Reads a fully qualified value; with [counted], the value counts against
   // maxDecodedValues, checked before it is decoded. The end marker is not a
   // value.
-  dynamic _readAnyValue(bool counted) {
+  Future<dynamic> _readAnyValue(bool counted) async {
     final position = _offset;
-    final typeCode = readUint8();
+    final typeCode = await readUint8();
     final type = DataType.fromCode(typeCode);
     if (type == null) {
       throw FormatException(
@@ -285,7 +339,7 @@ class _GraphBinaryValueReader {
     }
     if (counted && type != DataType.marker) countCopies(1);
 
-    final valueFlag = readUint8();
+    final valueFlag = await readUint8();
     if (valueFlag == 0x01) return null;
     if (valueFlag != 0x00) {
       if (valueFlag == _bulkFlag &&
@@ -304,8 +358,8 @@ class _GraphBinaryValueReader {
     return _readValue(type, valueFlag);
   }
 
-  String? readNullableBareString() {
-    final flag = readUint8();
+  Future<String?> readNullableBareString() async {
+    final flag = await readUint8();
     if (flag == 0x01) return null;
     if (flag != 0x00) {
       throw FormatException(
@@ -315,7 +369,7 @@ class _GraphBinaryValueReader {
     return _readString();
   }
 
-  dynamic _readValue(DataType type, int valueFlag) {
+  Future<dynamic> _readValue(DataType type, int valueFlag) {
     switch (type) {
       case DataType.list:
       case DataType.set_:
@@ -328,6 +382,7 @@ class _GraphBinaryValueReader {
       case DataType.path:
       case DataType.tree:
       case DataType.bulkSet:
+      case DataType.compositePdt:
         return _nested(() => _readNested(type, valueFlag));
       default:
         return _readScalar(type);
@@ -336,7 +391,7 @@ class _GraphBinaryValueReader {
 
   // Reads the members of a collection, map or element one level deeper,
   // failing before the first member once maxNestingDepth is reached.
-  T _nested<T>(T Function() read) {
+  Future<T> _nested<T>(Future<T> Function() read) async {
     if (_depth >= _limits.maxNestingDepth) {
       throw _limitError(
         'maxNestingDepth',
@@ -348,13 +403,26 @@ class _GraphBinaryValueReader {
     }
     _depth++;
     try {
-      return read();
+      final value = read();
+      // A nested value completes inside the stack of the value it is nested
+      // in, so every 64 levels the completion moves to a fresh stack.
+      return await (_depth % 64 == 0 ? _freshStack(value) : value);
     } finally {
       _depth--;
     }
   }
 
-  dynamic _readNested(DataType type, int valueFlag) {
+  static Future<T> _freshStack<T>(Future<T> value) {
+    final result = Completer<T>();
+    value.then(
+      (v) => scheduleMicrotask(() => result.complete(v)),
+      onError: (Object e, StackTrace s) =>
+          scheduleMicrotask(() => result.completeError(e, s)),
+    );
+    return result.future;
+  }
+
+  Future<dynamic> _readNested(DataType type, int valueFlag) {
     switch (type) {
       case DataType.list:
         return _readList(valueFlag == _bulkFlag);
@@ -378,12 +446,14 @@ class _GraphBinaryValueReader {
         return _readTree();
       case DataType.bulkSet:
         return _readBulkSet();
+      case DataType.compositePdt:
+        return _readCompositePdt();
       default:
         throw FormatException('Unsupported GraphBinary type: $type');
     }
   }
 
-  dynamic _readScalar(DataType type) {
+  Future<dynamic> _readScalar(DataType type) async {
     switch (type) {
       case DataType.int_:
         return readInt32();
@@ -402,7 +472,7 @@ class _GraphBinaryValueReader {
       case DataType.dateTime:
         return _readDateTime();
       case DataType.binary:
-        return readBytes(_readValueLength('Binary'));
+        return readBytes(await _readValueLength('Binary'));
       case DataType.byte_:
         return readInt8();
       case DataType.short:
@@ -415,8 +485,10 @@ class _GraphBinaryValueReader {
         return _readDuration();
       case DataType.char:
         return _readChar();
+      case DataType.primitivePdt:
+        return _readPrimitivePdt();
       case DataType.marker:
-        final marker = readUint8();
+        final marker = await readUint8();
         if (marker != 0x00) {
           throw FormatException('Unexpected GraphBinary marker value: $marker');
         }
@@ -431,16 +503,16 @@ class _GraphBinaryValueReader {
     }
   }
 
-  String _readString() {
-    final bytes = readBytes(_readValueLength('String'));
+  Future<String> _readString() async {
+    final bytes = await readBytes(await _readValueLength('String'));
     return utf8.decode(bytes);
   }
 
   // Reads the byte length of a String, BigInteger or Binary value and checks
   // it against maxValueLength before any of its bytes are read.
-  int _readValueLength(String what) {
+  Future<int> _readValueLength(String what) async {
     final offset = _offset;
-    final length = readInt32();
+    final length = await readInt32();
     if (length < 0 || length > _limits.maxValueLength) {
       throw _limitError(
         'maxValueLength',
@@ -455,9 +527,9 @@ class _GraphBinaryValueReader {
 
   // Reads a count prefix and checks it against maxCollectionLength before
   // any member is read. Nothing is allocated from the count.
-  int _readCount(String what) {
+  Future<int> _readCount(String what) async {
     final offset = _offset;
-    final count = readInt32();
+    final count = await readInt32();
     if (count < 0 || count > _limits.maxCollectionLength) {
       throw _limitError(
         'maxCollectionLength',
@@ -471,9 +543,9 @@ class _GraphBinaryValueReader {
   }
 
   // Reads the bulk of a bulked list, bulked set or BulkSet entry.
-  int _readBulk() {
+  Future<int> _readBulk() async {
     final offset = _offset;
-    final bulk = readInt64();
+    final bulk = await readInt64();
     _checkBulk(bulk, offset);
     return bulk;
   }
@@ -497,23 +569,23 @@ class _GraphBinaryValueReader {
     '$limit ($limitValue)',
   );
 
-  bool _readBoolean() {
-    final value = readUint8();
+  Future<bool> _readBoolean() async {
+    final value = await readUint8();
     if (value != 0x00 && value != 0x01) {
       throw FormatException('Unexpected boolean value: $value');
     }
     return value == 0x01;
   }
 
-  List<dynamic> _readList(bool bulked) {
-    final length = _readCount('List');
+  Future<List<dynamic>> _readList(bool bulked) async {
+    final length = await _readCount('List');
     final values = <dynamic>[];
     var expanded = 0;
     for (var i = 0; i < length; i++) {
-      final value = readAny();
+      final value = await readAny();
       if (bulked) {
         final offset = _offset;
-        final bulk = _readBulk();
+        final bulk = await _readBulk();
         expanded = _expand(expanded, bulk, offset);
         // The copies count as values, so maxDecodedValues bounds what nested
         // bulked lists expand to.
@@ -543,42 +615,43 @@ class _GraphBinaryValueReader {
     return expanded + bulk;
   }
 
-  Set<dynamic> _readSet(bool bulked) {
-    final length = _readCount('Set');
+  Future<Set<dynamic>> _readSet(bool bulked) async {
+    final length = await _readCount('Set');
     final values = <dynamic>{};
     var expanded = 0;
     for (var i = 0; i < length; i++) {
-      final value = readAny();
+      final value = await readAny();
       if (bulked) {
         final offset = _offset;
-        expanded = _expand(expanded, _readBulk(), offset);
+        expanded = _expand(expanded, await _readBulk(), offset);
       }
       values.add(value);
     }
     return values;
   }
 
-  Map<dynamic, dynamic> _readMap() {
-    final length = _readCount('Map');
+  Future<Map<dynamic, dynamic>> _readMap() async {
+    final length = await _readCount('Map');
     final values = <dynamic, dynamic>{};
     for (var i = 0; i < length; i++) {
-      final key = readAny();
-      values[key] = readAny();
+      final key = await readAny();
+      values[key] = await readAny();
     }
     return values;
   }
 
-  List<Traverser<dynamic>> _readBulkSet() {
-    final length = _readCount('BulkSet');
+  Future<List<Traverser<dynamic>>> _readBulkSet() async {
+    final length = await _readCount('BulkSet');
     final values = <Traverser<dynamic>>[];
     for (var i = 0; i < length; i++) {
-      values.add(Traverser(readAny(), _readBulk()));
+      final value = await readAny();
+      values.add(Traverser(value, await _readBulk()));
     }
     return values;
   }
 
-  UuidValue _readUuid() {
-    final bytes = readBytes(16);
+  Future<UuidValue> _readUuid() async {
+    final bytes = await readBytes(16);
     String hex(int start, int end) => bytes
         .sublist(start, end)
         .map((b) => b.toRadixString(16).padLeft(2, '0'))
@@ -588,22 +661,22 @@ class _GraphBinaryValueReader {
     );
   }
 
-  Vertex _readVertex() {
-    final id = readAny();
-    final labels = _labels(_readList(false));
-    final properties = _asElementProperties(readAny());
+  Future<Vertex> _readVertex() async {
+    final id = await readAny();
+    final labels = _labels(await _readList(false));
+    final properties = _asElementProperties(await readAny());
     return Vertex(id, labels: labels, properties: properties);
   }
 
-  Edge _readEdge() {
-    final id = readAny();
-    final labels = _labels(_readList(false));
-    final inVId = readAny();
-    final inVLabels = _labels(_readList(false));
-    final outVId = readAny();
-    final outVLabels = _labels(_readList(false));
-    readAny();
-    final properties = _asProperties(readAny());
+  Future<Edge> _readEdge() async {
+    final id = await readAny();
+    final labels = _labels(await _readList(false));
+    final inVId = await readAny();
+    final inVLabels = _labels(await _readList(false));
+    final outVId = await readAny();
+    final outVLabels = _labels(await _readList(false));
+    await readAny();
+    final properties = _asProperties(await readAny());
     return Edge(
       id,
       Vertex(outVId, labels: outVLabels),
@@ -613,44 +686,44 @@ class _GraphBinaryValueReader {
     );
   }
 
-  VertexProperty _readVertexProperty() {
-    final id = readAny();
-    final key = _firstLabel(_readList(false));
-    final value = readAny();
-    readAny();
-    final properties = _asProperties(readAny());
+  Future<VertexProperty> _readVertexProperty() async {
+    final id = await readAny();
+    final key = _firstLabel(await _readList(false));
+    final value = await readAny();
+    await readAny();
+    final properties = _asProperties(await readAny());
     return VertexProperty(id, key, value, properties: properties);
   }
 
-  Graph _readGraph() {
-    final vertexCount = _readCount('Graph vertex');
+  Future<Graph> _readGraph() async {
+    final vertexCount = await _readCount('Graph vertex');
 
     final vertices = <Vertex>[];
     final verticesById = <dynamic, Vertex>{};
     for (var i = 0; i < vertexCount; i++) {
-      final id = readAny();
-      final labels = _labels(_readList(false));
-      final propertyCount = _readCount('Graph vertex property');
+      final id = await readAny();
+      final labels = _labels(await _readList(false));
+      final propertyCount = await _readCount('Graph vertex property');
       final properties = <VertexProperty>[];
       for (var j = 0; j < propertyCount; j++) {
-        properties.add(_readGraphVertexProperty());
+        properties.add(await _readGraphVertexProperty());
       }
       final vertex = Vertex(id, labels: labels, properties: properties);
       vertices.add(vertex);
       verticesById[id] = vertex;
     }
 
-    final edgeCount = _readCount('Graph edge');
+    final edgeCount = await _readCount('Graph edge');
     final edges = <Edge>[];
     for (var i = 0; i < edgeCount; i++) {
-      final id = readAny();
-      final labels = _labels(_readList(false));
-      final inVId = readAny();
-      readAny();
-      final outVId = readAny();
-      readAny();
-      readAny();
-      final properties = _asProperties(_readList(false));
+      final id = await readAny();
+      final labels = _labels(await _readList(false));
+      final inVId = await readAny();
+      await readAny();
+      final outVId = await readAny();
+      await readAny();
+      await readAny();
+      final properties = _asProperties(await _readList(false));
       final inV = verticesById[inVId];
       final outV = verticesById[outVId];
       if (inV == null || outV == null) {
@@ -661,25 +734,25 @@ class _GraphBinaryValueReader {
     return Graph(vertices, edges);
   }
 
-  VertexProperty _readGraphVertexProperty() {
-    final id = readAny();
-    final key = _firstLabel(_readList(false));
-    final value = readAny();
-    readAny();
-    final properties = _asProperties(_readList(false));
+  Future<VertexProperty> _readGraphVertexProperty() async {
+    final id = await readAny();
+    final key = _firstLabel(await _readList(false));
+    final value = await readAny();
+    await readAny();
+    final properties = _asProperties(await _readList(false));
     return VertexProperty(id, key, value, properties: properties);
   }
 
-  Property _readProperty() {
-    final key = _readString();
-    final value = readAny();
-    readAny();
+  Future<Property> _readProperty() async {
+    final key = await _readString();
+    final value = await readAny();
+    await readAny();
     return Property(key, value);
   }
 
-  Path _readPath() {
-    final labelsValue = readAny();
-    final objectsValue = readAny();
+  Future<Path> _readPath() async {
+    final labelsValue = await readAny();
+    final objectsValue = await readAny();
     final labels = <List<String>>[];
     if (labelsValue is List) {
       for (final item in labelsValue) {
@@ -696,23 +769,66 @@ class _GraphBinaryValueReader {
     return Path(labels, objects);
   }
 
-  Tree _readTree() {
-    final length = _readCount('Tree');
+  Future<Tree> _readTree() async {
+    final length = await _readCount('Tree');
     final tree = Tree();
     for (var i = 0; i < length; i++) {
-      tree[readAny()] = _nested(_readTree);
+      final key = await readAny();
+      tree[key] = await _nested(_readTree);
     }
     return tree;
   }
 
+  // Reads a CompositePDT, its fields first, so a provider-defined type among
+  // them is converted before the adapter for this one sees it.
+  Future<Object> _readCompositePdt() async {
+    final offset = _offset;
+    final name = await _readPdtName('composite', offset);
+    final fields = await readAny();
+    if (fields is! Map || fields.keys.any((key) => key is! String)) {
+      throw FormatException(
+        'GraphBinary composite PDT $name at offset $offset has fields that '
+        'are not a Map with String keys: $fields',
+      );
+    }
+    return readPdt(
+      _pdtRegistry,
+      CompositePdt(name, fields.cast<String, dynamic>()),
+    );
+  }
+
+  Future<Object> _readPrimitivePdt() async {
+    final offset = _offset;
+    final name = await _readPdtName('primitive', offset);
+    final value = await readAny();
+    if (value is! String) {
+      throw FormatException(
+        'GraphBinary primitive PDT $name at offset $offset has a value that '
+        'is not a String: $value',
+      );
+    }
+    return readPdt(_pdtRegistry, PrimitivePdt(name, value));
+  }
+
+  Future<String> _readPdtName(String kind, int offset) async {
+    final name = await readAny();
+    if (name is! String || name.isEmpty) {
+      throw FormatException(
+        'GraphBinary $kind PDT at offset $offset has a name that is not a '
+        'non-empty String: $name',
+      );
+    }
+    return name;
+  }
+
   // A UTC DateTime of the same instant when it holds the value exactly,
   // the offset dropped; a GDateTime otherwise.
-  dynamic _readDateTime() {
-    final year = readInt32();
-    final month = readUint8();
-    final day = readUint8();
-    final nanoOfDay = readInt64();
-    final offsetSeconds = readInt32();
+  Future<dynamic> _readDateTime() async {
+    final year = await readInt32();
+    final month = await readUint8();
+    final day = await readUint8();
+    final nanoOfDay = await readInt64();
+    final offsetSeconds = await readInt32();
     final GDateTime value;
     try {
       value = GDateTime(year, month, day, nanoOfDay, offsetSeconds);
@@ -746,8 +862,8 @@ class _GraphBinaryValueReader {
     return era * 146097 + dayOfEra - 719468;
   }
 
-  BigInt _readBigInt() {
-    final bytes = readBytes(_readValueLength('BigInteger'));
+  Future<BigInt> _readBigInt() async {
+    final bytes = await readBytes(await _readValueLength('BigInteger'));
     if (bytes.isEmpty) return BigInt.zero;
     BigInt value = BigInt.zero;
     for (final byte in bytes) {
@@ -759,16 +875,16 @@ class _GraphBinaryValueReader {
     return value;
   }
 
-  GDecimal _readBigDecimal() {
-    final scale = readInt32();
-    final unscaled = _readBigInt();
+  Future<GDecimal> _readBigDecimal() async {
+    final scale = await readInt32();
+    final unscaled = await _readBigInt();
     return GDecimal(scale, unscaled);
   }
 
   // A Duration when it holds the value exactly, a GDuration otherwise.
-  dynamic _readDuration() {
-    final seconds = readInt64();
-    final nanos = readInt32();
+  Future<dynamic> _readDuration() async {
+    final seconds = await readInt64();
+    final nanos = await readInt32();
     final GDuration value;
     try {
       value = GDuration(seconds, nanos);
@@ -787,8 +903,8 @@ class _GraphBinaryValueReader {
 
   // GraphBinary encodes char as 1 to 4 UTF-8 bytes; the lead byte gives the
   // length, as Java's CharSerializer reads it.
-  GChar _readChar() {
-    final lead = readUint8();
+  Future<GChar> _readChar() async {
+    final lead = await readUint8();
     final length = lead < 0x80
         ? 1
         : (lead & 0xF8) == 0xF0
@@ -803,7 +919,7 @@ class _GraphBinaryValueReader {
         'Invalid UTF-8 lead byte in GraphBinary char: 0x${lead.toRadixString(16)}',
       );
     }
-    final bytes = <int>[lead, ...readBytes(length - 1)];
+    final bytes = <int>[lead, ...await readBytes(length - 1)];
     final String text;
     try {
       text = utf8.decode(bytes);
@@ -818,8 +934,8 @@ class _GraphBinaryValueReader {
 
   // The enum value whose gremlinName is the name read; an unknown name is a
   // FormatException.
-  GremlinEnum _readEnum(DataType type) {
-    final name = readAny();
+  Future<GremlinEnum> _readEnum(DataType type) async {
+    final name = await readAny();
     final List<GremlinEnum> values = switch (type) {
       DataType.direction => Direction.values,
       DataType.merge => Merge.values,
@@ -868,9 +984,9 @@ class _GraphBinaryValueReader {
     return _asProperties(value);
   }
 
-  // Checks that [count] more bytes are there, after checking that reading
-  // them keeps the current top-level result within maxTopLevelValueBytes.
-  void _require(int count) {
+  // Fails when reading [count] more bytes would take the current top-level
+  // result past maxTopLevelValueBytes.
+  void _checkResultSize(int count) {
     final start = _resultStart;
     if (start != null &&
         _offset + count - start > _limits.maxTopLevelValueBytes) {
@@ -882,7 +998,14 @@ class _GraphBinaryValueReader {
         _offset,
       );
     }
-    if (_offset + count > _bytes.length) {
+  }
+
+  // Waits until [count] more bytes are queued, after checking that reading
+  // them keeps the current top-level result within maxTopLevelValueBytes.
+  Future<void> _require(int count) async {
+    _checkResultSize(count);
+    if (_queue.length >= count) return;
+    if (!await _source.fill(count)) {
       throw FormatException('Unexpected end of GraphBinary buffer at $_offset');
     }
   }

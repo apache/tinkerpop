@@ -21,9 +21,9 @@ import 'dart:typed_data';
 
 import 'package:test/test.dart';
 
-import 'package:gremlin_dart/driver/connection.dart';
-import 'package:gremlin_dart/driver/request_message.dart';
-import 'package:gremlin_dart/driver/response_error.dart';
+import 'package:gremlin_dart/src/driver/connection.dart';
+import 'package:gremlin_dart/src/driver/request_message.dart';
+import 'package:gremlin_dart/src/driver/response_error.dart';
 
 RequestMessage _message() => RequestMessage.build('g.V()').addG('g').create();
 

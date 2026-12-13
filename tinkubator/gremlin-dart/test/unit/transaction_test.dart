@@ -20,15 +20,15 @@ import 'dart:io';
 import 'dart:async';
 import 'dart:typed_data';
 
-import 'package:gremlin_dart/driver/connection.dart';
-import 'package:gremlin_dart/driver/driver_remote_connection.dart';
-import 'package:gremlin_dart/driver/response_error.dart';
-import 'package:gremlin_dart/driver/transaction.dart';
-import 'package:gremlin_dart/process/anonymous_traversal.dart';
-import 'package:gremlin_dart/process/graph_traversal.dart';
-import 'package:gremlin_dart/process/traversal_strategy.dart';
-import 'package:gremlin_dart/structure/graph.dart';
-import 'package:gremlin_dart/structure/io/graph_binary/data_type.dart';
+import 'package:gremlin_dart/src/driver/connection.dart';
+import 'package:gremlin_dart/src/driver/driver_remote_connection.dart';
+import 'package:gremlin_dart/src/driver/response_error.dart';
+import 'package:gremlin_dart/src/driver/transaction.dart';
+import 'package:gremlin_dart/src/process/anonymous_traversal.dart';
+import 'package:gremlin_dart/src/process/graph_traversal.dart';
+import 'package:gremlin_dart/src/process/traversal_strategy.dart';
+import 'package:gremlin_dart/src/structure/graph.dart';
+import 'package:gremlin_dart/src/structure/io/graph_binary/data_type.dart';
 import 'package:test/test.dart';
 
 void main() {
@@ -732,6 +732,98 @@ void main() {
       ]..sort();
       expect(errorLines, expected, reason: '${result.stdout}${result.stderr}');
     }, timeout: const Timeout(Duration(minutes: 5)));
+  });
+
+  group('executeInTx', () {
+    test('commits once and returns the value of the work', () async {
+      final server = await _TxServer.start();
+      addTearDown(server.close);
+      final g = traversal().with_(server.connection);
+
+      final count = await g.executeInTx((gtx) => gtx.V().count().next<int>());
+
+      expect(count, 1);
+      expect(server.gremlins, [
+        'g.tx().begin()',
+        'g.V().count()',
+        'g.tx().commit()',
+      ]);
+      expect(server.transactionIds, [null, 'tx-life', 'tx-life']);
+    });
+
+    test('rolls back and rethrows the identical error of the work', () async {
+      final server = await _TxServer.start();
+      addTearDown(server.close);
+      final g = traversal().with_(server.connection);
+      final error = Exception('work failed');
+      final trace = StackTrace.fromString('work trace');
+
+      Object? caught;
+      StackTrace? caughtTrace;
+      try {
+        await g.executeInTx<void>(
+          (gtx) => Error.throwWithStackTrace(error, trace),
+        );
+      } catch (e, st) {
+        caught = e;
+        caughtTrace = st;
+      }
+
+      expect(identical(caught, error), isTrue);
+      expect(caughtTrace.toString(), trace.toString());
+      expect(server.gremlins, ['g.tx().begin()', 'g.tx().rollback()']);
+    });
+
+    test('rolls back once after a failed commit and rethrows the commit '
+        'error', () async {
+      final server = await _TxServer.start(reject: 'g.tx().commit()');
+      addTearDown(server.close);
+      final g = traversal().with_(server.connection);
+
+      await expectLater(
+        g.executeInTx((gtx) => gtx.V().count().next<int>()),
+        throwsA(isA<ResponseException>()),
+      );
+
+      expect(server.gremlins, [
+        'g.tx().begin()',
+        'g.V().count()',
+        'g.tx().commit()',
+        'g.tx().rollback()',
+      ]);
+    });
+
+    test('a failed rollback after a work error still rethrows the work '
+        'error', () async {
+      final server = await _TxServer.start(reject: 'g.tx().rollback()');
+      addTearDown(server.close);
+      final g = traversal().with_(server.connection);
+      final error = StateError('work failed');
+
+      await expectLater(
+        g.executeInTx<void>((gtx) => throw error),
+        throwsA(same(error)),
+      );
+
+      expect(server.gremlins, ['g.tx().begin()', 'g.tx().rollback()']);
+    });
+
+    test('a local traversal source throws the StateError of tx()', () async {
+      final g = GraphTraversalSource(Graph(), TraversalStrategies());
+      var ran = false;
+
+      await expectLater(
+        g.executeInTx((gtx) => ran = true),
+        throwsA(
+          isA<StateError>().having(
+            (e) => e.message,
+            'message',
+            'Transactions require a remote traversal source',
+          ),
+        ),
+      );
+      expect(ran, isFalse);
+    });
   });
 }
 

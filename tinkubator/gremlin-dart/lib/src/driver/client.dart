@@ -17,6 +17,7 @@
 
 import '../process/gremlin_lang.dart';
 import '../process/traversal_strategy.dart';
+import '../structure/pdt.dart';
 import 'connection.dart';
 import 'request_message.dart';
 import 'result_set.dart';
@@ -94,12 +95,14 @@ class RequestOptions {
 /// Builds the request that submits [message] with [requestOptions] and
 /// [parameters]. [traversalSource] is used when [requestOptions] names none.
 /// When both [RequestOptions.parameters] and [parameters] are given they are
-/// merged, the value in [parameters] winning for a key present in both.
+/// merged, the value in [parameters] winning for a key present in both. A
+/// parameter value of a type registered in [pdtRegistry] is sent as its PDT.
 RequestMessage buildRequestMessage(
   String message,
   String traversalSource, {
   Map<String, dynamic>? parameters,
   RequestOptions? requestOptions,
+  PdtRegistry? pdtRegistry,
 }) {
   final builder = RequestMessage.build(
     message,
@@ -130,7 +133,7 @@ RequestMessage buildRequestMessage(
     builder.addTransactionId(requestOptions!.transactionId!);
   }
 
-  return builder.create();
+  return createRequestMessage(builder, pdtRegistry);
 }
 
 class Client {
@@ -156,6 +159,7 @@ class Client {
         options.traversalSource,
         parameters: parameters,
         requestOptions: requestOptions,
+        pdtRegistry: options.pdtRegistry,
       ),
     );
   }
@@ -171,6 +175,7 @@ class Client {
         options.traversalSource,
         parameters: parameters,
         requestOptions: requestOptions,
+        pdtRegistry: options.pdtRegistry,
       ),
     );
   }

@@ -21,10 +21,10 @@ import 'dart:typed_data';
 import 'package:crypto/crypto.dart';
 import 'package:test/test.dart';
 
-import 'package:gremlin_dart/driver/auth.dart';
-import 'package:gremlin_dart/driver/http_request.dart';
-import 'package:gremlin_dart/driver/request_message.dart';
-import 'package:gremlin_dart/driver/sigv4.dart';
+import 'package:gremlin_dart/src/driver/auth.dart';
+import 'package:gremlin_dart/src/driver/http_request.dart';
+import 'package:gremlin_dart/src/driver/request_message.dart';
+import 'package:gremlin_dart/src/driver/sigv4.dart';
 
 const _graphBinary = 'application/vnd.graphbinary-v4.0';
 

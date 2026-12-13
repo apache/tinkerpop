@@ -12,15 +12,15 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
-import 'package:gremlin_dart/driver/client.dart';
-import 'package:gremlin_dart/driver/request_message.dart';
-import 'package:gremlin_dart/process/gremlin_lang.dart';
-import 'package:gremlin_dart/process/traversal.dart';
-import 'package:gremlin_dart/structure/graph.dart';
-import 'package:gremlin_dart/driver/response_error.dart';
-import 'package:gremlin_dart/structure/io/graph_binary/data_type.dart';
-import 'package:gremlin_dart/structure/io/graph_binary/graph_binary_reader.dart';
-import 'package:gremlin_dart/structure/io/graph_binary/graph_binary_writer.dart';
+import 'package:gremlin_dart/src/driver/client.dart';
+import 'package:gremlin_dart/src/driver/request_message.dart';
+import 'package:gremlin_dart/src/process/gremlin_lang.dart';
+import 'package:gremlin_dart/src/process/traversal.dart';
+import 'package:gremlin_dart/src/structure/graph.dart';
+import 'package:gremlin_dart/src/driver/response_error.dart';
+import 'package:gremlin_dart/src/structure/io/graph_binary/data_type.dart';
+import 'package:gremlin_dart/src/structure/io/graph_binary/graph_binary_reader.dart';
+import 'package:gremlin_dart/src/structure/io/graph_binary/graph_binary_writer.dart';
 import 'package:test/test.dart';
 import 'package:uuid/uuid_value.dart';
 
@@ -236,7 +236,7 @@ void main() {
       expect((decoded[1] as Traverser).bulk, 3);
     });
 
-    test('writer and reader round-trip recursive Tree values', () {
+    test('writer and reader round-trip recursive Tree values', () async {
       final tree = Tree({
         'marko': Tree({
           'josh': Tree({'lop': Tree()}),
@@ -246,13 +246,13 @@ void main() {
       final bytes = GraphBinaryWriter().encodeValue(tree);
       expect(bytes[0], DataType.tree.code);
 
-      final decoded = GraphBinaryReader().decodeValue(bytes) as Tree;
+      final decoded = await GraphBinaryReader().decodeValue(bytes) as Tree;
       expect(decoded['marko'], isA<Tree>());
       expect(decoded['marko']!['josh']!['lop'], isA<Tree>());
       expect(decoded['marko']!['josh']!['lop'], isEmpty);
     });
 
-    test('writer and reader round-trip Graph values', () {
+    test('writer and reader round-trip Graph values', () async {
       final marko = Vertex(
         1,
         labels: ['person'],
@@ -275,7 +275,7 @@ void main() {
       final bytes = GraphBinaryWriter().encodeValue(graph);
       expect(bytes[0], DataType.graph.code);
 
-      final decoded = GraphBinaryReader().decodeValue(bytes) as Graph;
+      final decoded = await GraphBinaryReader().decodeValue(bytes) as Graph;
       expect(decoded.vertices, hasLength(2));
       expect(decoded.vertices.first.properties.single, isA<VertexProperty>());
       expect(decoded.edges, hasLength(1));
@@ -284,7 +284,7 @@ void main() {
       expect(decoded.edges.single.properties, [const Property('weight', 0.5)]);
     });
 
-    test('writer and reader round-trip token enum values', () {
+    test('writer and reader round-trip token enum values', () async {
       final tokens = <GremlinEnum, DataType>{
         T.id: DataType.t,
         Direction.out: DataType.direction,
@@ -294,19 +294,19 @@ void main() {
       for (final MapEntry(key: token, value: type) in tokens.entries) {
         final bytes = GraphBinaryWriter().encodeValue(token);
         expect(bytes.sublist(0, 2), [type.code, 0x00], reason: '$token');
-        final decoded = GraphBinaryReader().decodeValue(bytes);
+        final decoded = await GraphBinaryReader().decodeValue(bytes);
         expect(decoded == token, isTrue, reason: '$token');
         expect(identical(decoded, token), isTrue, reason: '$token');
       }
     });
 
-    test('writer sends a Direction alias as the constant it names', () {
+    test('writer sends a Direction alias as the constant it names', () async {
       expect(
         GraphBinaryWriter().encodeValue(Direction.from),
         GraphBinaryWriter().encodeValue(Direction.out),
       );
       expect(
-        GraphBinaryReader().decodeValue(
+        await GraphBinaryReader().decodeValue(
           GraphBinaryWriter().encodeValue(Direction.to),
         ),
         same(Direction.in_),
@@ -365,10 +365,10 @@ void main() {
       );
     });
 
-    test('decodeValue returns null when value flag is 0x01', () {
+    test('decodeValue returns null when value flag is 0x01', () async {
       // type = string (0x03), value flag = 0x01 (null)
       final bytes = Uint8List.fromList([0x03, 0x01]);
-      expect(reader.decodeValue(bytes), isNull);
+      expect(await reader.decodeValue(bytes), isNull);
     });
 
     test('decodeValue throws FormatException for unknown type code', () {
@@ -409,8 +409,8 @@ void main() {
 
     fixtures.forEach((name, fixture) {
       final (bytes, labels) = fixture;
-      test('$name keeps its labels and re-encodes byte for byte', () {
-        final decoded = reader.decodeValue(Uint8List.fromList(bytes));
+      test('$name keeps its labels and re-encodes byte for byte', () async {
+        final decoded = await reader.decodeValue(Uint8List.fromList(bytes));
         expect(decoded, isA<Vertex>());
         expect((decoded as Vertex).id, 1);
         expect(decoded.labels.toList(), labels.toList());
@@ -429,20 +429,21 @@ void main() {
       });
     });
 
-    test('an edge keeps every label of the edge and its vertices', () {
+    test('an edge keeps every label of the edge and its vertices', () async {
       final edge = Edge(
         7,
         Vertex(1, labels: ['person', 'employee']),
         Vertex(2, labels: const []),
         labels: ['knows', 'likes'],
       );
-      final decoded = reader.decodeValue(writer.encodeValue(edge)) as Edge;
+      final decoded =
+          await reader.decodeValue(writer.encodeValue(edge)) as Edge;
       expect(decoded.labels.toList(), ['knows', 'likes']);
       expect(decoded.outV.labels.toList(), ['person', 'employee']);
       expect(decoded.inV.labels, isEmpty);
     });
 
-    test('a Graph keeps every vertex and edge label', () {
+    test('a Graph keeps every vertex and edge label', () async {
       final a = Vertex(1, labels: ['person', 'employee']);
       final b = Vertex(2, labels: const []);
       final graph = Graph(
@@ -451,7 +452,8 @@ void main() {
           Edge(7, a, b, labels: ['knows', 'likes']),
         ],
       );
-      final decoded = reader.decodeValue(writer.encodeValue(graph)) as Graph;
+      final decoded =
+          await reader.decodeValue(writer.encodeValue(graph)) as Graph;
       expect(decoded.vertices[0].labels.toList(), ['person', 'employee']);
       expect(decoded.vertices[1].labels, isEmpty);
       expect(decoded.edges.single.labels.toList(), ['knows', 'likes']);
@@ -471,7 +473,7 @@ void main() {
       );
     });
 
-    test('a vertex property reads the first label as its key', () {
+    test('a vertex property reads the first label as its key', () async {
       final bytes = [
         ...[0x12, 0x00, 0x01, 0x00, 0x00, 0x00, 0x00, 0x05], // id 5
         ...[0x00, 0x00, 0x00, 0x02], // two labels
@@ -482,7 +484,7 @@ void main() {
         ...[0x09, 0x00, 0x00, 0x00, 0x00, 0x00], // no properties
       ];
       final decoded =
-          reader.decodeValue(Uint8List.fromList(bytes)) as VertexProperty;
+          await reader.decodeValue(Uint8List.fromList(bytes)) as VertexProperty;
       expect(decoded.key, 'k');
       expect(decoded.labels, {'k'});
       expect(decoded.value, 'v');
@@ -591,8 +593,8 @@ void main() {
 
     fixtures.forEach((name, fixture) {
       final (bytes, value) = fixture;
-      test('$name decodes exactly and re-encodes byte for byte', () {
-        final decoded = reader.decodeValue(Uint8List.fromList(bytes));
+      test('$name decodes exactly and re-encodes byte for byte', () async {
+        final decoded = await reader.decodeValue(Uint8List.fromList(bytes));
         expect(decoded, value);
         expect(writer.encodeValue(decoded), bytes);
       });
@@ -653,33 +655,33 @@ void main() {
       return b.done();
     }
 
-    test('an exact duration decodes to a Duration', () {
+    test('an exact duration decodes to a Duration', () async {
       expect(
-        reader.decodeValue(duration(5, 123456000)),
+        await reader.decodeValue(duration(5, 123456000)),
         const Duration(seconds: 5, microseconds: 123456),
       );
       expect(
-        reader.decodeValue(duration(-2, 500000000)),
+        await reader.decodeValue(duration(-2, 500000000)),
         const Duration(milliseconds: -1500),
       );
       // The largest Duration: 2^63 - 1 microseconds.
       expect(
-        reader.decodeValue(duration(9223372036854, 775807000)),
+        await reader.decodeValue(duration(9223372036854, 775807000)),
         const Duration(microseconds: 9223372036854775807),
       );
     });
 
-    test('a duration Dart cannot hold decodes to a GDuration', () {
+    test('a duration Dart cannot hold decodes to a GDuration', () async {
       expect(
-        reader.decodeValue(duration(5, 123456789)),
+        await reader.decodeValue(duration(5, 123456789)),
         GDuration(5, 123456789),
       );
       expect(
-        reader.decodeValue(duration(9223372036854, 775808000)),
+        await reader.decodeValue(duration(9223372036854, 775808000)),
         GDuration(9223372036854, 775808000),
       );
       expect(
-        reader.decodeValue(duration(-9223372036855, 0)),
+        await reader.decodeValue(duration(-9223372036855, 0)),
         GDuration(-9223372036855, 0),
       );
     });
@@ -692,40 +694,45 @@ void main() {
       );
     });
 
-    test('an offset datetime decodes to the UTC DateTime of its instant', () {
-      // 2024-01-01T10:00:00.000001+02:00
-      final decoded = reader.decodeValue(
-        dateTime(2024, 1, 1, 36000000001000, 7200),
-      );
-      expect(decoded, DateTime.utc(2024, 1, 1, 8, 0, 0, 0, 1));
-      expect((decoded as DateTime).isUtc, isTrue);
-      // -18:00 moves the instant into the next year.
-      expect(
-        reader.decodeValue(dateTime(2023, 12, 31, 82800000000000, -64800)),
-        DateTime.utc(2024, 1, 1, 17),
-      );
-    });
+    test(
+      'an offset datetime decodes to the UTC DateTime of its instant',
+      () async {
+        // 2024-01-01T10:00:00.000001+02:00
+        final decoded = await reader.decodeValue(
+          dateTime(2024, 1, 1, 36000000001000, 7200),
+        );
+        expect(decoded, DateTime.utc(2024, 1, 1, 8, 0, 0, 0, 1));
+        expect((decoded as DateTime).isUtc, isTrue);
+        // -18:00 moves the instant into the next year.
+        expect(
+          await reader.decodeValue(
+            dateTime(2023, 12, 31, 82800000000000, -64800),
+          ),
+          DateTime.utc(2024, 1, 1, 17),
+        );
+      },
+    );
 
-    test('a datetime DateTime cannot hold decodes to a GDateTime', () {
+    test('a datetime DateTime cannot hold decodes to a GDateTime', () async {
       expect(
-        reader.decodeValue(dateTime(2024, 1, 1, 1, 3600)),
+        await reader.decodeValue(dateTime(2024, 1, 1, 1, 3600)),
         GDateTime(2024, 1, 1, 1, 3600),
       );
       // DateTime ends at +275760-09-13T00:00:00Z.
       expect(
-        reader.decodeValue(dateTime(275760, 9, 13, 0, 0)),
+        await reader.decodeValue(dateTime(275760, 9, 13, 0, 0)),
         DateTime.utc(275760, 9, 13),
       );
       expect(
-        reader.decodeValue(dateTime(275760, 9, 13, 1000, 0)),
+        await reader.decodeValue(dateTime(275760, 9, 13, 1000, 0)),
         GDateTime(275760, 9, 13, 1000, 0),
       );
       expect(
-        reader.decodeValue(dateTime(-271821, 4, 20, 0, 0)),
+        await reader.decodeValue(dateTime(-271821, 4, 20, 0, 0)),
         DateTime.utc(-271821, 4, 20),
       );
       expect(
-        reader.decodeValue(dateTime(-271821, 4, 20, 0, 1)),
+        await reader.decodeValue(dateTime(-271821, 4, 20, 0, 1)),
         GDateTime(-271821, 4, 20, 0, 1),
       );
     });

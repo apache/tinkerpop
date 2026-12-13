@@ -125,20 +125,19 @@ class GraphSetup {
         resolved = 'g$seStr${resolved.substring(1)}';
       }
     }
-    final connection = Connection(
+    final client = Client(
       serverUrl,
       ConnectionOptions(traversalSource: traversalSource),
     );
     try {
-      final builder = RequestMessage.build(
+      final result = await client.submit(
         resolved,
-      ).addLanguage(language).addG(traversalSource).addBulkResults(true);
-      if (params != null && params.isNotEmpty) {
-        builder.addParameters(params);
-      }
-      return (await connection.submit(builder.create())).items;
+        parameters: params != null && params.isNotEmpty ? params : null,
+        requestOptions: RequestOptions(language: language, bulkResults: true),
+      );
+      return result.items;
     } finally {
-      await connection.close();
+      await client.close();
     }
   }
 

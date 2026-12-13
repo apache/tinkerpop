@@ -24,12 +24,14 @@ import 'package:meta/meta.dart';
 
 import '../structure/io/graph_binary/graph_binary_reader.dart';
 import '../structure/io/graph_binary/graph_binary_writer.dart';
+import '../structure/pdt.dart';
 import '../version.dart';
 import 'http_request.dart';
 import 'http_sender.dart';
 import 'options_validation.dart';
 import 'read_limits.dart';
 import 'request_message.dart';
+import 'response_body.dart';
 import 'response_error.dart';
 import 'result_set.dart';
 
@@ -141,6 +143,10 @@ class ConnectionOptions {
   /// Bounds on the size and shape of each GraphBinary response.
   final GraphBinaryReadLimits readLimits;
 
+  /// Adapters that read and write provider-defined types as Dart types, or
+  /// null to read them as [CompositePdt] and [PrimitivePdt].
+  final PdtRegistry? pdtRegistry;
+
   const ConnectionOptions({
     this.enableUserAgentOnConnect = true,
     this.compression = Compression.deflate,
@@ -154,6 +160,7 @@ class ConnectionOptions {
     this.maxConnections = 128,
     this.ssl,
     this.readLimits = const GraphBinaryReadLimits(),
+    this.pdtRegistry,
   });
 
   ConnectionOptions copyWith({
@@ -169,6 +176,7 @@ class ConnectionOptions {
     int? maxConnections,
     SslOptions? ssl,
     GraphBinaryReadLimits? readLimits,
+    PdtRegistry? pdtRegistry,
   }) => ConnectionOptions(
     enableUserAgentOnConnect:
         enableUserAgentOnConnect ?? this.enableUserAgentOnConnect,
@@ -183,19 +191,7 @@ class ConnectionOptions {
     maxConnections: maxConnections ?? this.maxConnections,
     ssl: ssl ?? this.ssl,
     readLimits: readLimits ?? this.readLimits,
-  );
-}
-
-class _RawResponse {
-  final int statusCode;
-  final String? contentType;
-  final String? transactionId;
-  final Uint8List bodyBytes;
-  const _RawResponse(
-    this.statusCode,
-    this.contentType,
-    this.transactionId,
-    this.bodyBytes,
+    pdtRegistry: pdtRegistry ?? this.pdtRegistry,
   );
 }
 
@@ -220,8 +216,9 @@ class Connection {
       options = _validated(options ?? const ConnectionOptions()),
       _reader = GraphBinaryReader(
         (options ?? const ConnectionOptions()).readLimits,
+        options?.pdtRegistry,
       ),
-      _writer = GraphBinaryWriter(),
+      _writer = GraphBinaryWriter(options?.pdtRegistry),
       _sender = _newSender(options ?? const ConnectionOptions());
 
   static HttpSender _newSender(ConnectionOptions options) => HttpSender(
@@ -229,14 +226,18 @@ class Connection {
     readTimeout: options.readTimeout,
     idleTimeout: options.idleTimeout,
     maxConnections: options.maxConnections,
-    maxResponseBytes: options.readLimits.maxResponseBytes,
     ssl: options.ssl,
   );
 
-  /// The largest response body, in bytes, held in memory so far: never more
-  /// than [GraphBinaryReadLimits.maxResponseBytes].
+  /// The largest number of bytes a response's queue held so far: never more
+  /// than [GraphBinaryReadLimits.maxResponseBytes] or 1 MiB.
   @visibleForTesting
-  int get largestResponseBuffer => _sender.largestBuffer;
+  int get largestResponseBuffer => _largestQueued;
+  int _largestQueued = 0;
+
+  /// The body of the last response read, for tests.
+  @visibleForTesting
+  ResponseBody? lastResponseBody;
 
   static ConnectionOptions _validated(ConnectionOptions options) {
     validateConnectionOptions(options);
@@ -245,19 +246,31 @@ class Connection {
 
   Future<void> open() async {}
 
+  /// Sends [request] and returns all of its results, a result with bulk b
+  /// included b times.
   Future<ResultSet<dynamic>> submit(RequestMessage request) async {
-    final response = await _makeHttpRequest(request);
-    return _handleResponse(response);
+    final attributes = <String, dynamic>{};
+    final items = await _results(
+      request,
+      perResult: false,
+      attributes: attributes,
+    ).toList();
+    return ResultSet<dynamic>(items, attributes);
   }
 
-  Stream<dynamic> stream(RequestMessage request) async* {
-    final response = await _makeHttpRequest(request);
-    yield* _streamResponse(response);
-  }
+  /// Sends [request] and yields each result as soon as it is decoded, a
+  /// result of a bulked response as a [Traverser] with its bulk.
+  ///
+  /// When the status after the results is a failure, the results already
+  /// yielded stay delivered and the stream ends with a [ResponseException].
+  /// Cancelling the subscription before the end of the response destroys
+  /// the socket it arrives on.
+  Stream<dynamic> stream(RequestMessage request) =>
+      _results(request, perResult: true);
 
   // Builds the request, runs the interceptors and then auth, checking the
   // request after each, and sends it. A failed check sends nothing.
-  Future<_RawResponse> _makeHttpRequest(RequestMessage message) async {
+  Future<HttpSenderResponse> _makeHttpRequest(RequestMessage message) async {
     if (!isOpen) throw StateError('Connection to $url is closed');
     final reqHeaders = <String, String>{
       'content-type': _writer.mimeType,
@@ -270,6 +283,7 @@ class Connection {
       reqHeaders['user-agent'] = userAgent;
     }
     final request = HttpRequest('POST', _uri, reqHeaders, message);
+    useBodyWriter(request, _writer);
     request.headers.addAll(options.headers);
     if (message.transactionId != null) {
       request.headers[_transactionIdHeaderLower] = message.transactionId!;
@@ -284,79 +298,70 @@ class Connection {
     validateHttpRequest(request);
     final body = request.serializeBody();
 
-    final response = await _sender.send(
-      request.method,
-      request.uri,
-      request.headers,
-      body,
-    );
-    return _RawResponse(
-      response.statusCode,
-      response.headers['content-type'],
-      response.headers[_transactionIdHeaderLower],
+    return _sender.send(request.method, request.uri, request.headers, body);
+  }
+
+  // Sends [request] and reads the results of its response as the body
+  // arrives; [perResult] chooses how maxDecodedValues counts and whether
+  // bulked results are yielded as Traversers. The transaction id the server
+  // returns goes in [attributes]. A body that cannot be decoded or goes past
+  // a read limit fails with a FormatException, and the socket it came on is
+  // closed, not reused.
+  Stream<dynamic> _results(
+    RequestMessage request, {
+    required bool perResult,
+    Map<String, dynamic>? attributes,
+  }) async* {
+    final response = await _makeHttpRequest(request);
+    if (response.headers[_transactionIdHeaderLower] case final id?) {
+      attributes?['transactionId'] = id;
+    }
+    final body = ResponseBody(
       response.body,
+      deflate: response.deflated,
+      maxResponseBytes: options.readLimits.maxResponseBytes,
+      onAbort: response.abort,
     );
-  }
-
-  // Decodes a 2xx body, [perResult] choosing how maxDecodedValues counts. A
-  // body that cannot be decoded or goes past a read limit throws a
-  // FormatException, and the socket it came on is closed, not reused.
-  Map<String, dynamic> _decode(Uint8List body, {required bool perResult}) {
+    lastResponseBody = body;
+    var finished = false;
     try {
-      return _reader.decodeResponse(body, perResult: perResult);
-    } catch (_) {
-      _sender.discardIdleSockets();
+      if (response.statusCode < 200 || response.statusCode >= 300) {
+        final bytes = await body.readAll();
+        finished = true;
+        await _throwResponseException(
+          response.statusCode,
+          response.headers['content-type'],
+          bytes,
+          'HTTP ${response.statusCode}',
+        );
+      }
+      try {
+        await for (final result in _reader.readResults(
+          body,
+          perResult: perResult,
+        )) {
+          yield result;
+        }
+      } on ResponseException {
+        await body.finish();
+        finished = true;
+        rethrow;
+      }
+      await body.finish();
+      finished = true;
+    } on ResponseException {
       rethrow;
+    } catch (e, s) {
+      final error = _sender.bodyError(_uri, e);
+      if (error is FormatException) _sender.discardIdleSockets();
+      Error.throwWithStackTrace(error, s);
+    } finally {
+      if (!finished) await body.cancel();
+      response.release();
+      if (body.largestQueued > _largestQueued) {
+        _largestQueued = body.largestQueued;
+      }
     }
-  }
-
-  Future<ResultSet<dynamic>> _handleResponse(_RawResponse response) async {
-    if (response.statusCode < 200 || response.statusCode >= 300) {
-      await _throwResponseException(
-        response.statusCode,
-        response.contentType,
-        response.bodyBytes,
-        'HTTP ${response.statusCode}',
-      );
-    }
-
-    if (response.bodyBytes.isEmpty) return ResultSet<dynamic>([]);
-
-    final deserialized = _decode(response.bodyBytes, perResult: false);
-
-    ResponseException.throwIfFailed(
-      deserialized['status'] as Map<String, dynamic>?,
-    );
-
-    final result = deserialized['result'];
-    final bulked = result['bulked'] as bool? ?? false;
-    final data = result['data'] as List? ?? [];
-
-    final items = bulked
-        ? data.expand((item) {
-            final bulk = (item['bulk'] as int?) ?? 1;
-            return List.filled(bulk, item['v']);
-          }).toList()
-        : data;
-
-    return ResultSet<dynamic>(items, {
-      if (response.transactionId != null)
-        'transactionId': response.transactionId,
-    });
-  }
-
-  Stream<dynamic> _streamResponse(_RawResponse response) async* {
-    if (response.statusCode < 200 || response.statusCode >= 300) {
-      await _throwResponseException(
-        response.statusCode,
-        response.contentType,
-        response.bodyBytes,
-        'HTTP ${response.statusCode}',
-      );
-    }
-    if (response.bodyBytes.isEmpty) return;
-    final deserialized = _decode(response.bodyBytes, perResult: true);
-    yield* Stream.fromIterable(_reader.results(deserialized));
   }
 
   Future<void> _throwResponseException(

@@ -86,7 +86,7 @@ class Transaction {
       return GraphTraversalSource(
         Graph(),
         strategies,
-        GremlinLang(),
+        GremlinLang.withPdtRegistry(_transactionConnection.options.pdtRegistry),
         txConnection,
         _transactionConnection.options.traversalSource,
       );

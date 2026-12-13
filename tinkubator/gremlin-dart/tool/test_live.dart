@@ -19,11 +19,11 @@ import 'dart:typed_data';
 
 import 'package:uuid/uuid_value.dart';
 
-import '../lib/driver/connection.dart';
-import '../lib/process/traversal.dart';
-import '../lib/driver/driver_remote_connection.dart';
-import '../lib/driver/request_message.dart';
-import '../lib/process/anonymous_traversal.dart';
+import 'package:gremlin_dart/src/driver/connection.dart';
+import 'package:gremlin_dart/src/process/traversal.dart';
+import 'package:gremlin_dart/src/driver/driver_remote_connection.dart';
+import 'package:gremlin_dart/src/driver/request_message.dart';
+import 'package:gremlin_dart/src/process/anonymous_traversal.dart';
 
 /// Manual smoke test — requires a running Gremlin Server (docker compose up).
 /// Run with: dart run tool/test_live.dart

@@ -18,6 +18,8 @@
 import 'dart:async';
 import 'dart:math';
 
+import 'package:meta/meta.dart';
+
 import '../process/gremlin_lang.dart';
 import '../process/traversal.dart';
 import '../process/traversal_strategy.dart';
@@ -396,11 +398,6 @@ class ClusterBuilder {
     return this;
   }
 
-  ClusterBuilder loadBalancingStrategy(LoadBalancingStrategy strategy) {
-    _lb = strategy;
-    return this;
-  }
-
   /// Base [ConnectionOptions] applied to every host (auth, timeouts,
   /// interceptors, SSL adapter, etc.).
   ClusterBuilder options(ConnectionOptions options) {
@@ -447,3 +444,12 @@ class ClusterBuilder {
     );
   }
 }
+
+/// Makes the cluster [builder] creates pick its hosts with [strategy] instead
+/// of [RoundRobin]. The barrel does not export it: tests use it to try hosts
+/// in a fixed order.
+@visibleForTesting
+void setLoadBalancingStrategy(
+  ClusterBuilder builder,
+  LoadBalancingStrategy strategy,
+) => builder._lb = strategy;

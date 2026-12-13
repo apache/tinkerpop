@@ -17,10 +17,10 @@
 
 import 'dart:async';
 
-import 'package:gremlin_dart/process/graph_traversal.dart';
-import 'package:gremlin_dart/process/gremlin_lang.dart';
-import 'package:gremlin_dart/process/traversal.dart';
-import 'package:gremlin_dart/process/traversal_strategy.dart';
+import 'package:gremlin_dart/src/process/graph_traversal.dart';
+import 'package:gremlin_dart/src/process/gremlin_lang.dart';
+import 'package:gremlin_dart/src/process/traversal.dart';
+import 'package:gremlin_dart/src/process/traversal_strategy.dart';
 import 'package:test/test.dart';
 
 /// Stands in for the remote strategy: each submission is counted, its gremlin
