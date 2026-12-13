@@ -27,11 +27,13 @@ import org.junit.runners.Parameterized;
 
 import java.util.Arrays;
 import java.util.Collection;
+import java.util.Collections;
 import java.util.EnumSet;
 import java.util.Set;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertThrows;
+import static org.junit.Assert.assertTrue;
 
 @RunWith(Enclosed.class)
 public class DartTranslateVisitorTest {
@@ -58,9 +60,18 @@ public class DartTranslateVisitorTest {
                             "g.V().where(Anon.in_('created').count().is_(GLong(1)))"},
                     {"g.inject(1.5d, 2.5f, 3b, 4s, 5n)",
                             "g.inject(GDouble(1.5), GFloat(2.5), GByte(3), GShort(4), BigInt.parse('5'))"},
+                    {"g.inject(1m, -0.05M, 12E2m)",
+                            "g.inject(GDecimal.parse('1'), GDecimal.parse('-0.05'), GDecimal.parse('12e2'))"},
+                    {"g.inject(Duration(1,500000000,false), Duration(5,0,true))",
+                            "g.inject(-Duration(seconds: 1, microseconds: 500000000 ~/ 1000), " +
+                                    "Duration(seconds: 5, microseconds: 0 ~/ 1000))"},
                     {"g.inject('it\\'s $x')", "g.inject('it\\'s \\$x')"},
                     {"g.V(x).has('name', y)", "g.V(x).has('name', y)"},
                     {"g.V().asNumber(GType.INT)", "g.V().asNumber(gtype.INT)"},
+                    // dateAdd() takes a Dart int
+                    {"g.V().dateAdd(DT.day, 1)", "g.V().dateAdd(dt.day, 1)"},
+                    // times() takes a Dart int
+                    {"g.V().repeat(__.out()).times(2)", "g.V().repeat(Anon.out()).times(2)"},
                     // value() spawns from Anon only as the first step of a nested traversal
                     {"g.V().properties().value()", "g.V().properties().value_()"},
                     {"g.V().map(__.properties().value())", "g.V().map_(Anon.properties().value_())"},
@@ -69,6 +80,18 @@ public class DartTranslateVisitorTest {
                     {"g.V().map(__.addV('person'))", "g.V().map_(Anon.addV('person'))"},
                     // match(String) is unsupported on the source only
                     {"g.V().match('MATCH (n) RETURN n')", "g.V().match_('MATCH (n) RETURN n')"},
+                    // a varargs call that fits the Dart positional count stays positional
+                    {"g.V().out('a','b','c')", "g.V().out('a', 'b', 'c')"},
+                    {"g.inject(1,2)", "g.inject(GInt(1), GInt(2))"},
+                    // one that does not is written in the List form
+                    {"g.V().out('a','b','c','d')", "g.V().out(['a', 'b', 'c', 'd'])"},
+                    {"g.V(1,2,3,4,5,6,7)",
+                            "g.V([GInt(1), GInt(2), GInt(3), GInt(4), GInt(5), GInt(6), GInt(7)])"},
+                    {"g.union(__.out(),__.in(),__.both(),__.out(),__.in())",
+                            "g.union([Anon.out(), Anon.in_(), Anon.both(), Anon.out(), Anon.in_()])"},
+                    {"g.V().as('a','b','c','d')", "g.V().as_('a', ['b', 'c', 'd'])"},
+                    {"g.V().dedup(Scope.local,'a','b','c')", "g.V().dedup(scope.local, ['a', 'b', 'c'])"},
+                    {"g.V().map(__.valueMap('a','b'))", "g.V().map_(Anon.valueMap(['a', 'b']))"},
             });
         }
 
@@ -124,6 +147,32 @@ public class DartTranslateVisitorTest {
             final UnsupportedException error = assertThrows(UnsupportedException.class, () -> translate(query));
             assertEquals(construct, error.getConstruct());
             assertEquals(construct.getReason(), error.getMessage());
+        }
+    }
+
+    @RunWith(Parameterized.class)
+    public static class NoListFormTest {
+
+        @Parameterized.Parameter(value = 0)
+        public String query;
+
+        @Parameterized.Parameters(name = "{0}")
+        public static Collection<Object[]> data() {
+            return Arrays.asList(new Object[][]{
+                    {"g.inject(" + String.join(",", Collections.nCopies(31, "1")) + ")"},
+                    {"g.V().hasValue(1,2,3,4)"},
+                    {"g.V().map(__.property('a',1,'b',2,'c',3,'d',4,'e',5))"},
+            });
+        }
+
+        /**
+         * A step without a List form fails with an exception that is not a {@link TranslatorException}, so feature
+         * generation stops and names the scenario instead of writing a placeholder.
+         */
+        @Test
+        public void shouldFailForStepWithoutListForm() {
+            final IllegalArgumentException error = assertThrows(IllegalArgumentException.class, () -> translate(query));
+            assertTrue(error.getMessage(), error.getMessage().contains("does not spread a List"));
         }
     }
 

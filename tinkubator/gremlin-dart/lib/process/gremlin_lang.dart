@@ -42,6 +42,16 @@ class GremlinLang {
   // -------------------------------------------------------------------------
 
   String _predicateAsString(dynamic p) {
+    // TextP is a P, so it is matched first.
+    if (p is TextP) {
+      final buf = StringBuffer('${p.operator}(');
+      buf.write(_argAsString(p.value));
+      if (p.hasOther) {
+        buf.write(',${_argAsString(p.other)}');
+      }
+      buf.write(')');
+      return buf.toString();
+    }
     if (p is P) {
       final operatorName = p.operator.endsWith('_')
           ? p.operator.substring(0, p.operator.length - 1)
@@ -50,24 +60,15 @@ class GremlinLang {
         return '${_predicateAsString(p.value)}.$operatorName(${_predicateAsString(p.other)})';
       }
       final buf = StringBuffer('$operatorName(');
-      if (p.value is List) {
+      if (p.value is List && p.value is! Uint8List) {
         buf.write('[');
         buf.write((p.value as List).map(_argAsString).join(','));
         buf.write(']');
       } else {
         buf.write(_argAsString(p.value));
-        if (p.other != null) {
+        if (p.hasOther) {
           buf.write(',${_argAsString(p.other)}');
         }
-      }
-      buf.write(')');
-      return buf.toString();
-    }
-    if (p is TextP) {
-      final buf = StringBuffer('${p.operator}(');
-      buf.write(_argAsString(p.value));
-      if (p.other != null) {
-        buf.write(',${_argAsString(p.other)}');
       }
       buf.write(')');
       return buf.toString();
@@ -91,6 +92,9 @@ class GremlinLang {
       return '${arg}L';
     }
     if (arg is BigInt) return '${arg}N';
+    if (arg is GDecimal) return _decimalAsString(arg);
+    if (arg is GChar) return _charAsString(arg.codePoint);
+    if (arg is Duration) return _durationAsString(arg);
     if (arg is double) {
       if (arg.isNaN) return 'NaN';
       if (arg.isInfinite) return arg > 0 ? '+Infinity' : '-Infinity';
@@ -115,9 +119,7 @@ class GremlinLang {
       return "'$escaped'";
     }
 
-    if (arg is GremlinRawLiteral) return arg.text;
-
-    if (arg is P || arg is TextP) return _predicateAsString(arg);
+    if (arg is P) return _predicateAsString(arg);
 
     if (arg is EnumValue) return arg.toString();
 
@@ -173,6 +175,65 @@ class GremlinLang {
     throw ArgumentError('GremlinLang cannot represent type ${arg.runtimeType}');
   }
 
+  // Java's BigDecimal.toString() without its exponent forms: the digits with
+  // a '.' before the last scale digits, or the unscaled value and a positive
+  // exponent for a negative scale. The server reads both back with the same
+  // scale.
+  static String _decimalAsString(GDecimal d) {
+    if (d.scale < 0) return '${d.unscaled}E${-d.scale}M';
+    final digits = d.unscaled.abs().toString().padLeft(d.scale + 1, '0');
+    final sign = d.unscaled.isNegative ? '-' : '';
+    if (d.scale == 0) return '$sign${digits}M';
+    final point = digits.length - d.scale;
+    return '$sign${digits.substring(0, point)}.${digits.substring(point)}M';
+  }
+
+  // A char literal holds one Java char, so a code point outside the BMP or a
+  // lone surrogate cannot be written. Escapes follow Java's GremlinLang: the
+  // usual backslash escapes, and \uXXXX outside printable ASCII.
+  static String _charAsString(int codePoint) {
+    if (codePoint < 0 ||
+        codePoint > 0xFFFF ||
+        (codePoint >= 0xD800 && codePoint <= 0xDFFF)) {
+      throw ArgumentError.value(
+        codePoint,
+        'codePoint',
+        'GChar must be a code point in 0x0000-0xFFFF outside the surrogates '
+            '0xD800-0xDFFF',
+      );
+    }
+    final String text;
+    switch (codePoint) {
+      case 0x5C:
+        text = r'\\';
+      case 0x27:
+        text = r"\'";
+      case 0x0A:
+        text = r'\n';
+      case 0x0D:
+        text = r'\r';
+      case 0x09:
+        text = r'\t';
+      default:
+        text = codePoint < 0x20 || codePoint > 0x7E
+            ? '\\u${codePoint.toRadixString(16).padLeft(4, '0')}'
+            : String.fromCharCode(codePoint);
+    }
+    return "'$text'c";
+  }
+
+  // Duration(seconds,nanos), with false as a third argument for a negative
+  // duration. Dart's Duration holds microseconds, so nanos is always a
+  // multiple of 1000.
+  static String _durationAsString(Duration d) {
+    final total = d.inMicroseconds.abs();
+    final seconds = total ~/ Duration.microsecondsPerSecond;
+    final nanos = total % Duration.microsecondsPerSecond * 1000;
+    return d.isNegative
+        ? 'Duration($seconds,$nanos,false)'
+        : 'Duration($seconds,$nanos)';
+  }
+
   static String _fpAsString(double v, String suffix) {
     if (v.isNaN) return 'NaN';
     if (v.isInfinite) return v > 0 ? '+Infinity' : '-Infinity';
@@ -196,11 +257,6 @@ class GremlinLang {
   }
 
   GremlinLang addSource(String name, [List<dynamic>? args]) {
-    if (name == 'CardinalityValueTraversal' && args != null) {
-      final card = args[0] as EnumValue;
-      _gremlin += 'Cardinality.${card.elementName}(${_argAsString(args[1])})';
-      return this;
-    }
     if (name == 'withStrategies' && args != null) {
       final options = args.whereType<OptionsStrategy>().toList();
       final nonOptions = args.where((s) => s is! OptionsStrategy).toList();

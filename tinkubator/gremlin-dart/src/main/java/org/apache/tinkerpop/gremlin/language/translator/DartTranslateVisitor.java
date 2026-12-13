@@ -20,10 +20,12 @@ package org.apache.tinkerpop.gremlin.language.translator;
 
 import org.antlr.v4.runtime.ParserRuleContext;
 import org.antlr.v4.runtime.tree.ParseTree;
+import org.antlr.v4.runtime.tree.TerminalNode;
 import org.apache.tinkerpop.gremlin.language.antlr.GremlinParser;
 import org.apache.tinkerpop.gremlin.util.DatetimeHelper;
 
 import java.time.OffsetDateTime;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
@@ -44,7 +46,6 @@ public class DartTranslateVisitor extends AbstractTranslateVisitor {
     static {
         TO_DART_MAP.put("and", "and_");
         TO_DART_MAP.put("as", "as_");
-        TO_DART_MAP.put("clone", "clone_");
         TO_DART_MAP.put("filter", "filter_");
         TO_DART_MAP.put("format", "format_");
         TO_DART_MAP.put("from", "from_");
@@ -74,6 +75,87 @@ public class DartTranslateVisitor extends AbstractTranslateVisitor {
         TO_DART_MAP.put("T", "t");
         TO_DART_MAP.put("IN", "in_");
         TO_DART_MAP.put("set", "set_");
+    }
+
+    /**
+     * How a Dart step takes the arguments of a Java varargs parameter: the number of positional parameters the Dart
+     * method declares, whether a lone {@code List} at {@code listAt} is spread into the varargs, and the position
+     * of that {@code List}. A call with more arguments than {@code count} is written in the List form when the step
+     * spreads, and fails when it does not.
+     */
+    private static final class VarargsStep {
+        private final int count;
+        private final boolean spread;
+        private final int listAt;
+
+        private VarargsStep(final int count, final boolean spread, final int listAt) {
+            this.count = count;
+            this.spread = spread;
+            this.listAt = listAt;
+        }
+    }
+
+    /**
+     * The Dart form of each grammar rule that takes Java varargs, keyed by the rule's context class. The counts are
+     * the positional parameters of the Dart methods; the spread marks are those of the plan's per-step declarations.
+     * Rules the visitor does not translate (addLabel, dropLabel, multi-label addV) are left out.
+     */
+    private static final Map<Class<? extends ParserRuleContext>, VarargsStep> VARARGS_STEPS = new HashMap<>();
+
+    /** The anonymous ({@code Anon}) steps whose Dart positional count differs from the GraphTraversal method's. */
+    private static final Map<Class<? extends ParserRuleContext>, Integer> ANONYMOUS_COUNTS = new HashMap<>();
+
+    static {
+        VARARGS_STEPS.put(GremlinParser.TraversalSourceSelfMethod_withStrategiesContext.class, new VarargsStep(4, true, 0));
+        VARARGS_STEPS.put(GremlinParser.TraversalSourceSelfMethod_withoutStrategiesContext.class, new VarargsStep(4, true, 0));
+        VARARGS_STEPS.put(GremlinParser.TraversalSourceSpawnMethod_VContext.class, new VarargsStep(6, true, 0));
+        VARARGS_STEPS.put(GremlinParser.TraversalSourceSpawnMethod_EContext.class, new VarargsStep(6, true, 0));
+        VARARGS_STEPS.put(GremlinParser.TraversalSourceSpawnMethod_injectContext.class, new VarargsStep(30, false, 0));
+        VARARGS_STEPS.put(GremlinParser.TraversalSourceSpawnMethod_unionContext.class, new VarargsStep(4, true, 0));
+
+        VARARGS_STEPS.put(GremlinParser.TraversalMethod_VContext.class, new VarargsStep(6, true, 0));
+        VARARGS_STEPS.put(GremlinParser.TraversalMethod_EContext.class, new VarargsStep(6, true, 0));
+        VARARGS_STEPS.put(GremlinParser.TraversalMethod_injectContext.class, new VarargsStep(30, false, 0));
+        VARARGS_STEPS.put(GremlinParser.TraversalMethod_andContext.class, new VarargsStep(4, true, 0));
+        VARARGS_STEPS.put(GremlinParser.TraversalMethod_orContext.class, new VarargsStep(4, true, 0));
+        VARARGS_STEPS.put(GremlinParser.TraversalMethod_unionContext.class, new VarargsStep(4, true, 0));
+        VARARGS_STEPS.put(GremlinParser.TraversalMethod_coalesceContext.class, new VarargsStep(4, true, 0));
+        VARARGS_STEPS.put(GremlinParser.TraversalMethod_match_traversalContext.class, new VarargsStep(6, true, 0));
+        VARARGS_STEPS.put(GremlinParser.TraversalMethod_outContext.class, new VarargsStep(3, true, 0));
+        VARARGS_STEPS.put(GremlinParser.TraversalMethod_inContext.class, new VarargsStep(3, true, 0));
+        VARARGS_STEPS.put(GremlinParser.TraversalMethod_bothContext.class, new VarargsStep(3, true, 0));
+        VARARGS_STEPS.put(GremlinParser.TraversalMethod_outEContext.class, new VarargsStep(3, true, 0));
+        VARARGS_STEPS.put(GremlinParser.TraversalMethod_inEContext.class, new VarargsStep(3, true, 0));
+        VARARGS_STEPS.put(GremlinParser.TraversalMethod_bothEContext.class, new VarargsStep(3, true, 0));
+        VARARGS_STEPS.put(GremlinParser.TraversalMethod_propertiesContext.class, new VarargsStep(3, true, 0));
+        VARARGS_STEPS.put(GremlinParser.TraversalMethod_valuesContext.class, new VarargsStep(3, true, 0));
+        VARARGS_STEPS.put(GremlinParser.TraversalMethod_propertyMapContext.class, new VarargsStep(4, true, 0));
+        VARARGS_STEPS.put(GremlinParser.TraversalMethod_elementMapContext.class, new VarargsStep(4, true, 0));
+        VARARGS_STEPS.put(GremlinParser.TraversalMethod_valueMap_StringContext.class, new VarargsStep(4, true, 0));
+        VARARGS_STEPS.put(GremlinParser.TraversalMethod_valueMap_boolean_StringContext.class, new VarargsStep(4, true, 1));
+        VARARGS_STEPS.put(GremlinParser.TraversalMethod_hasId_Object_ObjectContext.class, new VarargsStep(3, true, 0));
+        VARARGS_STEPS.put(GremlinParser.TraversalMethod_hasKey_String_StringContext.class, new VarargsStep(3, true, 0));
+        VARARGS_STEPS.put(GremlinParser.TraversalMethod_hasLabel_String_StringContext.class, new VarargsStep(3, true, 0));
+        VARARGS_STEPS.put(GremlinParser.TraversalMethod_hasValue_Object_ObjectContext.class, new VarargsStep(3, false, 0));
+        VARARGS_STEPS.put(GremlinParser.TraversalMethod_concat_Traversal_TraversalContext.class, new VarargsStep(3, true, 0));
+        VARARGS_STEPS.put(GremlinParser.TraversalMethod_concat_StringContext.class, new VarargsStep(3, true, 0));
+        VARARGS_STEPS.put(GremlinParser.TraversalMethod_dedup_StringContext.class, new VarargsStep(3, true, 0));
+        VARARGS_STEPS.put(GremlinParser.TraversalMethod_dedup_Scope_StringContext.class, new VarargsStep(3, true, 1));
+        VARARGS_STEPS.put(GremlinParser.TraversalMethod_select_String_String_StringContext.class, new VarargsStep(4, true, 0));
+        VARARGS_STEPS.put(GremlinParser.TraversalMethod_select_Pop_String_String_StringContext.class, new VarargsStep(4, true, 1));
+        VARARGS_STEPS.put(GremlinParser.TraversalMethod_asContext.class, new VarargsStep(3, true, 1));
+        VARARGS_STEPS.put(GremlinParser.TraversalMethod_capContext.class, new VarargsStep(3, true, 1));
+        VARARGS_STEPS.put(GremlinParser.TraversalMethod_projectContext.class, new VarargsStep(4, true, 1));
+        VARARGS_STEPS.put(GremlinParser.TraversalMethod_to_Direction_StringContext.class, new VarargsStep(4, true, 1));
+        VARARGS_STEPS.put(GremlinParser.TraversalMethod_toEContext.class, new VarargsStep(4, true, 1));
+        VARARGS_STEPS.put(GremlinParser.TraversalMethod_property_Object_Object_ObjectContext.class, new VarargsStep(8, false, 0));
+        VARARGS_STEPS.put(GremlinParser.TraversalMethod_property_Cardinality_Object_Object_ObjectContext.class, new VarargsStep(8, false, 0));
+
+        ANONYMOUS_COUNTS.put(GremlinParser.TraversalMethod_propertyMapContext.class, 1);
+        ANONYMOUS_COUNTS.put(GremlinParser.TraversalMethod_elementMapContext.class, 1);
+        ANONYMOUS_COUNTS.put(GremlinParser.TraversalMethod_valueMap_StringContext.class, 1);
+        ANONYMOUS_COUNTS.put(GremlinParser.TraversalMethod_valueMap_boolean_StringContext.class, 1);
+        ANONYMOUS_COUNTS.put(GremlinParser.TraversalMethod_capContext.class, 2);
     }
 
     /**
@@ -149,6 +231,93 @@ public class DartTranslateVisitor extends AbstractTranslateVisitor {
     }
 
     @Override
+    public Void visitTraversalSourceSelfMethod(final GremlinParser.TraversalSourceSelfMethodContext ctx) {
+        return visitVarargsStep(ctx, false) ? null : super.visitTraversalSourceSelfMethod(ctx);
+    }
+
+    @Override
+    public Void visitTraversalSourceSpawnMethod(final GremlinParser.TraversalSourceSpawnMethodContext ctx) {
+        return visitVarargsStep(ctx, false) ? null : super.visitTraversalSourceSpawnMethod(ctx);
+    }
+
+    @Override
+    public Void visitTraversalMethod(final GremlinParser.TraversalMethodContext ctx) {
+        return visitVarargsStep(ctx, true) ? null : super.visitTraversalMethod(ctx);
+    }
+
+    /**
+     * Writes a varargs step that has more arguments than its Dart method takes positionally in the List form, with
+     * the arguments from the step's list position on inside one Dart list literal. Returns false, writing nothing,
+     * when the step is not a varargs step or its arguments fit.
+     *
+     * @throws IllegalArgumentException when the step needs more positions than Dart has and does not spread a List;
+     * it is not a {@link TranslatorException}, so feature generation fails, naming the scenario, instead of writing a
+     * placeholder
+     */
+    private boolean visitVarargsStep(final ParserRuleContext method, final boolean traversalMethod) {
+        if (method.getChildCount() != 1 || !(method.getChild(0) instanceof ParserRuleContext)) return false;
+        final ParserRuleContext step = (ParserRuleContext) method.getChild(0);
+        final VarargsStep form = VARARGS_STEPS.get(step.getClass());
+        if (form == null) return false;
+
+        final List<ParseTree> arguments = new ArrayList<>();
+        collectArguments(step, arguments);
+        final int count = traversalMethod && startsAnonymousTraversal(step) ?
+                ANONYMOUS_COUNTS.getOrDefault(step.getClass(), form.count) : form.count;
+        if (arguments.size() <= count) return false;
+
+        final String name = processGremlinSymbol(step.getStart().getText());
+        if (!form.spread)
+            throw new IllegalArgumentException(String.format(
+                    "%s() takes at most %d arguments in Dart and does not spread a List, but the call has %d",
+                    name, count, arguments.size()));
+
+        sb.append(name);
+        appendStepOpen();
+        for (int i = 0; i < form.listAt; i++) {
+            visit(arguments.get(i));
+            appendArgumentSeparator();
+        }
+        sb.append("[");
+        for (int i = form.listAt; i < arguments.size(); i++) {
+            visit(arguments.get(i));
+            if (i < arguments.size() - 1) appendArgumentSeparator();
+        }
+        sb.append("]");
+        appendStepClose();
+        return true;
+    }
+
+    /** Adds the arguments of a step to {@code arguments}, one per Gremlin argument, unwrapping the varargs rules. */
+    private static void collectArguments(final ParserRuleContext ctx, final List<ParseTree> arguments) {
+        if (ctx.children == null) return;
+        for (final ParseTree child : ctx.children) {
+            if (child instanceof TerminalNode) continue;
+            if (isArgumentList(child)) {
+                collectArguments((ParserRuleContext) child, arguments);
+            } else {
+                arguments.add(child);
+            }
+        }
+    }
+
+    private static boolean isArgumentList(final ParseTree tree) {
+        return tree instanceof GremlinParser.StringArgumentVarargsContext ||
+                tree instanceof GremlinParser.StringNullableArgumentVarargsContext ||
+                tree instanceof GremlinParser.GenericArgumentVarargsContext ||
+                tree instanceof GremlinParser.GenericLiteralVarargsContext ||
+                tree instanceof GremlinParser.GenericLiteralExprContext ||
+                tree instanceof GremlinParser.StringNullableLiteralVarargsContext ||
+                tree instanceof GremlinParser.StringLiteralVarargsContext ||
+                tree instanceof GremlinParser.TraversalStrategyVarargsContext ||
+                tree instanceof GremlinParser.TraversalStrategyExprContext ||
+                tree instanceof GremlinParser.ClassTypeListContext ||
+                tree instanceof GremlinParser.ClassTypeExprContext ||
+                tree instanceof GremlinParser.NestedTraversalListContext ||
+                tree instanceof GremlinParser.NestedTraversalExprContext;
+    }
+
+    @Override
     public Void visitNestedTraversal(final GremlinParser.NestedTraversalContext ctx) {
         appendAnonymousSpawn();
         return visit(ctx.chainedTraversal());
@@ -176,7 +345,12 @@ public class DartTranslateVisitor extends AbstractTranslateVisitor {
                 return null;
             case 'i':
             default:
-                sb.append("GInt(").append(value).append(")");
+                // dateAdd() and times() take a Dart int, as Java's dateAdd(DT, int) and times(int) do
+                if (ctx.getParent() instanceof GremlinParser.TraversalMethod_dateAddContext ||
+                        ctx.getParent() instanceof GremlinParser.TraversalMethod_timesContext)
+                    sb.append(value);
+                else
+                    sb.append("GInt(").append(value).append(")");
                 return null;
         }
     }
@@ -191,6 +365,11 @@ public class DartTranslateVisitor extends AbstractTranslateVisitor {
         final char suffix = literal.charAt(lastCharIndex);
         final String value = Character.isAlphabetic(suffix) ? literal.substring(0, lastCharIndex) : literal;
 
+        if (suffix == 'm') {
+            // a BigDecimal keeps its digits and scale, which a double would not
+            sb.append("GDecimal.parse('").append(value).append("')");
+            return null;
+        }
         sb.append(suffix == 'f' ? "GFloat(" : "GDouble(");
         sb.append(value).append(")");
         return null;
@@ -248,10 +427,10 @@ public class DartTranslateVisitor extends AbstractTranslateVisitor {
                 .replace("Duration(", "")
                 .replace(")", "")
                 .split(",");
+        // the optional third argument is false for a negative duration
+        if (parts.length > 2 && parts[2].trim().equals("false")) sb.append("-");
         sb.append("Duration(seconds: ").append(parts[0].trim());
-        if (parts.length > 1) {
-            sb.append(", microseconds: ").append(parts[1].trim()).append(" ~/ 1000");
-        }
+        sb.append(", microseconds: ").append(parts[1].trim()).append(" ~/ 1000");
         sb.append(")");
         return null;
     }

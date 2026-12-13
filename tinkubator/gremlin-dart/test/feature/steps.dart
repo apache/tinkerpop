@@ -244,12 +244,12 @@ class FeatureSteps {
     world.graphName = graphName;
     final graph = world.graphDataMap[graphName];
     if (graph == null) throw StateError('Unknown graph: $graphName');
-    // @GraphComputerOnly scenarios are not routed through withComputer() yet:
-    // GraphTraversalSource has no withComputer(), so the registry lists each
-    // one that fails without it.
-    world.g = traversal()
+    // @GraphComputerOnly scenarios run with g.withComputer(), as gremlin-dotnet
+    // routes them (CommonSteps.cs:168-171).
+    final g = traversal()
         .withRemote(graph.connection)
         .with_('language', 'gremlin-lang');
+    world.g = world.tags.contains('GraphComputerOnly') ? g.withComputer() : g;
     if (emptiedGraphs.contains(graphName)) {
       await graphSetup.cleanEmptyGraph(graphTraversalSources[graphName]!);
       graph.vertices = <String, Vertex>{};
@@ -296,7 +296,7 @@ class FeatureSteps {
   GraphTraversalSource _sourceWithSideEffects() {
     var source = world.g!;
     for (final entry in world.sideEffects.entries) {
-      source = source.withSideEffect([entry.key, entry.value]);
+      source = source.withSideEffect(entry.key, entry.value);
     }
     return source;
   }

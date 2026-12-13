@@ -191,6 +191,12 @@ void main() {
       expect(count, 6);
     });
 
+    test('g.withComputer().V().count() returns 6 on modern graph', () async {
+      final g = traversal().withRemote(remote);
+      final count = await g.withComputer().V().count().next();
+      expect(count, 6);
+    });
+
     test('g.V().values("name") returns all vertex names', () async {
       final g = traversal().withRemote(remote);
       final names = await g.V().values(['name']).toList();

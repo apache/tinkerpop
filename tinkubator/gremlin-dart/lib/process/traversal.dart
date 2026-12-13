@@ -99,9 +99,20 @@ class Traverser<T> {
 class P {
   final String operator;
   final dynamic value;
-  final dynamic other;
+  final dynamic _other;
 
-  const P(this.operator, this.value, this.other);
+  /// A predicate [operator] applied to [value]. [other] is the second operand
+  /// of a two-operand predicate (`between`, `inside`, `outside`, `and`, `or`);
+  /// leave it out for a one-operand predicate. An explicit `null` is an
+  /// operand and is sent as `null`.
+  const P(this.operator, this.value, [dynamic other = _predicateUnspecified])
+    : _other = other;
+
+  /// The second operand, or null when the predicate has none.
+  dynamic get other => hasOther ? _other : null;
+
+  /// Whether the predicate has a second operand, which may be `null`.
+  bool get hasOther => !identical(_other, _predicateUnspecified);
 
   P and_(dynamic arg) => P('and', this, arg);
   P or_(dynamic arg) => P('or', this, arg);
@@ -113,7 +124,7 @@ class P {
     dynamic d = _predicateUnspecified,
     dynamic e = _predicateUnspecified,
     dynamic f = _predicateUnspecified,
-  ]) => P('within', _normalizePredicateArgs([a, b, c, d, e, f]), null);
+  ]) => P('within', _normalizePredicateArgs([a, b, c, d, e, f]));
   static P without([
     dynamic a = _predicateUnspecified,
     dynamic b = _predicateUnspecified,
@@ -121,54 +132,121 @@ class P {
     dynamic d = _predicateUnspecified,
     dynamic e = _predicateUnspecified,
     dynamic f = _predicateUnspecified,
-  ]) => P('without', _normalizePredicateArgs([a, b, c, d, e, f]), null);
+  ]) => P('without', _normalizePredicateArgs([a, b, c, d, e, f]));
   static P between(dynamic a, dynamic b) => P('between', a, b);
-  static P eq(dynamic a) => P('eq', a, null);
-  static P neq(dynamic a) => P('neq', a, null);
-  static P gt(dynamic a) => P('gt', a, null);
-  static P gte(dynamic a) => P('gte', a, null);
-  static P lt(dynamic a) => P('lt', a, null);
-  static P lte(dynamic a) => P('lte', a, null);
+  static P eq(dynamic a) => P('eq', a);
+  static P neq(dynamic a) => P('neq', a);
+  static P gt(dynamic a) => P('gt', a);
+  static P gte(dynamic a) => P('gte', a);
+  static P lt(dynamic a) => P('lt', a);
+  static P lte(dynamic a) => P('lte', a);
   static P inside(dynamic a, dynamic b) => P('inside', a, b);
   static P outside(dynamic a, dynamic b) => P('outside', a, b);
-  static P not_(dynamic a) => P('not', a, null);
-  static P test(dynamic a) => P('test', a, null);
-  static P typeOf(dynamic a) => P('typeOf', a, null);
+  static P not_(dynamic a) => P('not', a);
+  static P typeOf(dynamic a) => P('typeOf', a);
+
+  /// Two predicates are equal when they are of the same class and have the
+  /// same operator and operands. Operands compare by type as well as value,
+  /// as in Java, so `P.gt(1) != P.gt(1.0)`; list operands compare element by
+  /// element.
+  @override
+  bool operator ==(Object o) =>
+      o is P &&
+      o.runtimeType == runtimeType &&
+      o.operator == operator &&
+      _operandEquals(o.value, value) &&
+      _operandEquals(o._other, _other);
+
+  @override
+  int get hashCode => Object.hash(
+    runtimeType,
+    operator,
+    _operandHash(value),
+    _operandHash(_other),
+  );
 
   @override
   String toString() {
     final name = operator.endsWith('_')
         ? operator.substring(0, operator.length - 1)
         : operator;
-    if (other == null) return '$name($value)';
+    if (!hasOther) return '$name($value)';
     return '$name($value, $other)';
   }
 }
 
-class TextP {
-  final String operator;
-  final dynamic value;
-  final dynamic other;
+bool _operandEquals(dynamic a, dynamic b) {
+  if (a is List && b is List) {
+    if (a.length != b.length) return false;
+    for (var i = 0; i < a.length; i++) {
+      if (!_operandEquals(a[i], b[i])) return false;
+    }
+    return true;
+  }
+  return a.runtimeType == b.runtimeType && a == b;
+}
 
-  const TextP(this.operator, this.value, [this.other]);
+int _operandHash(dynamic a) => a is List
+    ? Object.hashAll(a.map(_operandHash))
+    : Object.hash(a.runtimeType, a);
 
-  P and_(dynamic arg) => P('and', this, arg);
-  P or_(dynamic arg) => P('or', this, arg);
+/// A text predicate. As in Java, a TextP is a [P], so it can be used wherever
+/// a predicate is expected.
+class TextP extends P {
+  const TextP(
+    super.operator,
+    super.value, [
+    super.other = _predicateUnspecified,
+  ]);
 
-  static TextP containing(String a) => TextP('containing', a);
-  static TextP notContaining(String a) => TextP('notContaining', a);
-  static TextP startingWith(String a) => TextP('startingWith', a);
-  static TextP notStartingWith(String a) => TextP('notStartingWith', a);
-  static TextP endingWith(String a) => TextP('endingWith', a);
-  static TextP notEndingWith(String a) => TextP('notEndingWith', a);
-  static TextP regex(String a) => TextP('regex', a);
-  static TextP notRegex(String a) => TextP('notRegex', a);
+  /// containing, notContaining, startingWith, notStartingWith, endingWith and
+  /// notEndingWith take a String or an anonymous traversal, as Java's TextP
+  /// does; regex and notRegex take a String. `null` is sent as `null`.
+  static TextP containing(Object? value) =>
+      TextP('containing', _textOperand('containing', value, traversal: true));
+  static TextP notContaining(Object? value) => TextP(
+    'notContaining',
+    _textOperand('notContaining', value, traversal: true),
+  );
+  static TextP startingWith(Object? value) => TextP(
+    'startingWith',
+    _textOperand('startingWith', value, traversal: true),
+  );
+  static TextP notStartingWith(Object? value) => TextP(
+    'notStartingWith',
+    _textOperand('notStartingWith', value, traversal: true),
+  );
+  static TextP endingWith(Object? value) =>
+      TextP('endingWith', _textOperand('endingWith', value, traversal: true));
+  static TextP notEndingWith(Object? value) => TextP(
+    'notEndingWith',
+    _textOperand('notEndingWith', value, traversal: true),
+  );
+  static TextP regex(Object? value) =>
+      TextP('regex', _textOperand('regex', value, traversal: false));
+  static TextP notRegex(Object? value) =>
+      TextP('notRegex', _textOperand('notRegex', value, traversal: false));
 
   @override
   String toString() {
-    if (other == null) return "$operator('$value')";
+    if (!hasOther) return "$operator('$value')";
     return "$operator('$value', '$other')";
   }
+}
+
+Object? _textOperand(
+  String predicate,
+  Object? value, {
+  required bool traversal,
+}) {
+  if (value == null || value is String) return value;
+  if (traversal && value is Traversal) return value;
+  throw ArgumentError.value(
+    value,
+    'value',
+    'TextP.$predicate takes a String${traversal ? ' or an anonymous '
+              'traversal' : ''}, not ${value.runtimeType}',
+  );
 }
 
 List<dynamic> _normalizePredicateArgs(List<dynamic> args) {
@@ -250,7 +328,10 @@ class GByte {
 }
 
 /// Wraps a single Unicode code point so it serialises as GraphBinary `char`
-/// (type 0x80) rather than as a `string`.
+/// (type 0x80) rather than as a `string`. GremlinLang renders it as a char
+/// literal such as `'a'c`, which holds one Java `char`: a code point outside
+/// 0x0000-0xFFFF, or a surrogate (0xD800-0xDFFF), throws an [ArgumentError]
+/// when the step is added.
 class GChar {
   final int codePoint;
   const GChar(this.codePoint);
@@ -261,10 +342,36 @@ class GChar {
   String toString() => toStr();
 }
 
+/// A Gremlin `BigDecimal`: the value is `unscaled * 10^-scale`, as in Java's
+/// `BigDecimal`, so `GDecimal(2, BigInt.from(5))` is `0.05`.
 class GDecimal {
   final int scale;
   final BigInt unscaled;
   const GDecimal(this.scale, this.unscaled);
+
+  static final _decimal = RegExp(
+    r'^[+-]?(?:(\d+)(?:\.(\d*))?|\.(\d+))(?:[eE]([+-]?\d+))?$',
+  );
+
+  /// Parses a decimal such as `123.45`, `-0.05`, `.5` or `12E2` the way Java's
+  /// `new BigDecimal(String)` does: [scale] is the number of fraction digits
+  /// minus the exponent, so `0.00` keeps scale 2 and `12E2` has scale -2.
+  /// Throws a [FormatException] for any other string.
+  static GDecimal parse(String source) {
+    final match = _decimal.firstMatch(source);
+    if (match == null) {
+      throw FormatException('Invalid decimal', source);
+    }
+    final integer = match.group(1) ?? '';
+    final fraction = match.group(2) ?? match.group(3) ?? '';
+    final exponent = match.group(4) == null ? 0 : int.tryParse(match.group(4)!);
+    final scale = exponent == null ? null : fraction.length - exponent;
+    if (scale == null || scale < -2147483648 || scale > 2147483647) {
+      throw FormatException('Decimal exponent out of range', source);
+    }
+    final sign = source.startsWith('-') ? '-' : '';
+    return GDecimal(scale, BigInt.parse('$sign$integer$fraction'));
+  }
 
   double toDouble() => unscaled.toDouble() / _pow10(scale);
 
@@ -278,17 +385,6 @@ class GDecimal {
 
   @override
   String toString() => 'GDecimal($unscaled e-$scale)';
-}
-
-/// Preserves a gremlin-lang literal exactly as parsed when there is no native
-/// Dart representation or when fidelity is more important than normalization.
-class GremlinRawLiteral {
-  final String text;
-
-  const GremlinRawLiteral(this.text);
-
-  @override
-  String toString() => text;
 }
 
 // ---------------------------------------------------------------------------
