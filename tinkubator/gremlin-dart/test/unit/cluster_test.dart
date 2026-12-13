@@ -23,11 +23,11 @@ import 'dart:typed_data';
 import 'package:dio/dio.dart';
 import 'package:test/test.dart';
 
-import '../../lib/driver/cluster.dart';
-import '../../lib/driver/connection.dart';
-import '../../lib/driver/request_message.dart';
-import '../../lib/driver/transaction.dart';
-import '../../lib/process/gremlin_lang.dart';
+import 'package:gremlin_dart/driver/cluster.dart';
+import 'package:gremlin_dart/driver/connection.dart';
+import 'package:gremlin_dart/driver/request_message.dart';
+import 'package:gremlin_dart/driver/transaction.dart';
+import 'package:gremlin_dart/process/gremlin_lang.dart';
 
 void main() {
   // -------------------------------------------------------------------------
@@ -51,8 +51,11 @@ void main() {
     });
 
     test('multiple contact points produce multiple hosts', () {
-      final cluster =
-          Cluster.build().addContactPoints(['h1', 'h2', 'h3']).create();
+      final cluster = Cluster.build().addContactPoints([
+        'h1',
+        'h2',
+        'h3',
+      ]).create();
       final str = cluster.toString();
       expect(str, contains('h1'));
       expect(str, contains('h2'));
@@ -76,23 +79,29 @@ void main() {
     });
 
     test('hosts list has correct count', () {
-      final cluster =
-          Cluster.build().addContactPoints(['a', 'b', 'c']).create();
+      final cluster = Cluster.build().addContactPoints([
+        'a',
+        'b',
+        'c',
+      ]).create();
       expect(cluster.hosts.length, 3);
       cluster.close();
     });
 
-    test('result iteration batch size defaults to 64 and can be overridden',
-        () {
-      final defaultCluster = Cluster.build().create();
-      expect(defaultCluster.resultIterationBatchSize, 64);
-      defaultCluster.close();
+    test(
+      'result iteration batch size defaults to 64 and can be overridden',
+      () {
+        final defaultCluster = Cluster.build().create();
+        expect(defaultCluster.resultIterationBatchSize, 64);
+        defaultCluster.close();
 
-      final configuredCluster =
-          Cluster.build().resultIterationBatchSize(8).create();
-      expect(configuredCluster.resultIterationBatchSize, 8);
-      configuredCluster.close();
-    });
+        final configuredCluster = Cluster.build()
+            .resultIterationBatchSize(8)
+            .create();
+        expect(configuredCluster.resultIterationBatchSize, 8);
+        configuredCluster.close();
+      },
+    );
 
     test('rejects a non-positive result iteration batch size', () {
       expect(
@@ -203,15 +212,22 @@ void main() {
 
     setUpAll(() async {
       goodServer = await HttpServer.bind('127.0.0.1', 0);
-      unawaited(goodServer.forEach((req) async {
-        final body = _emptyGraphBinaryResponse();
-        req.response
-          ..statusCode = 200
-          ..headers.set('Content-Type', 'application/vnd.graphbinary-v4.0')
-          ..headers.contentLength = body.length
-          ..add(body);
-        await req.response.close();
-      }).catchError((_) {}));
+      unawaited(
+        goodServer
+            .forEach((req) async {
+              final body = _emptyGraphBinaryResponse();
+              req.response
+                ..statusCode = 200
+                ..headers.set(
+                  'Content-Type',
+                  'application/vnd.graphbinary-v4.0',
+                )
+                ..headers.contentLength = body.length
+                ..add(body);
+              await req.response.close();
+            })
+            .catchError((_) {}),
+      );
     });
 
     tearDownAll(() => goodServer.close(force: true));
@@ -359,10 +375,14 @@ void main() {
       // Never responds, so the request only ends via cancellation or a timeout.
       final server = await HttpServer.bind('127.0.0.1', 0);
       final serverSawRequest = Completer<void>();
-      unawaited(server.forEach((req) {
-        serverSawRequest.complete();
-        // Deliberately never respond.
-      }).catchError((_) {}));
+      unawaited(
+        server
+            .forEach((req) {
+              serverSawRequest.complete();
+              // Deliberately never respond.
+            })
+            .catchError((_) {}),
+      );
 
       final connection = Connection('http://127.0.0.1:${server.port}/');
       final cancelToken = CancelToken();
@@ -377,8 +397,13 @@ void main() {
 
       await expectLater(
         future,
-        throwsA(isA<DioException>()
-            .having((e) => e.type, 'type', DioExceptionType.cancel)),
+        throwsA(
+          isA<DioException>().having(
+            (e) => e.type,
+            'type',
+            DioExceptionType.cancel,
+          ),
+        ),
       ).timeout(const Duration(seconds: 5));
 
       await connection.close();
@@ -390,59 +415,81 @@ void main() {
   // Cluster.close() rolls back open transactions
   // -------------------------------------------------------------------------
   group('Cluster.close() and open transactions', () {
-    test('rolls back a transaction left open, closing its connection',
-        () async {
-      final requests = <String>[];
-      final server = await HttpServer.bind('127.0.0.1', 0);
-      unawaited(server.forEach((req) async {
-        final bytes = await req
-            .expand((chunk) => chunk)
-            .toList()
-            .then(Uint8List.fromList);
-        requests.add(latin1.decode(bytes, allowInvalid: true));
-        final body = _validGraphBinaryResponse();
-        req.response
-          ..statusCode = 200
-          ..headers.set('Content-Type', 'application/vnd.graphbinary-v4.0')
-          ..headers.set('X-Transaction-Id', 'fake-tx-id')
-          ..headers.contentLength = body.length
-          ..add(body);
-        await req.response.close();
-      }).catchError((_) {}));
+    test(
+      'rolls back a transaction left open, closing its connection',
+      () async {
+        final requests = <String>[];
+        final server = await HttpServer.bind('127.0.0.1', 0);
+        unawaited(
+          server
+              .forEach((req) async {
+                final bytes = await req
+                    .expand((chunk) => chunk)
+                    .toList()
+                    .then(Uint8List.fromList);
+                requests.add(latin1.decode(bytes, allowInvalid: true));
+                final body = _validGraphBinaryResponse();
+                req.response
+                  ..statusCode = 200
+                  ..headers.set(
+                    'Content-Type',
+                    'application/vnd.graphbinary-v4.0',
+                  )
+                  ..headers.set('X-Transaction-Id', 'fake-tx-id')
+                  ..headers.contentLength = body.length
+                  ..add(body);
+                await req.response.close();
+              })
+              .catchError((_) {}),
+        );
 
-      final cluster = Cluster.build()
-          .addContactPoint('127.0.0.1')
-          .port(server.port)
-          .path('/')
-          .create();
-      final transaction = cluster.connect().tx();
-      await transaction.begin();
-      expect(transaction.isOpen, isTrue);
+        final cluster = Cluster.build()
+            .addContactPoint('127.0.0.1')
+            .port(server.port)
+            .path('/')
+            .create();
+        final transaction = cluster.connect().tx();
+        await transaction.begin();
+        expect(transaction.isOpen, isTrue);
 
-      await cluster.close();
+        await cluster.close();
 
-      expect(transaction.isOpen, isFalse);
-      expect(requests.any((r) => r.contains('tx().rollback()')), isTrue,
-          reason: 'expected a rollback request, got: $requests');
-      expect(requests.any((r) => r.contains('tx().commit()')), isFalse,
-          reason: 'an abandoned transaction must not be silently committed');
+        expect(transaction.isOpen, isFalse);
+        expect(
+          requests.any((r) => r.contains('tx().rollback()')),
+          isTrue,
+          reason: 'expected a rollback request, got: $requests',
+        );
+        expect(
+          requests.any((r) => r.contains('tx().commit()')),
+          isFalse,
+          reason: 'an abandoned transaction must not be silently committed',
+        );
 
-      await server.close(force: true);
-    });
+        await server.close(force: true);
+      },
+    );
 
     test('does not touch a transaction the caller already closed', () async {
       final server = await HttpServer.bind('127.0.0.1', 0);
-      unawaited(server.forEach((req) async {
-        await req.drain<void>();
-        final body = _validGraphBinaryResponse();
-        req.response
-          ..statusCode = 200
-          ..headers.set('Content-Type', 'application/vnd.graphbinary-v4.0')
-          ..headers.set('X-Transaction-Id', 'fake-tx-id')
-          ..headers.contentLength = body.length
-          ..add(body);
-        await req.response.close();
-      }).catchError((_) {}));
+      unawaited(
+        server
+            .forEach((req) async {
+              await req.drain<void>();
+              final body = _validGraphBinaryResponse();
+              req.response
+                ..statusCode = 200
+                ..headers.set(
+                  'Content-Type',
+                  'application/vnd.graphbinary-v4.0',
+                )
+                ..headers.set('X-Transaction-Id', 'fake-tx-id')
+                ..headers.contentLength = body.length
+                ..add(body);
+              await req.response.close();
+            })
+            .catchError((_) {}),
+      );
 
       final cluster = Cluster.build()
           .addContactPoint('127.0.0.1')
@@ -468,14 +515,14 @@ void main() {
 
 /// A minimal valid GraphBinary v4 response body encoding an empty result list.
 Uint8List _emptyGraphBinaryResponse() => Uint8List.fromList([
-      0x81, // version
-      0x00, 0xC8, // status code 200
-      0x00, 0x00, // status message: empty (length=0)
-      0x00, // no exception class
-      0x09, 0x00, // data type = LIST, non-null flag
-      0x00, 0x00, 0x00, 0x00, // list length = 0
-      0x27, 0x00, 0x00, // bulked = BOOLEAN false
-    ]);
+  0x81, // version
+  0x00, 0xC8, // status code 200
+  0x00, 0x00, // status message: empty (length=0)
+  0x00, // no exception class
+  0x09, 0x00, // data type = LIST, non-null flag
+  0x00, 0x00, 0x00, 0x00, // list length = 0
+  0x27, 0x00, 0x00, // bulked = BOOLEAN false
+]);
 
 /// Builds a minimal [GremlinLang] that serialises to [gremlin].
 GremlinLang _simpleLang(String gremlin) => GremlinLang()..addStep(gremlin);

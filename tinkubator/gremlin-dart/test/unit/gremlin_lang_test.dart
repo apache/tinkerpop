@@ -43,7 +43,7 @@ void main() {
     test('serialises list', () {
       final gl = GremlinLang();
       gl.addStep('hasLabel', [
-        ['person', 'software']
+        ['person', 'software'],
       ]);
       expect(gl.getGremlin(), contains("['person','software']"));
     });
@@ -64,7 +64,7 @@ void main() {
       final gl = GremlinLang();
       gl.addStep('has', [
         'age',
-        P.within([1, 2, 3])
+        P.within([1, 2, 3]),
       ]);
       expect(gl.getGremlin(), contains("within([1,2,3])"));
     });
@@ -75,24 +75,31 @@ void main() {
     test('neq', () => expect(P.neq(1).toString(), "neq(1)"));
     test('gt', () => expect(P.gt(5).toString(), "gt(5)"));
     test(
-        'between', () => expect(P.between(1, 10).toString(), "between(1, 10)"));
-    test('within list',
-        () => expect(P.within([1, 2]).toString(), contains('within')));
+      'between',
+      () => expect(P.between(1, 10).toString(), "between(1, 10)"),
+    );
+    test(
+      'within list',
+      () => expect(P.within([1, 2]).toString(), contains('within')),
+    );
   });
 
   group('TextP predicates', () {
-    test('containing',
-        () => expect(TextP.containing('foo').toString(), "containing('foo')"));
     test(
-        'startingWith',
-        () => expect(
-            TextP.startingWith('bar').toString(), "startingWith('bar')"));
+      'containing',
+      () => expect(TextP.containing('foo').toString(), "containing('foo')"),
+    );
+    test(
+      'startingWith',
+      () => expect(TextP.startingWith('bar').toString(), "startingWith('bar')"),
+    );
   });
 
   group('RequestMessage', () {
     test('build creates message with gremlin field', () {
-      final msg =
-          RequestMessage.build('g.V()').addG('g').addBulkResults(true).create();
+      final msg = RequestMessage.build(
+        'g.V()',
+      ).addG('g').addBulkResults(true).create();
       expect(msg.gremlin, 'g.V()');
       expect(msg.g, 'g');
       expect(msg.bulkResults, true);
@@ -100,15 +107,13 @@ void main() {
     });
 
     test('toJson includes all set fields', () {
-      final msg = RequestMessage.build('g.V()')
-          .addG('g')
-          .addTimeoutMillis(3000)
-          .addBatchSize(64)
-          .create();
+      final msg = RequestMessage.build(
+        'g.V()',
+      ).addG('g').addTimeoutMillis(3000).addBatchSize(64).create();
       final json = msg.toJson();
       expect(json['gremlin'], 'g.V()');
       expect(json['g'], 'g');
-      expect(json['timeoutMs'], 3000);
+      expect(json['timeoutMillis'], 3000);
       expect(json['batchSize'], 64);
     });
   });

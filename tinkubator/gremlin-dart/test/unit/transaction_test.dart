@@ -49,11 +49,16 @@ void main() {
         );
         final gremlin = _RequestReader(body.takeBytes()).readGremlin();
         expect(gremlin, 'g.tx().begin()');
-        request.response.headers.contentType =
-            ContentType('application', 'vnd.graphbinary-v4.0');
-        request.response.headers
-            .set(Connection.transactionIdHeader, 'tx-open');
-        request.response.add(_response([_typedMap({'transactionId': 'tx-open'})]));
+        request.response.headers.contentType = ContentType(
+          'application',
+          'vnd.graphbinary-v4.0',
+        );
+        request.response.headers.set(Connection.transactionIdHeader, 'tx-open');
+        request.response.add(
+          _response([
+            _typedMap({'transactionId': 'tx-open'}),
+          ]),
+        );
         await request.response.close();
       });
 
@@ -86,73 +91,93 @@ void main() {
       expect(() => g.tx(), throwsStateError);
     });
 
-    test('begin returns tx-bound traversal source and sends transactionId',
-        () async {
-      final seen = <_RecordedRequest>[];
-      final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
-      addTearDown(server.close);
+    test(
+      'begin returns tx-bound traversal source and sends transactionId',
+      () async {
+        final seen = <_RecordedRequest>[];
+        final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+        addTearDown(server.close);
 
-      server.listen((request) async {
-        final body = await request.fold<BytesBuilder>(
-          BytesBuilder(copy: false),
-          (builder, chunk) => builder..add(chunk),
+        server.listen((request) async {
+          final body = await request.fold<BytesBuilder>(
+            BytesBuilder(copy: false),
+            (builder, chunk) => builder..add(chunk),
+          );
+          final recorded = _RecordedRequest(
+            headers: request.headers,
+            body: body.takeBytes(),
+          );
+          seen.add(recorded);
+
+          final fields = _RequestReader(recorded.body).readFields();
+          final gremlin = _RequestReader(recorded.body).readGremlin();
+          final txId = fields['transactionId'] as String?;
+
+          request.response.headers.contentType = ContentType(
+            'application',
+            'vnd.graphbinary-v4.0',
+          );
+          if (gremlin == 'g.tx().begin()') {
+            expect(fields['g'], 'gtx');
+            expect(txId, isNull);
+            expect(
+              request.headers.value(Connection.transactionIdHeader),
+              isNull,
+            );
+            request.response.headers.set(
+              Connection.transactionIdHeader,
+              'tx-123',
+            );
+            request.response.add(
+              _response([
+                _typedMap({'transactionId': 'tx-123'}),
+              ]),
+            );
+          } else if (gremlin == 'g.V().count()') {
+            expect(txId, 'tx-123');
+            expect(
+              request.headers.value(Connection.transactionIdHeader),
+              'tx-123',
+            );
+            request.response.headers.set(
+              Connection.transactionIdHeader,
+              'tx-123',
+            );
+            request.response.add(_response([_int32(1)]));
+          } else if (gremlin == 'g.tx().commit()') {
+            expect(txId, 'tx-123');
+            expect(
+              request.headers.value(Connection.transactionIdHeader),
+              'tx-123',
+            );
+            request.response.headers.set(
+              Connection.transactionIdHeader,
+              'tx-123',
+            );
+            request.response.add(_response(const []));
+          } else {
+            fail('Unexpected gremlin request: $gremlin');
+          }
+          await request.response.close();
+        });
+
+        final connection = DriverRemoteConnection(
+          'http://${server.address.host}:${server.port}/gremlin',
+          const ConnectionOptions(traversalSource: 'gtx'),
         );
-        final recorded = _RecordedRequest(
-          headers: request.headers,
-          body: body.takeBytes(),
-        );
-        seen.add(recorded);
 
-        final fields = _RequestReader(recorded.body).readFields();
-        final gremlin = _RequestReader(recorded.body).readGremlin();
-        final txId = fields['transactionId'] as String?;
+        final tx = connection.tx();
+        final gtx = await tx.begin();
+        expect(identical(gtx.tx(), tx), isTrue);
+        final count = await gtx.V().count().next<int>();
+        await tx.commit();
+        await connection.close();
 
-        request.response.headers.contentType =
-            ContentType('application', 'vnd.graphbinary-v4.0');
-        if (gremlin == 'g.tx().begin()') {
-          expect(fields['g'], 'gtx');
-          expect(txId, isNull);
-          expect(
-              request.headers.value(Connection.transactionIdHeader), isNull);
-          request.response.headers
-              .set(Connection.transactionIdHeader, 'tx-123');
-          request.response.add(_response([_typedMap({'transactionId': 'tx-123'})]));
-        } else if (gremlin == 'g.V().count()') {
-          expect(txId, 'tx-123');
-          expect(
-              request.headers.value(Connection.transactionIdHeader), 'tx-123');
-          request.response.headers
-              .set(Connection.transactionIdHeader, 'tx-123');
-          request.response.add(_response([_int32(1)]));
-        } else if (gremlin == 'g.tx().commit()') {
-          expect(txId, 'tx-123');
-          expect(
-              request.headers.value(Connection.transactionIdHeader), 'tx-123');
-          request.response.headers
-              .set(Connection.transactionIdHeader, 'tx-123');
-          request.response.add(_response(const []));
-        } else {
-          fail('Unexpected gremlin request: $gremlin');
-        }
-        await request.response.close();
-      });
-
-      final connection = DriverRemoteConnection(
-        'http://${server.address.host}:${server.port}/gremlin',
-        const ConnectionOptions(traversalSource: 'gtx'),
-      );
-
-      final tx = connection.tx();
-      final gtx = await tx.begin();
-      expect(identical(gtx.tx(), tx), isTrue);
-      final count = await gtx.V().count().next<int>();
-      await tx.commit();
-      await connection.close();
-
-      expect(count, 1);
-      expect(tx.isOpen, isFalse);
-      expect(seen, hasLength(3));
-    });
+        expect(count, 1);
+        expect(tx.isOpen, isFalse);
+        expect(seen, hasLength(3));
+      },
+    );
 
     test('begin falls back to transactionId response header', () async {
       final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
@@ -165,13 +190,21 @@ void main() {
         );
         final gremlin = _RequestReader(body.takeBytes()).readGremlin();
 
-        request.response.headers.contentType =
-            ContentType('application', 'vnd.graphbinary-v4.0');
-        request.response.headers
-            .set(Connection.transactionIdHeader, 'tx-header-only');
+        request.response.headers.contentType = ContentType(
+          'application',
+          'vnd.graphbinary-v4.0',
+        );
+        request.response.headers.set(
+          Connection.transactionIdHeader,
+          'tx-header-only',
+        );
 
         if (gremlin == 'g.tx().begin()') {
-          request.response.add(_response([_typedMap({'notTransactionId': 'x'})]));
+          request.response.add(
+            _response([
+              _typedMap({'notTransactionId': 'x'}),
+            ]),
+          );
         } else if (gremlin == 'g.tx().commit()') {
           request.response.add(_response(const []));
         } else {
@@ -199,12 +232,18 @@ void main() {
       server.listen((request) async {
         await request.drain();
         request.response.statusCode = 400;
-        request.response.headers.contentType =
-            ContentType('application', 'vnd.graphbinary-v4.0');
-        request.response.add(_response(const [],
+        request.response.headers.contentType = ContentType(
+          'application',
+          'vnd.graphbinary-v4.0',
+        );
+        request.response.add(
+          _response(
+            const [],
             statusCode: 400,
             statusMessage: 'Graph does not support transactions',
-            exception: 'TransactionException'));
+            exception: 'TransactionException',
+          ),
+        );
         await request.response.close();
       });
 
@@ -232,12 +271,20 @@ void main() {
         );
         final gremlin = _RequestReader(body.takeBytes()).readGremlin();
         seenGremlins.add(gremlin);
-        request.response.headers.contentType =
-            ContentType('application', 'vnd.graphbinary-v4.0');
-        request.response.headers
-            .set(Connection.transactionIdHeader, 'tx-close');
+        request.response.headers.contentType = ContentType(
+          'application',
+          'vnd.graphbinary-v4.0',
+        );
+        request.response.headers.set(
+          Connection.transactionIdHeader,
+          'tx-close',
+        );
         if (gremlin == 'g.tx().begin()') {
-          request.response.add(_response([_typedMap({'transactionId': 'tx-close'})]));
+          request.response.add(
+            _response([
+              _typedMap({'transactionId': 'tx-close'}),
+            ]),
+          );
         } else if (gremlin == 'g.tx().rollback()') {
           request.response.add(_response(const []));
         } else {
@@ -268,12 +315,19 @@ void main() {
         );
         final gremlin = _RequestReader(body.takeBytes()).readGremlin();
         expect(gremlin, 'g.tx().begin()');
-        request.response.headers.contentType =
-            ContentType('application', 'vnd.graphbinary-v4.0');
-        request.response.headers
-            .set(Connection.transactionIdHeader, 'tx-manual');
-        request.response
-            .add(_response([_typedMap({'transactionId': 'tx-manual'})]));
+        request.response.headers.contentType = ContentType(
+          'application',
+          'vnd.graphbinary-v4.0',
+        );
+        request.response.headers.set(
+          Connection.transactionIdHeader,
+          'tx-manual',
+        );
+        request.response.add(
+          _response([
+            _typedMap({'transactionId': 'tx-manual'}),
+          ]),
+        );
         await request.response.close();
       });
 
@@ -299,7 +353,9 @@ void main() {
 
       expect(() => tx.addTransactionListener((_) {}), throwsUnsupportedError);
       expect(
-          () => tx.removeTransactionListener((_) {}), throwsUnsupportedError);
+        () => tx.removeTransactionListener((_) {}),
+        throwsUnsupportedError,
+      );
       expect(() => tx.clearTransactionListeners(), throwsUnsupportedError);
     });
 
@@ -321,13 +377,18 @@ void main() {
         final fields = reader.readFields();
         seenGremlins.add(gremlin);
 
-        request.response.headers.contentType =
-            ContentType('application', 'vnd.graphbinary-v4.0');
-        request.response.headers
-            .set(Connection.transactionIdHeader, 'tx-123');
+        request.response.headers.contentType = ContentType(
+          'application',
+          'vnd.graphbinary-v4.0',
+        );
+        request.response.headers.set(Connection.transactionIdHeader, 'tx-123');
 
         if (gremlin == 'g.tx().begin()') {
-          request.response.add(_response([_typedMap({'transactionId': 'tx-123'})]));
+          request.response.add(
+            _response([
+              _typedMap({'transactionId': 'tx-123'}),
+            ]),
+          );
         } else if (gremlin == 'g.V().count()') {
           firstTraversalSeen = true;
           await firstTraversalRelease.future;
@@ -382,14 +443,21 @@ void main() {
           (builder, chunk) => builder..add(chunk),
         );
         final gremlin = _RequestReader(body.takeBytes()).readGremlin();
-        request.response.headers.contentType =
-            ContentType('application', 'vnd.graphbinary-v4.0');
-        request.response.headers
-            .set(Connection.transactionIdHeader, 'tx-after-commit');
+        request.response.headers.contentType = ContentType(
+          'application',
+          'vnd.graphbinary-v4.0',
+        );
+        request.response.headers.set(
+          Connection.transactionIdHeader,
+          'tx-after-commit',
+        );
 
         if (gremlin == 'g.tx().begin()') {
           request.response.add(
-              _response([_typedMap({'transactionId': 'tx-after-commit'})]));
+            _response([
+              _typedMap({'transactionId': 'tx-after-commit'}),
+            ]),
+          );
         } else if (gremlin == 'g.tx().commit()') {
           request.response.add(_response(const []));
         } else {
@@ -420,14 +488,21 @@ void main() {
           (builder, chunk) => builder..add(chunk),
         );
         final gremlin = _RequestReader(body.takeBytes()).readGremlin();
-        request.response.headers.contentType =
-            ContentType('application', 'vnd.graphbinary-v4.0');
-        request.response.headers
-            .set(Connection.transactionIdHeader, 'tx-after-rollback');
+        request.response.headers.contentType = ContentType(
+          'application',
+          'vnd.graphbinary-v4.0',
+        );
+        request.response.headers.set(
+          Connection.transactionIdHeader,
+          'tx-after-rollback',
+        );
 
         if (gremlin == 'g.tx().begin()') {
           request.response.add(
-              _response([_typedMap({'transactionId': 'tx-after-rollback'})]));
+            _response([
+              _typedMap({'transactionId': 'tx-after-rollback'}),
+            ]),
+          );
         } else if (gremlin == 'g.tx().rollback()') {
           request.response.add(_response(const []));
         } else {
@@ -463,14 +538,21 @@ void main() {
         final fields = reader.readFields();
         seenGremlins.add(gremlin);
 
-        request.response.headers.contentType =
-            ContentType('application', 'vnd.graphbinary-v4.0');
-        request.response.headers
-            .set(Connection.transactionIdHeader, 'tx-dedicated');
+        request.response.headers.contentType = ContentType(
+          'application',
+          'vnd.graphbinary-v4.0',
+        );
+        request.response.headers.set(
+          Connection.transactionIdHeader,
+          'tx-dedicated',
+        );
 
         if (gremlin == 'g.tx().begin()') {
-          request.response
-              .add(_response([_typedMap({'transactionId': 'tx-dedicated'})]));
+          request.response.add(
+            _response([
+              _typedMap({'transactionId': 'tx-dedicated'}),
+            ]),
+          );
         } else if (gremlin == 'g.V().count()') {
           expect(fields['transactionId'], 'tx-dedicated');
           request.response.add(_response([_int32(1)]));
@@ -512,8 +594,12 @@ class _RecordedRequest {
   _RecordedRequest({required this.headers, required this.body});
 }
 
-Uint8List _response(List<Uint8List> values,
-    {int statusCode = 200, String? statusMessage = 'OK', String? exception}) {
+Uint8List _response(
+  List<Uint8List> values, {
+  int statusCode = 200,
+  String? statusMessage = 'OK',
+  String? exception,
+}) {
   final b = _Bytes();
   b.u8(0x84);
   b.u8(0x00);
@@ -591,8 +677,8 @@ class _RequestReader {
   final Uint8List _bytes;
 
   _RequestReader(Uint8List bytes)
-      : _bytes = bytes,
-        _data = ByteData.sublistView(bytes);
+    : _bytes = bytes,
+      _data = ByteData.sublistView(bytes);
 
   Map<String, dynamic> readFields() {
     var offset = 0;
@@ -664,6 +750,7 @@ class _RequestReader {
       return value;
     }
     throw UnsupportedError(
-        'Unsupported request field type 0x${typeCode.toRadixString(16)}');
+      'Unsupported request field type 0x${typeCode.toRadixString(16)}',
+    );
   }
 }

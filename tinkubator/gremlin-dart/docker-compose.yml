@@ -43,16 +43,18 @@ services:
 
   gremlin-dart-integration-tests:
     container_name: gremlin-dart-integration-tests
-    image: dart:stable
+    image: dart:${DART_VERSION:-3.14}
+    # Unlike the other GLVs' compose files, docker/gremlin-test-server is not mounted here: nothing in
+    # gremlin-dart reads it, and the mount would leave a root-owned empty directory in the source tree.
     volumes:
       - .:/dart_app
       - ../../gremlin-test/src/main/resources/org/apache/tinkerpop/gremlin/test/features:/gremlin-test
-      - ../../docker/gremlin-test-server:/dart_app/gremlin-test-server
     environment:
       - GREMLIN_SERVER_URL=http://gremlin-server-test-dart:45940/gremlin
+      - CUCUMBER_FEATURE_FOLDER=/gremlin-test
     working_dir: /dart_app
     command: >
-      bash -c "dart pub get
+      bash -c "dart pub get --enforce-lockfile
       && dart test test/unit/
       && dart test test/feature/ --timeout=120s
       && echo 'Running examples...'

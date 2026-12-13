@@ -32,8 +32,8 @@ class GremlinLang {
   final List<OptionsStrategy> _optionsStrategies;
 
   GremlinLang([GremlinLang? toClone])
-      : _gremlin = toClone?._gremlin ?? '',
-        _optionsStrategies = List.of(toClone?._optionsStrategies ?? []);
+    : _gremlin = toClone?._gremlin ?? '',
+      _optionsStrategies = List.of(toClone?._optionsStrategies ?? []);
 
   List<OptionsStrategy> getOptionsStrategies() => _optionsStrategies;
 
@@ -129,8 +129,9 @@ class GremlinLang {
       final name = arg.strategyName;
       final entries = arg.configuration.entries.toList();
       if (entries.isEmpty) return name;
-      final cfg =
-          entries.map((e) => '${e.key}:${_argAsString(e.value)}').join(',');
+      final cfg = entries
+          .map((e) => '${e.key}:${_argAsString(e.value)}')
+          .join(',');
       return 'new $name($cfg)';
     }
 
@@ -184,8 +185,9 @@ class GremlinLang {
   // -------------------------------------------------------------------------
 
   GremlinLang addStep(String name, [List<dynamic>? args]) {
-    final argsStr =
-        args != null && args.isNotEmpty ? args.map(_argAsString).join(',') : '';
+    final argsStr = args != null && args.isNotEmpty
+        ? args.map(_argAsString).join(',')
+        : '';
     _gremlin += '.$name($argsStr)';
     return this;
   }
@@ -215,15 +217,18 @@ class GremlinLang {
     // not string literals.  Every other TinkerPop driver (Go, JS, Python)
     // renders them this way; the server parser requires bare identifiers.
     if (name == 'withoutStrategies' && args != null) {
-      final names =
-          args.map(strategyNameOf).where((n) => n.isNotEmpty).join(',');
+      final names = args
+          .map(strategyNameOf)
+          .where((n) => n.isNotEmpty)
+          .join(',');
       if (names.isNotEmpty) {
         _gremlin += '.withoutStrategies($names)';
       }
       return this;
     }
-    final argsStr =
-        args != null && args.isNotEmpty ? args.map(_argAsString).join(',') : '';
+    final argsStr = args != null && args.isNotEmpty
+        ? args.map(_argAsString).join(',')
+        : '';
     _gremlin += '.$name($argsStr)';
     return this;
   }

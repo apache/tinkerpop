@@ -26,7 +26,11 @@ class ResponseError implements Exception {
   /// iterated here, after it has already sent HTTP 200.
   static void throwIfFailed(Map<String, dynamic>? status) {
     final code = status?['code'] as int?;
-    if (code == null || code == 0 || code == 200 || code == 204 || code == 206) {
+    if (code == null ||
+        code == 0 ||
+        code == 200 ||
+        code == 204 ||
+        code == 206) {
       return;
     }
     throw ResponseError(

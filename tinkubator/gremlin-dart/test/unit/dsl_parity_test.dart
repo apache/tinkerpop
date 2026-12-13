@@ -19,16 +19,16 @@ import 'package:test/test.dart';
 import 'package:uuid/uuid_value.dart';
 import 'dart:io';
 
-import '../../lib/process/anonymous_traversal.dart';
-import '../../lib/process/graph_traversal.dart';
-import '../../lib/process/traversal.dart';
-import '../../lib/process/traversal_strategy.dart';
-import '../../lib/structure/graph.dart';
-import '../../lib/structure/io/graph_binary/graph_binary_reader.dart';
-import '../../lib/structure/io/graph_binary/graph_binary_writer.dart';
+import 'package:gremlin_dart/process/anonymous_traversal.dart';
+import 'package:gremlin_dart/process/graph_traversal.dart';
+import 'package:gremlin_dart/process/traversal.dart';
+import 'package:gremlin_dart/process/traversal_strategy.dart';
+import 'package:gremlin_dart/structure/graph.dart';
+import 'package:gremlin_dart/structure/io/graph_binary/graph_binary_reader.dart';
+import 'package:gremlin_dart/structure/io/graph_binary/graph_binary_writer.dart';
 
 void main() {
-  GraphTraversalSource _g() =>
+  GraphTraversalSource g() =>
       GraphTraversalSource(Graph(), TraversalStrategies());
 
   // ---------------------------------------------------------------------------
@@ -36,49 +36,60 @@ void main() {
   // ---------------------------------------------------------------------------
   group('GraphTraversalSource.withoutStrategies', () {
     test('produces withoutStrategies source step with unquoted class name', () {
-      final gs = _g().withoutStrategies(['ConnectiveStrategy']);
+      final gs = g().withoutStrategies(['ConnectiveStrategy']);
       final gremlin = gs.gremlinLang.getGremlin();
       // Strategy names must be bare identifiers, not quoted strings.
       expect(gremlin, contains('withoutStrategies(ConnectiveStrategy)'));
       expect(gremlin, isNot(contains("'ConnectiveStrategy'")));
     });
 
-    test('multiple strategy names are unquoted identifiers separated by commas',
-        () {
-      final gs =
-          _g().withoutStrategies(['ReadOnlyStrategy', 'OptionsStrategy']);
-      final gremlin = gs.gremlinLang.getGremlin();
-      expect(gremlin,
-          contains('withoutStrategies(ReadOnlyStrategy,OptionsStrategy)'));
-      expect(gremlin, isNot(contains("'ReadOnlyStrategy'")));
-      expect(gremlin, isNot(contains("'OptionsStrategy'")));
-    });
+    test(
+      'multiple strategy names are unquoted identifiers separated by commas',
+      () {
+        final gs = g().withoutStrategies([
+          'ReadOnlyStrategy',
+          'OptionsStrategy',
+        ]);
+        final gremlin = gs.gremlinLang.getGremlin();
+        expect(
+          gremlin,
+          contains('withoutStrategies(ReadOnlyStrategy,OptionsStrategy)'),
+        );
+        expect(gremlin, isNot(contains("'ReadOnlyStrategy'")));
+        expect(gremlin, isNot(contains("'OptionsStrategy'")));
+      },
+    );
 
     test('does not mutate original source', () {
-      final base = _g();
+      final base = g();
       final gs1 = base.withoutStrategies(['ConnectiveStrategy']);
       final gs2 = base.withoutStrategies(['ReadOnlyStrategy']);
-      expect(gs1.gremlinLang.getGremlin(),
-          isNot(equals(gs2.gremlinLang.getGremlin())));
       expect(
-          base.gremlinLang.getGremlin(), isNot(contains('withoutStrategies')));
+        gs1.gremlinLang.getGremlin(),
+        isNot(equals(gs2.gremlinLang.getGremlin())),
+      );
+      expect(
+        base.gremlinLang.getGremlin(),
+        isNot(contains('withoutStrategies')),
+      );
     });
 
     test('can be chained with traversal steps', () {
-      final t = _g().withoutStrategies(['ConnectiveStrategy']).V();
+      final t = g().withoutStrategies(['ConnectiveStrategy']).V();
       expect(t.gremlinLang.getGremlin(), contains('V()'));
     });
 
     test('can be combined with withStrategies', () {
-      final gs = _g().withStrategies([ReadOnlyStrategy()]).withoutStrategies(
-          ['EarlyLimitStrategy']);
+      final gs = g().withStrategies([ReadOnlyStrategy()]).withoutStrategies([
+        'EarlyLimitStrategy',
+      ]);
       final gremlin = gs.gremlinLang.getGremlin();
       expect(gremlin, contains('withStrategies'));
       expect(gremlin, contains('withoutStrategies(EarlyLimitStrategy)'));
     });
 
     test('empty list produces no withoutStrategies step', () {
-      final gs = _g().withoutStrategies([]);
+      final gs = g().withoutStrategies([]);
       final gremlin = gs.gremlinLang.getGremlin();
       expect(gremlin, isNot(contains('withoutStrategies')));
     });
@@ -103,12 +114,14 @@ void main() {
       expect(scenario.group(0), contains("g.V().values('map')"));
     });
 
-    test('generated null inject scenario preserves explicit null arguments',
-        () {
-      final generated = File('test/feature/gremlin.dart').readAsStringSync();
-      expect(generated, contains('g_injectXnull_1_3_nullX'));
-      expect(generated, contains('g.inject(null, GInt(1), GInt(3), null)'));
-    });
+    test(
+      'generated null inject scenario preserves explicit null arguments',
+      () {
+        final generated = File('test/feature/gremlin.dart').readAsStringSync();
+        expect(generated, contains('g_injectXnull_1_3_nullX'));
+        expect(generated, contains('g.inject(null, GInt(1), GInt(3), null)'));
+      },
+    );
   });
 
   // ---------------------------------------------------------------------------
@@ -116,53 +129,74 @@ void main() {
   // ---------------------------------------------------------------------------
   group('Traversal vararg regressions', () {
     test('an empty map argument serializes as an empty map', () {
-      final gremlin = _g().mergeV(<String, dynamic>{}).gremlinLang.getGremlin();
+      final gremlin = g().mergeV(<String, dynamic>{}).gremlinLang.getGremlin();
       expect(gremlin, 'g.mergeV([:])');
       expect(gremlin, isNot(contains('null:null')));
     });
 
     test('withSack two-argument form is not serialized as a nested list', () {
-      final gremlin =
-          _g().withSack(GInt(1), operator_.sum).V().gremlinLang.getGremlin();
+      final gremlin = g()
+          .withSack(GInt(1), operator_.sum)
+          .V()
+          .gremlinLang
+          .getGremlin();
       expect(gremlin, 'g.withSack(1,Operator.sum).V()');
       expect(gremlin, isNot(contains('[1,Operator.sum]')));
     });
 
     test('source inject preserves explicit nulls between values', () {
-      final gremlin = _g().inject(null, GInt(1), null).gremlinLang.getGremlin();
+      final gremlin = g().inject(null, GInt(1), null).gremlinLang.getGremlin();
       expect(gremlin, 'g.inject(null,1,null)');
     });
 
     test('has preserves an explicit null value argument', () {
-      expect(_g().V().has('name', null).gremlinLang.getGremlin(),
-          "g.V().has('name',null)");
+      expect(
+        g().V().has('name', null).gremlinLang.getGremlin(),
+        "g.V().has('name',null)",
+      );
       expect(Anon.has('name').gremlinLang.getGremlin('__'), "__.has('name')");
-      expect(Anon.has('name', null).gremlinLang.getGremlin('__'),
-          "__.has('name',null)");
+      expect(
+        Anon.has('name', null).gremlinLang.getGremlin('__'),
+        "__.has('name',null)",
+      );
     });
 
     test('with preserves an explicit null value argument', () {
-      expect(_g().V().with_('option').gremlinLang.getGremlin(),
-          "g.V().with('option')");
-      expect(_g().V().with_('option', null).gremlinLang.getGremlin(),
-          "g.V().with('option',null)");
+      expect(
+        g().V().with_('option').gremlinLang.getGremlin(),
+        "g.V().with('option')",
+      );
+      expect(
+        g().V().with_('option', null).gremlinLang.getGremlin(),
+        "g.V().with('option',null)",
+      );
 
-      final source = _g().with_('option', null);
+      final source = g().with_('option', null);
       final options = source.gremlinLang.getOptionsStrategies();
       expect(options.single.configuration['option'], isNull);
     });
 
     test('collection steps preserve an explicit null second argument', () {
-      expect(_g().V().combine(scope.local, null).gremlinLang.getGremlin(),
-          'g.V().combine(Scope.local,null)');
-      expect(_g().V().difference(scope.local, null).gremlinLang.getGremlin(),
-          'g.V().difference(Scope.local,null)');
-      expect(_g().V().intersect(scope.local, null).gremlinLang.getGremlin(),
-          'g.V().intersect(Scope.local,null)');
-      expect(_g().V().merge_(scope.local, null).gremlinLang.getGremlin(),
-          'g.V().merge(Scope.local,null)');
-      expect(_g().V().product(scope.local, null).gremlinLang.getGremlin(),
-          'g.V().product(Scope.local,null)');
+      expect(
+        g().V().combine(scope.local, null).gremlinLang.getGremlin(),
+        'g.V().combine(Scope.local,null)',
+      );
+      expect(
+        g().V().difference(scope.local, null).gremlinLang.getGremlin(),
+        'g.V().difference(Scope.local,null)',
+      );
+      expect(
+        g().V().intersect(scope.local, null).gremlinLang.getGremlin(),
+        'g.V().intersect(Scope.local,null)',
+      );
+      expect(
+        g().V().merge_(scope.local, null).gremlinLang.getGremlin(),
+        'g.V().merge(Scope.local,null)',
+      );
+      expect(
+        g().V().product(scope.local, null).gremlinLang.getGremlin(),
+        'g.V().product(Scope.local,null)',
+      );
       expect(
         Anon.intersect(scope.local, null).gremlinLang.getGremlin('__'),
         '__.intersect(Scope.local,null)',
@@ -171,28 +205,25 @@ void main() {
 
     test('collection steps preserve a single list argument', () {
       expect(
-        _g().V().combine(['a', 'b']).gremlinLang.getGremlin(),
+        g().V().combine(['a', 'b']).gremlinLang.getGremlin(),
         "g.V().combine(['a','b'])",
       );
       expect(
-        _g().V().difference(['a', 'b']).gremlinLang.getGremlin(),
+        g().V().difference(['a', 'b']).gremlinLang.getGremlin(),
         "g.V().difference(['a','b'])",
       );
     });
 
     test('map steps preserve explicit null varargs', () {
       expect(
-        _g().V().elementMap('name', 'age', null).gremlinLang.getGremlin(),
+        g().V().elementMap('name', 'age', null).gremlinLang.getGremlin(),
         "g.V().elementMap('name','age',null)",
       );
       expect(
-        _g().V().valueMap('name', 'age', null).gremlinLang.getGremlin(),
+        g().V().valueMap('name', 'age', null).gremlinLang.getGremlin(),
         "g.V().valueMap('name','age',null)",
       );
-      expect(
-        Anon.elementMap().gremlinLang.getGremlin('__'),
-        '__.elementMap()',
-      );
+      expect(Anon.elementMap().gremlinLang.getGremlin('__'), '__.elementMap()');
       expect(
         Anon.valueMap(null).gremlinLang.getGremlin('__'),
         '__.valueMap(null)',
@@ -200,8 +231,11 @@ void main() {
     });
 
     test('anonymous inject preserves explicit nulls between values', () {
-      final gremlin =
-          Anon.inject(null, GInt(1), null).gremlinLang.getGremlin('__');
+      final gremlin = Anon.inject(
+        null,
+        GInt(1),
+        null,
+      ).gremlinLang.getGremlin('__');
       expect(gremlin, '__.inject(null,1,null)');
     });
 
@@ -214,67 +248,88 @@ void main() {
         '__.sideEffect(__.identity())',
       );
       expect(
-        Anon.property(cardinality.single, 'age', GInt(22))
-            .gremlinLang
-            .getGremlin('__'),
+        Anon.property(
+          cardinality.single,
+          'age',
+          GInt(22),
+        ).gremlinLang.getGremlin('__'),
         "__.property(Cardinality.single,'age',22)",
       );
     });
 
     test('single list argument remains a single list argument', () {
-      final gremlin = _g().inject([null, GInt(1)]).gremlinLang.getGremlin();
+      final gremlin = g().inject([null, GInt(1)]).gremlinLang.getGremlin();
       expect(gremlin, 'g.inject([null,1])');
     });
 
     test('an empty list argument is kept, not spread into no arguments', () {
-      expect(_g().V().hasId([]).gremlinLang.getGremlin(), 'g.V().hasId([])');
+      expect(g().V().hasId([]).gremlinLang.getGremlin(), 'g.V().hasId([])');
       // a non-empty lone list is still spread into varargs
       expect(
-          _g().V().hasId([1, 2]).gremlinLang.getGremlin(), 'g.V().hasId(1,2)');
+        g().V().hasId([1, 2]).gremlinLang.getGremlin(),
+        'g.V().hasId(1,2)',
+      );
     });
 
     test('newly widened steps accept their full generated arity', () {
-      expect(_g().V(1, 2, 3, 4).gremlinLang.getGremlin(), 'g.V(1,2,3,4)');
-      expect(_g().V().to(direction.OUT, 'knows').gremlinLang.getGremlin(),
-          "g.V().to(Direction.OUT,'knows')");
-      expect(Anon.repeat('a', Anon.out()).gremlinLang.getGremlin('__'),
-          "__.repeat('a',__.out())");
+      expect(g().V(1, 2, 3, 4).gremlinLang.getGremlin(), 'g.V(1,2,3,4)');
+      expect(
+        g().V().to(direction.OUT, 'knows').gremlinLang.getGremlin(),
+        "g.V().to(Direction.OUT,'knows')",
+      );
+      expect(
+        Anon.repeat('a', Anon.out()).gremlinLang.getGremlin('__'),
+        "__.repeat('a',__.out())",
+      );
     });
 
     test('withStrategies and withoutStrategies accept varargs or a list', () {
-      expect(_g().withStrategies(ReadOnlyStrategy()).gremlinLang.getGremlin(),
-          'g.withStrategies(ReadOnlyStrategy)');
       expect(
-          _g()
-              .withStrategies(SubgraphStrategy(
-                  vertices: Anon.has('name'), checkAdjacentVertices: false))
-              .gremlinLang
-              .getGremlin(),
-          "g.withStrategies(new SubgraphStrategy(vertices:__.has('name'),checkAdjacentVertices:false))");
+        g().withStrategies(ReadOnlyStrategy()).gremlinLang.getGremlin(),
+        'g.withStrategies(ReadOnlyStrategy)',
+      );
+      expect(
+        g()
+            .withStrategies(
+              SubgraphStrategy(
+                vertices: Anon.has('name'),
+                checkAdjacentVertices: false,
+              ),
+            )
+            .gremlinLang
+            .getGremlin(),
+        "g.withStrategies(new SubgraphStrategy(vertices:__.has('name'),checkAdjacentVertices:false))",
+      );
       // The list form remains supported alongside varargs.
-      expect(_g().withStrategies([ReadOnlyStrategy()]).gremlinLang.getGremlin(),
-          'g.withStrategies(ReadOnlyStrategy)');
+      expect(
+        g().withStrategies([ReadOnlyStrategy()]).gremlinLang.getGremlin(),
+        'g.withStrategies(ReadOnlyStrategy)',
+      );
       // a strategy class may be passed directly, as generated code does
       expect(
-          _g().withoutStrategies(RepeatUnrollStrategy).gremlinLang.getGremlin(),
-          'g.withoutStrategies(RepeatUnrollStrategy)');
+        g().withoutStrategies(RepeatUnrollStrategy).gremlinLang.getGremlin(),
+        'g.withoutStrategies(RepeatUnrollStrategy)',
+      );
       expect(
-        _g().withoutStrategies(SeedStrategy).gremlinLang.getGremlin(),
+        g().withoutStrategies(SeedStrategy).gremlinLang.getGremlin(),
         'g.withoutStrategies(SeedStrategy)',
       );
       expect(
-        () => _g().withoutStrategies(DateTime).gremlinLang.getGremlin(),
+        () => g().withoutStrategies(DateTime).gremlinLang.getGremlin(),
         throwsArgumentError,
       );
     });
 
     test(
-        'withoutStrategies ignores empty names rather than emitting a trailing comma',
-        () {
-      expect(_g().withoutStrategies('A', '').gremlinLang.getGremlin(),
-          'g.withoutStrategies(A)');
-      expect(_g().withoutStrategies('').gremlinLang.getGremlin(), 'g');
-    });
+      'withoutStrategies ignores empty names rather than emitting a trailing comma',
+      () {
+        expect(
+          g().withoutStrategies('A', '').gremlinLang.getGremlin(),
+          'g.withoutStrategies(A)',
+        );
+        expect(g().withoutStrategies('').gremlinLang.getGremlin(), 'g');
+      },
+    );
 
     test('asPlainInt unwraps GInt/GLong for driver-side option values', () {
       // OptionsStrategy(evaluationTimeout: GInt(500)) used to throw a TypeError
@@ -295,9 +350,10 @@ void main() {
 
     test('generated feature traversal catalog does not regress', () {
       final generated = File('test/feature/gremlin.dart').readAsStringSync();
-      final count = RegExp(r"^  '[^']+': <Function>\[", multiLine: true)
-          .allMatches(generated)
-          .length;
+      final count = RegExp(
+        r"^  '[^']+':\s*<Function>\[",
+        multiLine: true,
+      ).allMatches(generated).length;
       expect(count, greaterThanOrEqualTo(2100));
     });
 
@@ -308,30 +364,34 @@ void main() {
     });
 
     test('merge source steps distinguish an omitted argument from null', () {
-      expect(_g().mergeV().gremlinLang.getGremlin(), 'g.mergeV()');
-      expect(_g().mergeV(null).gremlinLang.getGremlin(), 'g.mergeV(null)');
-      expect(_g().mergeE().gremlinLang.getGremlin(), 'g.mergeE()');
-      expect(_g().mergeE(null).gremlinLang.getGremlin(), 'g.mergeE(null)');
+      expect(g().mergeV().gremlinLang.getGremlin(), 'g.mergeV()');
+      expect(g().mergeV(null).gremlinLang.getGremlin(), 'g.mergeV(null)');
+      expect(g().mergeE().gremlinLang.getGremlin(), 'g.mergeE()');
+      expect(g().mergeE(null).gremlinLang.getGremlin(), 'g.mergeE(null)');
     });
 
     test('merge traversal steps preserve an explicit null argument', () {
       expect(
-          _g().V().mergeV(null).gremlinLang.getGremlin(), 'g.V().mergeV(null)');
+        g().V().mergeV(null).gremlinLang.getGremlin(),
+        'g.V().mergeV(null)',
+      );
       expect(
-          _g().V().mergeE(null).gremlinLang.getGremlin(), 'g.V().mergeE(null)');
+        g().V().mergeE(null).gremlinLang.getGremlin(),
+        'g.V().mergeE(null)',
+      );
     });
 
     test('UUID values serialize as Gremlin UUID literals', () {
       final uuid = UuidValue.fromString('f47af10b-58cc-4372-a567-0f02b2f3d479');
       expect(
-        _g().inject(uuid).gremlinLang.getGremlin(),
+        g().inject(uuid).gremlinLang.getGremlin(),
         'g.inject(UUID("f47af10b-58cc-4372-a567-0f02b2f3d479"))',
       );
     });
 
     test('nested merge cardinality values are preserved', () {
       expect(
-        _g()
+        g()
             .mergeV({'name': 'marko'})
             .option(merge.onMatch, {'age': cardinality.list(GInt(33))})
             .gremlinLang
@@ -342,11 +402,11 @@ void main() {
 
     test('enum keys in merge maps serialize as parenthesized keys', () {
       expect(
-        _g()
+        g()
             .mergeE({
               t.label: 'self',
               direction.OUT: merge.outV,
-              direction.IN: merge.inV
+              direction.IN: merge.inV,
             })
             .gremlinLang
             .getGremlin(),
@@ -356,7 +416,7 @@ void main() {
 
     test('cardinality values serialize as Gremlin cardinality literals', () {
       expect(
-        _g()
+        g()
             .mergeV({'name': 'alice'})
             .option(merge.onCreate, {'age': cardinality.single(GInt(81))})
             .gremlinLang
@@ -371,28 +431,30 @@ void main() {
   // ---------------------------------------------------------------------------
   group('GraphTraversal.disjunct', () {
     test('produces disjunct step with list argument', () {
-      final t = _g().V().fold().disjunct(['marko', 'vadas']);
+      final t = g().V().fold().disjunct(['marko', 'vadas']);
       expect(t.gremlinLang.getGremlin(), contains('disjunct'));
     });
 
     test('produces disjunct step with anonymous traversal argument', () {
-      final t = _g().V().fold().disjunct(Anon.V().fold());
+      final t = g().V().fold().disjunct(Anon.V().fold());
       expect(t.gremlinLang.getGremlin(), contains('disjunct'));
     });
 
     test('disjunct is chainable', () {
-      final t = _g().V().fold().disjunct(['x']).count(scope.local);
+      final t = g().V().fold().disjunct(['x']).count(scope.local);
       final gremlin = t.gremlinLang.getGremlin();
       expect(gremlin, contains('disjunct'));
       expect(gremlin, contains('count'));
     });
 
     test('does not mutate parent traversal', () {
-      final base = _g().V().fold();
+      final base = g().V().fold();
       final t1 = base.disjunct(['x']);
       final t2 = base.disjunct(['y']);
-      expect(t1.gremlinLang.getGremlin(),
-          isNot(equals(t2.gremlinLang.getGremlin())));
+      expect(
+        t1.gremlinLang.getGremlin(),
+        isNot(equals(t2.gremlinLang.getGremlin())),
+      );
     });
   });
 
@@ -462,8 +524,11 @@ void main() {
       for (var cp = 0x20; cp <= 0x7E; cp++) {
         final bytes = writer.encodeValue(GChar(cp));
         final result = reader.decodeValue(bytes);
-        expect(result, equals(String.fromCharCode(cp)),
-            reason: 'code point 0x${cp.toRadixString(16)} failed');
+        expect(
+          result,
+          equals(String.fromCharCode(cp)),
+          reason: 'code point 0x${cp.toRadixString(16)} failed',
+        );
       }
     });
   });

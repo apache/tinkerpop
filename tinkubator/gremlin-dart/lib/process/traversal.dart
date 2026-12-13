@@ -31,7 +31,7 @@ class Traversal {
   Future<void>? _strategiesApplied;
 
   Traversal(this.graph, this.traversalStrategies, [GremlinLang? gremlinLang])
-      : gremlinLang = gremlinLang ?? GremlinLang();
+    : gremlinLang = gremlinLang ?? GremlinLang();
 
   GremlinLang getGremlinLang() => gremlinLang;
 
@@ -109,8 +109,7 @@ class P {
     dynamic d = _predicateUnspecified,
     dynamic e = _predicateUnspecified,
     dynamic f = _predicateUnspecified,
-  ]) =>
-      P('within', _normalizePredicateArgs([a, b, c, d, e, f]), null);
+  ]) => P('within', _normalizePredicateArgs([a, b, c, d, e, f]), null);
   static P without([
     dynamic a = _predicateUnspecified,
     dynamic b = _predicateUnspecified,
@@ -118,8 +117,7 @@ class P {
     dynamic d = _predicateUnspecified,
     dynamic e = _predicateUnspecified,
     dynamic f = _predicateUnspecified,
-  ]) =>
-      P('without', _normalizePredicateArgs([a, b, c, d, e, f]), null);
+  ]) => P('without', _normalizePredicateArgs([a, b, c, d, e, f]), null);
   static P between(dynamic a, dynamic b) => P('between', a, b);
   static P eq(dynamic a) => P('eq', a, null);
   static P neq(dynamic a) => P('neq', a, null);
@@ -295,52 +293,80 @@ class GremlinRawLiteral {
 
 EnumValue _e(String type, String name) => EnumValue(type, name);
 
-final barrier = (normSack: _e('Barrier', 'normSack'),);
+final barrier = (normSack: _e('Barrier', 'normSack'));
 final cardinality = (
   list: _e('Cardinality', 'list'),
   set_: _e('Cardinality', 'set'),
   single: _e('Cardinality', 'single'),
 );
-final column = (
-  keys: _e('Column', 'keys'),
-  values: _e('Column', 'values'),
-);
+final column = (keys: _e('Column', 'keys'), values: _e('Column', 'values'));
 final direction = (
+  // ignore: non_constant_identifier_names
   BOTH: _e('Direction', 'BOTH'),
+  // ignore: non_constant_identifier_names
   IN: _e('Direction', 'IN'),
+  // ignore: non_constant_identifier_names
   OUT: _e('Direction', 'OUT'),
   both: _e('Direction', 'BOTH'),
   in_: _e('Direction', 'IN'),
   out: _e('Direction', 'OUT'),
 );
 final gtype = (
+  // ignore: non_constant_identifier_names
   BOOLEAN: _e('GType', 'BOOLEAN'),
+  // ignore: non_constant_identifier_names
   BIGDECIMAL: _e('GType', 'BIGDECIMAL'),
+  // ignore: non_constant_identifier_names
   BIGINT: _e('GType', 'BIGINT'),
+  // ignore: non_constant_identifier_names
   BINARY: _e('GType', 'BINARY'),
+  // ignore: non_constant_identifier_names
   BYTE: _e('GType', 'BYTE'),
+  // ignore: non_constant_identifier_names
   CHAR: _e('GType', 'CHAR'),
+  // ignore: non_constant_identifier_names
   DATETIME: _e('GType', 'DATETIME'),
+  // ignore: non_constant_identifier_names
   DOUBLE: _e('GType', 'DOUBLE'),
+  // ignore: non_constant_identifier_names
   DURATION: _e('GType', 'DURATION'),
+  // ignore: non_constant_identifier_names
   FLOAT: _e('GType', 'FLOAT'),
+  // ignore: non_constant_identifier_names
   GRAPH: _e('GType', 'GRAPH'),
+  // ignore: non_constant_identifier_names
   INTEGER: _e('GType', 'INTEGER'),
+  // ignore: non_constant_identifier_names
   INT: _e('GType', 'INT'),
+  // ignore: non_constant_identifier_names
   LIST: _e('GType', 'LIST'),
+  // ignore: non_constant_identifier_names
   LONG: _e('GType', 'LONG'),
+  // ignore: non_constant_identifier_names
   MAP: _e('GType', 'MAP'),
+  // ignore: non_constant_identifier_names
   NULL: _e('GType', 'NULL'),
+  // ignore: non_constant_identifier_names
   PATH: _e('GType', 'PATH'),
+  // ignore: non_constant_identifier_names
   PROPERTY: _e('GType', 'PROPERTY'),
+  // ignore: non_constant_identifier_names
   SET: _e('GType', 'SET'),
+  // ignore: non_constant_identifier_names
   SHORT: _e('GType', 'SHORT'),
+  // ignore: non_constant_identifier_names
   STRING: _e('GType', 'STRING'),
+  // ignore: non_constant_identifier_names
   TREE: _e('GType', 'TREE'),
+  // ignore: non_constant_identifier_names
   UUID: _e('GType', 'UUID'),
+  // ignore: non_constant_identifier_names
   VPROPERTY: _e('GType', 'VPROPERTY'),
+  // ignore: non_constant_identifier_names
   VERTEX: _e('GType', 'VERTEX'),
+  // ignore: non_constant_identifier_names
   VERTEXPROPERTY: _e('GType', 'VERTEXPROPERTY'),
+  // ignore: non_constant_identifier_names
   EDGE: _e('GType', 'EDGE'),
 );
 final dt = (
@@ -379,10 +405,7 @@ final pop = (
   last: _e('Pop', 'last'),
   mixed: _e('Pop', 'mixed'),
 );
-final scope = (
-  global: _e('Scope', 'global'),
-  local: _e('Scope', 'local'),
-);
+final scope = (global: _e('Scope', 'global'), local: _e('Scope', 'local'));
 final t = (
   id: _e('T', 'id'),
   key: _e('T', 'key'),
@@ -410,8 +433,10 @@ const withOptions = (
   map: 1,
   map_: 1,
 );
+// ignore: constant_identifier_names
 const WithOptions = withOptions;
 
+// ignore: constant_identifier_names
 const IO = (
   reader: '~tinkerpop.io.reader',
   writer: '~tinkerpop.io.writer',

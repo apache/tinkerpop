@@ -72,7 +72,7 @@ class EnvironmentCredentialsProvider implements AwsCredentialsProvider {
   final Map<String, String> _env;
 
   EnvironmentCredentialsProvider([Map<String, String>? env])
-      : _env = env ?? io.Platform.environment;
+    : _env = env ?? io.Platform.environment;
 
   @override
   Future<AwsCredentials> resolve() async {
@@ -80,7 +80,8 @@ class EnvironmentCredentialsProvider implements AwsCredentialsProvider {
     final secret = _env['AWS_SECRET_ACCESS_KEY'] ?? '';
     if (id.isEmpty || secret.isEmpty) {
       throw StateError(
-          'AWS_ACCESS_KEY_ID and AWS_SECRET_ACCESS_KEY must be set in the environment');
+        'AWS_ACCESS_KEY_ID and AWS_SECRET_ACCESS_KEY must be set in the environment',
+      );
     }
     return AwsCredentials(
       accessKeyId: id,

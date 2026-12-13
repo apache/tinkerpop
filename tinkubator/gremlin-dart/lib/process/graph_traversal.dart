@@ -43,25 +43,29 @@ class GraphTraversalSource {
   ]) : gremlinLang = gremlinLang ?? GremlinLang();
 
   GraphTraversalSource _spawn([GremlinLang? gl]) => GraphTraversalSource(
-        graph,
-        TraversalStrategies(traversalStrategies),
-        gl ?? GremlinLang(gremlinLang),
-        remoteConnection,
-        traversalSource,
-      );
+    graph,
+    TraversalStrategies(traversalStrategies),
+    gl ?? GremlinLang(gremlinLang),
+    remoteConnection,
+    traversalSource,
+  );
 
   GraphTraversal _spawnTraversal(GremlinLang gl) =>
       GraphTraversal(graph, traversalStrategies, gl);
 
   // ---- Source modifiers ----------------------------------------------------
 
-  GraphTraversalSource withStrategies(dynamic first,
-      [dynamic second = _unspecified,
-      dynamic third = _unspecified,
-      dynamic fourth = _unspecified]) {
+  GraphTraversalSource withStrategies(
+    dynamic first, [
+    dynamic second = _unspecified,
+    dynamic third = _unspecified,
+    dynamic fourth = _unspecified,
+  ]) {
     final gl = GremlinLang(gremlinLang)
       ..addSource(
-          'withStrategies', _strategyArgs([first, second, third, fourth]));
+        'withStrategies',
+        _strategyArgs([first, second, third, fourth]),
+      );
     return _spawn(gl);
   }
 
@@ -69,13 +73,17 @@ class GraphTraversalSource {
   ///
   /// Strategy names should match the simple class name used by the server
   /// (e.g. `'ConnectiveStrategy'`, `'ReadOnlyStrategy'`).
-  GraphTraversalSource withoutStrategies(dynamic first,
-      [dynamic second = _unspecified,
-      dynamic third = _unspecified,
-      dynamic fourth = _unspecified]) {
+  GraphTraversalSource withoutStrategies(
+    dynamic first, [
+    dynamic second = _unspecified,
+    dynamic third = _unspecified,
+    dynamic fourth = _unspecified,
+  ]) {
     final gl = GremlinLang(gremlinLang)
       ..addSource(
-          'withoutStrategies', _strategyArgs([first, second, third, fourth]));
+        'withoutStrategies',
+        _strategyArgs([first, second, third, fourth]),
+      );
     return _spawn(gl);
   }
 
@@ -95,67 +103,85 @@ class GraphTraversalSource {
     return _spawn(gl);
   }
 
-  GraphTraversalSource withBulk(
-          [dynamic first = _unspecified, dynamic second = _unspecified]) =>
-      _spawn(GremlinLang(gremlinLang)
-        ..addSource('withBulk', _normalizeVarArgs([first, second])));
+  GraphTraversalSource withBulk([
+    dynamic first = _unspecified,
+    dynamic second = _unspecified,
+  ]) => _spawn(
+    GremlinLang(gremlinLang)
+      ..addSource('withBulk', _normalizeVarArgs([first, second])),
+  );
 
-  GraphTraversalSource withPath(
-          [dynamic first = _unspecified, dynamic second = _unspecified]) =>
-      _spawn(GremlinLang(gremlinLang)
-        ..addSource('withPath', _normalizeVarArgs([first, second])));
+  GraphTraversalSource withPath([
+    dynamic first = _unspecified,
+    dynamic second = _unspecified,
+  ]) => _spawn(
+    GremlinLang(gremlinLang)
+      ..addSource('withPath', _normalizeVarArgs([first, second])),
+  );
 
-  GraphTraversalSource withSack(
-          [dynamic first = _unspecified, dynamic second = _unspecified]) =>
-      _spawn(GremlinLang(gremlinLang)
-        ..addSource('withSack', _normalizeLiteralVarArgs([first, second])));
+  GraphTraversalSource withSack([
+    dynamic first = _unspecified,
+    dynamic second = _unspecified,
+  ]) => _spawn(
+    GremlinLang(gremlinLang)
+      ..addSource('withSack', _normalizeLiteralVarArgs([first, second])),
+  );
 
-  GraphTraversalSource withSideEffect(
-          [dynamic first = _unspecified,
-          dynamic second = _unspecified,
-          dynamic third = _unspecified]) =>
-      _spawn(GremlinLang(gremlinLang)
-        ..addSource(
-            'withSideEffect', _normalizeVarArgs([first, second, third])));
+  GraphTraversalSource withSideEffect([
+    dynamic first = _unspecified,
+    dynamic second = _unspecified,
+    dynamic third = _unspecified,
+  ]) => _spawn(
+    GremlinLang(gremlinLang)
+      ..addSource('withSideEffect', _normalizeVarArgs([first, second, third])),
+  );
 
   // ---- Spawn traversals ----------------------------------------------------
 
-  GraphTraversal V(
-          [dynamic first = _unspecified,
-          dynamic second = _unspecified,
-          dynamic third = _unspecified,
-          dynamic fourth = _unspecified,
-          dynamic fifth = _unspecified,
-          dynamic sixth = _unspecified]) =>
-      _spawnTraversal(GremlinLang(gremlinLang)
-        ..addStep('V',
-            _normalizeVarArgs([first, second, third, fourth, fifth, sixth])));
+  GraphTraversal V([
+    dynamic first = _unspecified,
+    dynamic second = _unspecified,
+    dynamic third = _unspecified,
+    dynamic fourth = _unspecified,
+    dynamic fifth = _unspecified,
+    dynamic sixth = _unspecified,
+  ]) => _spawnTraversal(
+    GremlinLang(gremlinLang)..addStep(
+      'V',
+      _normalizeVarArgs([first, second, third, fourth, fifth, sixth]),
+    ),
+  );
 
-  GraphTraversal E(
-          [dynamic first = _unspecified,
-          dynamic second = _unspecified,
-          dynamic third = _unspecified,
-          dynamic fourth = _unspecified,
-          dynamic fifth = _unspecified,
-          dynamic sixth = _unspecified]) =>
-      _spawnTraversal(GremlinLang(gremlinLang)
-        ..addStep('E',
-            _normalizeVarArgs([first, second, third, fourth, fifth, sixth])));
+  GraphTraversal E([
+    dynamic first = _unspecified,
+    dynamic second = _unspecified,
+    dynamic third = _unspecified,
+    dynamic fourth = _unspecified,
+    dynamic fifth = _unspecified,
+    dynamic sixth = _unspecified,
+  ]) => _spawnTraversal(
+    GremlinLang(gremlinLang)..addStep(
+      'E',
+      _normalizeVarArgs([first, second, third, fourth, fifth, sixth]),
+    ),
+  );
 
-  GraphTraversal addV([dynamic label]) =>
-      _spawnTraversal(GremlinLang(gremlinLang)
-        ..addStep('addV', label != null ? [label] : null));
+  GraphTraversal addV([dynamic label]) => _spawnTraversal(
+    GremlinLang(gremlinLang)..addStep('addV', label != null ? [label] : null),
+  );
 
   GraphTraversal addE(dynamic label) =>
       _spawnTraversal(GremlinLang(gremlinLang)..addStep('addE', [label]));
 
-  GraphTraversal mergeV([dynamic args = _unspecified]) =>
-      _spawnTraversal(GremlinLang(gremlinLang)
-        ..addStep('mergeV', args != _unspecified ? [args] : null));
+  GraphTraversal mergeV([dynamic args = _unspecified]) => _spawnTraversal(
+    GremlinLang(gremlinLang)
+      ..addStep('mergeV', args != _unspecified ? [args] : null),
+  );
 
-  GraphTraversal mergeE([dynamic args = _unspecified]) =>
-      _spawnTraversal(GremlinLang(gremlinLang)
-        ..addStep('mergeE', args != _unspecified ? [args] : null));
+  GraphTraversal mergeE([dynamic args = _unspecified]) => _spawnTraversal(
+    GremlinLang(gremlinLang)
+      ..addStep('mergeE', args != _unspecified ? [args] : null),
+  );
 
   GraphTraversal inject([
     dynamic a = _unspecified,
@@ -189,70 +215,79 @@ class GraphTraversalSource {
     dynamic ac = _unspecified,
     dynamic ad = _unspecified,
   ]) =>
-      _spawnTraversal(GremlinLang(gremlinLang)
-        ..addStep(
-            'inject',
-            _normalizeLiteralVarArgs([
-              a,
-              b,
-              c,
-              d,
-              e,
-              f,
-              g,
-              h,
-              i,
-              j,
-              k,
-              l,
-              m,
-              n,
-              o,
-              p,
-              q,
-              r,
-              s,
-              t,
-              u,
-              v,
-              w,
-              x,
-              y,
-              z,
-              aa,
-              ab,
-              ac,
-              ad
-            ])));
+      _spawnTraversal(
+        GremlinLang(gremlinLang)..addStep(
+          'inject',
+          _normalizeLiteralVarArgs([
+            a,
+            b,
+            c,
+            d,
+            e,
+            f,
+            g,
+            h,
+            i,
+            j,
+            k,
+            l,
+            m,
+            n,
+            o,
+            p,
+            q,
+            r,
+            s,
+            t,
+            u,
+            v,
+            w,
+            x,
+            y,
+            z,
+            aa,
+            ab,
+            ac,
+            ad,
+          ]),
+        ),
+      );
 
   GraphTraversal io(String file) =>
       _spawnTraversal(GremlinLang(gremlinLang)..addStep('io', [file]));
 
   GraphTraversal call_(String procedure, [List<dynamic>? args]) =>
       _spawnTraversal(
-          GremlinLang(gremlinLang)..addStep('call', [procedure, ...?args]));
+        GremlinLang(gremlinLang)..addStep('call', [procedure, ...?args]),
+      );
 
   GraphTraversal call([dynamic procedure, dynamic second, dynamic third]) =>
-      _spawnTraversal(GremlinLang(gremlinLang)
-        ..addStep(
-            'call',
-            procedure == null
-                ? null
-                : [
-                    procedure,
-                    if (second != null) second,
-                    if (third != null) third
-                  ]));
+      _spawnTraversal(
+        GremlinLang(gremlinLang)..addStep(
+          'call',
+          procedure == null
+              ? null
+              : [
+                  procedure,
+                  if (second != null) second,
+                  if (third != null) third,
+                ],
+        ),
+      );
 
-  GraphTraversal union(
-          [dynamic first, dynamic second, dynamic third, dynamic fourth]) =>
-      _spawnTraversal(GremlinLang(gremlinLang)
-        ..addStep(
-            'union',
-            first == null
-                ? null
-                : GraphTraversal._toTraversalList(
-                    first, second, third, fourth)));
+  GraphTraversal union([
+    dynamic first,
+    dynamic second,
+    dynamic third,
+    dynamic fourth,
+  ]) => _spawnTraversal(
+    GremlinLang(gremlinLang)..addStep(
+      'union',
+      first == null
+          ? null
+          : GraphTraversal._toTraversalList(first, second, third, fourth),
+    ),
+  );
 
   Transaction tx() {
     if (remoteConnection == null) {
@@ -270,7 +305,7 @@ List<dynamic> _strategyArgs(List<dynamic> args) {
   if (args.first is List) return List<dynamic>.from(args.first as List);
   return [
     for (final arg in args)
-      if (!identical(arg, _unspecified)) arg
+      if (!identical(arg, _unspecified)) arg,
   ];
 }
 
@@ -309,16 +344,19 @@ class GraphTraversal extends Traversal {
   GraphTraversal(super.graph, super.strategies, super.gl);
 
   GraphTraversal _step(String name, [List<dynamic>? args]) => GraphTraversal(
-      graph,
-      traversalStrategies,
-      GremlinLang(gremlinLang)..addStep(name, args));
+    graph,
+    traversalStrategies,
+    GremlinLang(gremlinLang)..addStep(name, args),
+  );
 
-  static List<dynamic> _toTraversalList(dynamic first,
-      [dynamic second,
-      dynamic third,
-      dynamic fourth,
-      dynamic fifth,
-      dynamic sixth]) {
+  static List<dynamic> _toTraversalList(
+    dynamic first, [
+    dynamic second,
+    dynamic third,
+    dynamic fourth,
+    dynamic fifth,
+    dynamic sixth,
+  ]) {
     if (first is List) return first;
     return [
       first,
@@ -346,25 +384,29 @@ class GraphTraversal extends Traversal {
 
   GraphTraversal constant(dynamic value) => _step('constant', [value]);
 
-  GraphTraversal V(
-          [dynamic first = _unspecified,
-          dynamic second = _unspecified,
-          dynamic third = _unspecified,
-          dynamic fourth = _unspecified,
-          dynamic fifth = _unspecified,
-          dynamic sixth = _unspecified]) =>
-      _step(
-          'V', _normalizeVarArgs([first, second, third, fourth, fifth, sixth]));
+  GraphTraversal V([
+    dynamic first = _unspecified,
+    dynamic second = _unspecified,
+    dynamic third = _unspecified,
+    dynamic fourth = _unspecified,
+    dynamic fifth = _unspecified,
+    dynamic sixth = _unspecified,
+  ]) => _step(
+    'V',
+    _normalizeVarArgs([first, second, third, fourth, fifth, sixth]),
+  );
 
-  GraphTraversal E(
-          [dynamic first = _unspecified,
-          dynamic second = _unspecified,
-          dynamic third = _unspecified,
-          dynamic fourth = _unspecified,
-          dynamic fifth = _unspecified,
-          dynamic sixth = _unspecified]) =>
-      _step(
-          'E', _normalizeVarArgs([first, second, third, fourth, fifth, sixth]));
+  GraphTraversal E([
+    dynamic first = _unspecified,
+    dynamic second = _unspecified,
+    dynamic third = _unspecified,
+    dynamic fourth = _unspecified,
+    dynamic fifth = _unspecified,
+    dynamic sixth = _unspecified,
+  ]) => _step(
+    'E',
+    _normalizeVarArgs([first, second, third, fourth, fifth, sixth]),
+  );
 
   GraphTraversal inject([
     dynamic a = _unspecified,
@@ -397,88 +439,89 @@ class GraphTraversal extends Traversal {
     dynamic ab = _unspecified,
     dynamic ac = _unspecified,
     dynamic ad = _unspecified,
-  ]) =>
-      _step(
-          'inject',
-          _normalizeLiteralVarArgs([
-            a,
-            b,
-            c,
-            d,
-            e,
-            f,
-            g,
-            h,
-            i,
-            j,
-            k,
-            l,
-            m,
-            n,
-            o,
-            p,
-            q,
-            r,
-            s,
-            t,
-            u,
-            v,
-            w,
-            x,
-            y,
-            z,
-            aa,
-            ab,
-            ac,
-            ad
-          ]));
+  ]) => _step(
+    'inject',
+    _normalizeLiteralVarArgs([
+      a,
+      b,
+      c,
+      d,
+      e,
+      f,
+      g,
+      h,
+      i,
+      j,
+      k,
+      l,
+      m,
+      n,
+      o,
+      p,
+      q,
+      r,
+      s,
+      t,
+      u,
+      v,
+      w,
+      x,
+      y,
+      z,
+      aa,
+      ab,
+      ac,
+      ad,
+    ]),
+  );
 
-  GraphTraversal to(dynamic toVertexOrDirection,
-          [dynamic first = _unspecified,
-          dynamic second = _unspecified,
-          dynamic third = _unspecified]) =>
-      _step(
-          'to',
-          _normalizeLiteralVarArgs(
-              [toVertexOrDirection, first, second, third]));
+  GraphTraversal to(
+    dynamic toVertexOrDirection, [
+    dynamic first = _unspecified,
+    dynamic second = _unspecified,
+    dynamic third = _unspecified,
+  ]) => _step(
+    'to',
+    _normalizeLiteralVarArgs([toVertexOrDirection, first, second, third]),
+  );
 
   GraphTraversal from_(dynamic fromVertex) => _step('from', [fromVertex]);
 
-  GraphTraversal out(
-          [dynamic first = _unspecified,
-          dynamic second = _unspecified,
-          dynamic third = _unspecified]) =>
-      _step('out', _normalizeVarArgs([first, second, third]));
+  GraphTraversal out([
+    dynamic first = _unspecified,
+    dynamic second = _unspecified,
+    dynamic third = _unspecified,
+  ]) => _step('out', _normalizeVarArgs([first, second, third]));
 
-  GraphTraversal in_(
-          [dynamic first = _unspecified,
-          dynamic second = _unspecified,
-          dynamic third = _unspecified]) =>
-      _step('in', _normalizeVarArgs([first, second, third]));
+  GraphTraversal in_([
+    dynamic first = _unspecified,
+    dynamic second = _unspecified,
+    dynamic third = _unspecified,
+  ]) => _step('in', _normalizeVarArgs([first, second, third]));
 
-  GraphTraversal both(
-          [dynamic first = _unspecified,
-          dynamic second = _unspecified,
-          dynamic third = _unspecified]) =>
-      _step('both', _normalizeVarArgs([first, second, third]));
+  GraphTraversal both([
+    dynamic first = _unspecified,
+    dynamic second = _unspecified,
+    dynamic third = _unspecified,
+  ]) => _step('both', _normalizeVarArgs([first, second, third]));
 
-  GraphTraversal outE(
-          [dynamic first = _unspecified,
-          dynamic second = _unspecified,
-          dynamic third = _unspecified]) =>
-      _step('outE', _normalizeVarArgs([first, second, third]));
+  GraphTraversal outE([
+    dynamic first = _unspecified,
+    dynamic second = _unspecified,
+    dynamic third = _unspecified,
+  ]) => _step('outE', _normalizeVarArgs([first, second, third]));
 
-  GraphTraversal inE(
-          [dynamic first = _unspecified,
-          dynamic second = _unspecified,
-          dynamic third = _unspecified]) =>
-      _step('inE', _normalizeVarArgs([first, second, third]));
+  GraphTraversal inE([
+    dynamic first = _unspecified,
+    dynamic second = _unspecified,
+    dynamic third = _unspecified,
+  ]) => _step('inE', _normalizeVarArgs([first, second, third]));
 
-  GraphTraversal bothE(
-          [dynamic first = _unspecified,
-          dynamic second = _unspecified,
-          dynamic third = _unspecified]) =>
-      _step('bothE', _normalizeVarArgs([first, second, third]));
+  GraphTraversal bothE([
+    dynamic first = _unspecified,
+    dynamic second = _unspecified,
+    dynamic third = _unspecified,
+  ]) => _step('bothE', _normalizeVarArgs([first, second, third]));
 
   GraphTraversal outV() => _step('outV');
 
@@ -491,47 +534,50 @@ class GraphTraversal extends Traversal {
   GraphTraversal order([dynamic scope]) =>
       _step('order', scope != null ? [scope] : null);
 
-  GraphTraversal properties(
-          [dynamic first = _unspecified,
-          dynamic second = _unspecified,
-          dynamic third = _unspecified]) =>
-      _step('properties', _normalizeVarArgs([first, second, third]));
+  GraphTraversal properties([
+    dynamic first = _unspecified,
+    dynamic second = _unspecified,
+    dynamic third = _unspecified,
+  ]) => _step('properties', _normalizeVarArgs([first, second, third]));
 
-  GraphTraversal values(
-          [dynamic first = _unspecified,
-          dynamic second = _unspecified,
-          dynamic third = _unspecified]) =>
-      _step('values', _normalizeVarArgs([first, second, third]));
+  GraphTraversal values([
+    dynamic first = _unspecified,
+    dynamic second = _unspecified,
+    dynamic third = _unspecified,
+  ]) => _step('values', _normalizeVarArgs([first, second, third]));
 
-  GraphTraversal propertyMap(
-          [dynamic first = _unspecified,
-          dynamic second = _unspecified,
-          dynamic third = _unspecified,
-          dynamic fourth = _unspecified]) =>
-      _step('propertyMap', _normalizeVarArgs([first, second, third, fourth]));
+  GraphTraversal propertyMap([
+    dynamic first = _unspecified,
+    dynamic second = _unspecified,
+    dynamic third = _unspecified,
+    dynamic fourth = _unspecified,
+  ]) => _step('propertyMap', _normalizeVarArgs([first, second, third, fourth]));
 
-  GraphTraversal elementMap(
-          [dynamic first = _unspecified,
-          dynamic second = _unspecified,
-          dynamic third = _unspecified,
-          dynamic fourth = _unspecified]) =>
-      _step('elementMap', _normalizeVarArgs([first, second, third, fourth]));
+  GraphTraversal elementMap([
+    dynamic first = _unspecified,
+    dynamic second = _unspecified,
+    dynamic third = _unspecified,
+    dynamic fourth = _unspecified,
+  ]) => _step('elementMap', _normalizeVarArgs([first, second, third, fourth]));
 
-  GraphTraversal valueMap(
-          [dynamic first = _unspecified,
-          dynamic second = _unspecified,
-          dynamic third = _unspecified,
-          dynamic fourth = _unspecified]) =>
-      _step('valueMap', _normalizeVarArgs([first, second, third, fourth]));
+  GraphTraversal valueMap([
+    dynamic first = _unspecified,
+    dynamic second = _unspecified,
+    dynamic third = _unspecified,
+    dynamic fourth = _unspecified,
+  ]) => _step('valueMap', _normalizeVarArgs([first, second, third, fourth]));
 
-  GraphTraversal select(dynamic first,
-          [dynamic second, dynamic third, dynamic fourth]) =>
-      _step('select', [
-        first,
-        if (second != null) second,
-        if (third != null) third,
-        if (fourth != null) fourth
-      ]);
+  GraphTraversal select(
+    dynamic first, [
+    dynamic second,
+    dynamic third,
+    dynamic fourth,
+  ]) => _step('select', [
+    first,
+    if (second != null) second,
+    if (third != null) third,
+    if (fourth != null) fourth,
+  ]);
 
   GraphTraversal by([dynamic arg, dynamic order]) =>
       _step('by', arg == null ? null : [arg, if (order != null) order]);
@@ -560,8 +606,8 @@ class GraphTraversal extends Traversal {
 
   GraphTraversal range(dynamic start, dynamic end, [dynamic count]) =>
       count == null
-          ? _step('range', [start, end])
-          : _step('range', [start, end, count]);
+      ? _step('range', [start, end])
+      : _step('range', [start, end, count]);
 
   GraphTraversal skip(dynamic scopeOrCount, [dynamic count]) {
     if (count != null) return _step('skip', [scopeOrCount, count]);
@@ -605,43 +651,57 @@ class GraphTraversal extends Traversal {
   GraphTraversal filter_(dynamic traversalOrPredicate) =>
       filter(traversalOrPredicate);
 
-  GraphTraversal has(dynamic first,
-          [dynamic second = _unspecified, dynamic third = _unspecified]) =>
-      _step('has', _normalizeVarArgs([first, second, third]));
+  GraphTraversal has(
+    dynamic first, [
+    dynamic second = _unspecified,
+    dynamic third = _unspecified,
+  ]) => _step('has', _normalizeVarArgs([first, second, third]));
 
-  GraphTraversal hasLabel(dynamic first,
-          [dynamic second = _unspecified, dynamic third = _unspecified]) =>
-      _step('hasLabel', _normalizeVarArgs([first, second, third]));
+  GraphTraversal hasLabel(
+    dynamic first, [
+    dynamic second = _unspecified,
+    dynamic third = _unspecified,
+  ]) => _step('hasLabel', _normalizeVarArgs([first, second, third]));
 
-  GraphTraversal hasId(dynamic first,
-          [dynamic second = _unspecified, dynamic third = _unspecified]) =>
-      _step('hasId', _normalizeVarArgs([first, second, third]));
+  GraphTraversal hasId(
+    dynamic first, [
+    dynamic second = _unspecified,
+    dynamic third = _unspecified,
+  ]) => _step('hasId', _normalizeVarArgs([first, second, third]));
 
-  GraphTraversal hasKey(dynamic first,
-          [dynamic second = _unspecified, dynamic third = _unspecified]) =>
-      _step('hasKey', _normalizeVarArgs([first, second, third]));
+  GraphTraversal hasKey(
+    dynamic first, [
+    dynamic second = _unspecified,
+    dynamic third = _unspecified,
+  ]) => _step('hasKey', _normalizeVarArgs([first, second, third]));
 
-  GraphTraversal hasValue(dynamic first,
-          [dynamic second = _unspecified, dynamic third = _unspecified]) =>
-      _step('hasValue', _normalizeVarArgs([first, second, third]));
+  GraphTraversal hasValue(
+    dynamic first, [
+    dynamic second = _unspecified,
+    dynamic third = _unspecified,
+  ]) => _step('hasValue', _normalizeVarArgs([first, second, third]));
 
   GraphTraversal hasNot(String key) => _step('hasNot', [key]);
 
-  GraphTraversal and_(
-          [dynamic first, dynamic second, dynamic third, dynamic fourth]) =>
-      _step(
-          'and',
-          first == null
-              ? null
-              : _toTraversalList(first, second, third, fourth));
+  GraphTraversal and_([
+    dynamic first,
+    dynamic second,
+    dynamic third,
+    dynamic fourth,
+  ]) => _step(
+    'and',
+    first == null ? null : _toTraversalList(first, second, third, fourth),
+  );
 
-  GraphTraversal or_(
-          [dynamic first, dynamic second, dynamic third, dynamic fourth]) =>
-      _step(
-          'or',
-          first == null
-              ? null
-              : _toTraversalList(first, second, third, fourth));
+  GraphTraversal or_([
+    dynamic first,
+    dynamic second,
+    dynamic third,
+    dynamic fourth,
+  ]) => _step(
+    'or',
+    first == null ? null : _toTraversalList(first, second, third, fourth),
+  );
 
   GraphTraversal not_(dynamic traversal) => _step('not', [traversal]);
 
@@ -651,11 +711,11 @@ class GraphTraversal extends Traversal {
   GraphTraversal is_(dynamic predicateOrValue) =>
       _step('is', [predicateOrValue]);
 
-  GraphTraversal dedup(
-          [dynamic first = _unspecified,
-          dynamic second = _unspecified,
-          dynamic third = _unspecified]) =>
-      _step('dedup', _normalizeVarArgs([first, second, third]));
+  GraphTraversal dedup([
+    dynamic first = _unspecified,
+    dynamic second = _unspecified,
+    dynamic third = _unspecified,
+  ]) => _step('dedup', _normalizeVarArgs([first, second, third]));
 
   GraphTraversal simplePath() => _step('simplePath');
 
@@ -666,17 +726,13 @@ class GraphTraversal extends Traversal {
   GraphTraversal sideEffect(dynamic traversalOrLambda) =>
       _step('sideEffect', [traversalOrLambda]);
 
-  GraphTraversal call(
-          [dynamic procedure, dynamic second, dynamic third]) =>
+  GraphTraversal call([dynamic procedure, dynamic second, dynamic third]) =>
       _step(
-          'call',
-          procedure == null
-              ? null
-              : [
-                  procedure,
-                  if (second != null) second,
-                  if (third != null) third
-                ]);
+        'call',
+        procedure == null
+            ? null
+            : [procedure, if (second != null) second, if (third != null) third],
+      );
 
   GraphTraversal store(String key) => _step('store', [key]);
 
@@ -685,27 +741,39 @@ class GraphTraversal extends Traversal {
 
   GraphTraversal subgraph(String key) => _step('subgraph', [key]);
 
-  GraphTraversal cap(dynamic first,
-          [dynamic second = _unspecified, dynamic third = _unspecified]) =>
-      _step('cap', _normalizeVarArgs([first, second, third]));
+  GraphTraversal cap(
+    dynamic first, [
+    dynamic second = _unspecified,
+    dynamic third = _unspecified,
+  ]) => _step('cap', _normalizeVarArgs([first, second, third]));
 
   GraphTraversal timeLimit(dynamic millis) => _step('timeLimit', [millis]);
 
   GraphTraversal profile([String? key]) =>
       _step('profile', key != null ? [key] : null);
 
-  GraphTraversal property(dynamic first,
-          [dynamic second = _unspecified,
-          dynamic third = _unspecified,
-          dynamic fourth = _unspecified,
-          dynamic fifth = _unspecified,
-          dynamic sixth = _unspecified,
-          dynamic seventh = _unspecified,
-          dynamic eighth = _unspecified]) =>
-      _step(
-          'property',
-          _normalizeVarArgs(
-              [first, second, third, fourth, fifth, sixth, seventh, eighth]));
+  GraphTraversal property(
+    dynamic first, [
+    dynamic second = _unspecified,
+    dynamic third = _unspecified,
+    dynamic fourth = _unspecified,
+    dynamic fifth = _unspecified,
+    dynamic sixth = _unspecified,
+    dynamic seventh = _unspecified,
+    dynamic eighth = _unspecified,
+  ]) => _step(
+    'property',
+    _normalizeVarArgs([
+      first,
+      second,
+      third,
+      fourth,
+      fifth,
+      sixth,
+      seventh,
+      eighth,
+    ]),
+  );
 
   // ---- Branch steps --------------------------------------------------------
 
@@ -718,29 +786,35 @@ class GraphTraversal extends Traversal {
 
   GraphTraversal optional(dynamic traversal) => _step('optional', [traversal]);
 
-  GraphTraversal union(
-          [dynamic first, dynamic second, dynamic third, dynamic fourth]) =>
-      _step(
-          'union',
-          first == null
-              ? null
-              : _toTraversalList(first, second, third, fourth));
+  GraphTraversal union([
+    dynamic first,
+    dynamic second,
+    dynamic third,
+    dynamic fourth,
+  ]) => _step(
+    'union',
+    first == null ? null : _toTraversalList(first, second, third, fourth),
+  );
 
-  GraphTraversal coalesce(
-          [dynamic first, dynamic second, dynamic third, dynamic fourth]) =>
-      _step(
-          'coalesce',
-          first == null
-              ? null
-              : _toTraversalList(first, second, third, fourth));
+  GraphTraversal coalesce([
+    dynamic first,
+    dynamic second,
+    dynamic third,
+    dynamic fourth,
+  ]) => _step(
+    'coalesce',
+    first == null ? null : _toTraversalList(first, second, third, fourth),
+  );
 
   GraphTraversal repeat(dynamic traversalOrName, [dynamic traversal]) =>
       traversal == null
-          ? _step('repeat', [traversalOrName])
-          : _step('repeat', [traversalOrName, traversal]);
+      ? _step('repeat', [traversalOrName])
+      : _step('repeat', [traversalOrName, traversal]);
 
   GraphTraversal emit([dynamic traversalOrPredicate]) => _step(
-      'emit', traversalOrPredicate != null ? [traversalOrPredicate] : null);
+    'emit',
+    traversalOrPredicate != null ? [traversalOrPredicate] : null,
+  );
 
   GraphTraversal until(dynamic traversalOrPredicate) =>
       _step('until', [traversalOrPredicate]);
@@ -772,9 +846,11 @@ class GraphTraversal extends Traversal {
 
   GraphTraversal mergeE([dynamic args = _unspecified]) => mergeE_(args);
 
-  GraphTraversal option(dynamic first,
-          [dynamic second = _unspecified, dynamic third = _unspecified]) =>
-      _step('option', _normalizeVarArgs([first, second, third]));
+  GraphTraversal option(
+    dynamic first, [
+    dynamic second = _unspecified,
+    dynamic third = _unspecified,
+  ]) => _step('option', _normalizeVarArgs([first, second, third]));
 
   // ---- Math / string steps -------------------------------------------------
 
@@ -782,11 +858,11 @@ class GraphTraversal extends Traversal {
 
   GraphTraversal concat_(List<dynamic> args) => _step('concat', args);
 
-  GraphTraversal concat(
-          [dynamic first = _unspecified,
-          dynamic second = _unspecified,
-          dynamic third = _unspecified]) =>
-      _step('concat', _normalizeVarArgs([first, second, third]));
+  GraphTraversal concat([
+    dynamic first = _unspecified,
+    dynamic second = _unspecified,
+    dynamic third = _unspecified,
+  ]) => _step('concat', _normalizeVarArgs([first, second, third]));
 
   GraphTraversal toLower([dynamic scope]) =>
       _step('toLower', scope == null ? null : [scope]);
@@ -812,26 +888,31 @@ class GraphTraversal extends Traversal {
 
   GraphTraversal replace(dynamic from, dynamic to, [dynamic replacement]) =>
       replacement == null
-          ? _step('replace', [from, to])
-          : _step('replace', [from, to, replacement]);
+      ? _step('replace', [from, to])
+      : _step('replace', [from, to, replacement]);
 
   GraphTraversal split(dynamic separator, [dynamic delimiter]) =>
       delimiter == null
-          ? _step('split', [separator])
-          : _step('split', [separator, delimiter]);
+      ? _step('split', [separator])
+      : _step('split', [separator, delimiter]);
 
   GraphTraversal substring(dynamic start, [dynamic end, dynamic limit]) =>
-      _step(
-          'substring', [start, if (end != null) end, if (limit != null) limit]);
+      _step('substring', [
+        start,
+        if (end != null) end,
+        if (limit != null) limit,
+      ]);
 
   GraphTraversal asString([dynamic scope]) =>
       _step('asString', scope == null ? null : [scope]);
 
   // ---- Misc steps ----------------------------------------------------------
 
-  GraphTraversal as_(dynamic labels,
-          [dynamic second = _unspecified, dynamic third = _unspecified]) =>
-      _step('as', _normalizeVarArgs([labels, second, third]));
+  GraphTraversal as_(
+    dynamic labels, [
+    dynamic second = _unspecified,
+    dynamic third = _unspecified,
+  ]) => _step('as', _normalizeVarArgs([labels, second, third]));
 
   GraphTraversal barrier([dynamic maxBarrierSize]) =>
       _step('barrier', maxBarrierSize != null ? [maxBarrierSize] : null);
@@ -901,20 +982,24 @@ class GraphTraversal extends Traversal {
   GraphTraversal loops([String? variable]) =>
       _step('loops', variable != null ? [variable] : null);
 
-  GraphTraversal match_(dynamic first,
-          [dynamic second,
-          dynamic third,
-          dynamic fourth,
-          dynamic fifth,
-          dynamic sixth]) =>
-      _step('match',
-          _toTraversalList(first, second, third, fourth, fifth, sixth));
+  GraphTraversal match_(
+    dynamic first, [
+    dynamic second,
+    dynamic third,
+    dynamic fourth,
+    dynamic fifth,
+    dynamic sixth,
+  ]) => _step(
+    'match',
+    _toTraversalList(first, second, third, fourth, fifth, sixth),
+  );
 
-  GraphTraversal project(dynamic key,
-          [dynamic second = _unspecified,
-          dynamic third = _unspecified,
-          dynamic fourth = _unspecified]) =>
-      _step('project', _normalizeVarArgs([key, second, third, fourth]));
+  GraphTraversal project(
+    dynamic key, [
+    dynamic second = _unspecified,
+    dynamic third = _unspecified,
+    dynamic fourth = _unspecified,
+  ]) => _step('project', _normalizeVarArgs([key, second, third, fourth]));
 
   GraphTraversal conjoin(String delimiter) => _step('conjoin', [delimiter]);
 
@@ -930,11 +1015,12 @@ class GraphTraversal extends Traversal {
 
   GraphTraversal toV(dynamic direction) => _step('toV', [direction]);
 
-  GraphTraversal toE(dynamic direction,
-          [dynamic first = _unspecified,
-          dynamic second = _unspecified,
-          dynamic third = _unspecified]) =>
-      _step('toE', _normalizeVarArgs([direction, first, second, third]));
+  GraphTraversal toE(
+    dynamic direction, [
+    dynamic first = _unspecified,
+    dynamic second = _unspecified,
+    dynamic third = _unspecified,
+  ]) => _step('toE', _normalizeVarArgs([direction, first, second, third]));
 
   GraphTraversal asBool() => _step('asBool');
 

@@ -24,6 +24,7 @@ import '../process/gremlin_lang.dart';
 import '../process/traversal.dart';
 import '../process/traversal_strategy.dart';
 import 'auth.dart';
+import 'client.dart';
 import 'connection.dart';
 import 'driver_remote_connection.dart';
 import 'remote_connection.dart';
@@ -112,7 +113,8 @@ class RoundRobin implements LoadBalancingStrategy {
   HostEntry? select({Set<HostEntry>? exclude}) {
     final available = _hosts
         .where(
-            (h) => h.isAvailable && (exclude == null || !exclude.contains(h)))
+          (h) => h.isAvailable && (exclude == null || !exclude.contains(h)),
+        )
         .toList();
     if (available.isEmpty) return null;
     final i = _index % available.length;
@@ -166,11 +168,11 @@ class Cluster {
     required ConnectionOptions baseOptions,
     required Duration reconnectInterval,
     required int resultIterationBatchSize,
-  })  : _hosts = hosts,
-        _lb = lb,
-        _baseOptions = baseOptions,
-        _reconnectInterval = reconnectInterval,
-        _resultIterationBatchSize = resultIterationBatchSize {
+  }) : _hosts = hosts,
+       _lb = lb,
+       _baseOptions = baseOptions,
+       _reconnectInterval = reconnectInterval,
+       _resultIterationBatchSize = resultIterationBatchSize {
     _lb.initialize(hosts);
   }
 
@@ -209,7 +211,8 @@ class Cluster {
       }
     }
     throw NoHostAvailableException(
-        lastError?.toString() ?? 'All hosts are unavailable');
+      lastError?.toString() ?? 'All hosts are unavailable',
+    );
   }
 
   static bool _isTransportError(Object e) {
@@ -235,10 +238,9 @@ class Cluster {
       try {
         probe = Connection(host.url, _baseOptions);
         await probe.submit(
-          RequestMessage.build('g.inject(0)')
-              .addG(_baseOptions.traversalSource)
-              .addBulkResults(false)
-              .create(),
+          RequestMessage.build(
+            'g.inject(0)',
+          ).addG(_baseOptions.traversalSource).addBulkResults(false).create(),
         );
         host._reconnectTimer?.cancel();
         host._reconnectTimer = null;
@@ -289,7 +291,7 @@ class ClusterRemoteConnection extends RemoteConnection
   final String? _traversalSource;
 
   ClusterRemoteConnection(this._cluster, [this._traversalSource])
-      : super(_cluster._hosts.map((h) => h.url).join(','));
+    : super(_cluster._hosts.map((h) => h.url).join(','));
 
   String get _source =>
       _traversalSource ?? _cluster._baseOptions.traversalSource;
@@ -305,10 +307,13 @@ class ClusterRemoteConnection extends RemoteConnection
 
   @override
   Future<RemoteTraversal> submit(GremlinLang gremlinLang) {
-    final request = _buildRequest(
-      gremlinLang,
+    final request = buildRequestMessage(
+      gremlinLang.getGremlin(),
       _source,
-      defaultBatchSize: _cluster._resultIterationBatchSize,
+      requestOptions: RequestOptions.fromGremlinLang(
+        gremlinLang,
+        defaultBatchSize: _cluster._resultIterationBatchSize,
+      ),
     );
     return Future.value(RemoteTraversal(_cluster._stream(request)));
   }
@@ -336,11 +341,13 @@ class ClusterRemoteConnection extends RemoteConnection
   /// outside of an explicit transaction.  Use [tx()] to obtain a [Transaction].
   @override
   Future<void> commit() => throw UnsupportedError(
-      'Use tx() to get a Transaction for commit/rollback.');
+    'Use tx() to get a Transaction for commit/rollback.',
+  );
 
   @override
   Future<void> rollback() => throw UnsupportedError(
-      'Use tx() to get a Transaction for commit/rollback.');
+    'Use tx() to get a Transaction for commit/rollback.',
+  );
 
   // The cluster manages its own connection lifecycle.
   @override
@@ -398,7 +405,10 @@ class ClusterBuilder {
   ClusterBuilder resultIterationBatchSize(int size) {
     if (size < 1) {
       throw ArgumentError.value(
-          size, 'size', 'resultIterationBatchSize must be greater than zero');
+        size,
+        'size',
+        'resultIterationBatchSize must be greater than zero',
+      );
     }
     _resultIterationBatchSize = size;
     return this;
@@ -450,50 +460,4 @@ class ClusterBuilder {
       resultIterationBatchSize: _resultIterationBatchSize,
     );
   }
-}
-
-// ---------------------------------------------------------------------------
-// Helpers
-// ---------------------------------------------------------------------------
-
-/// Translates a [GremlinLang] traversal into a [RequestMessage], honouring
-/// any OptionsStrategy hints embedded in the traversal (evaluationTimeout,
-/// bulkResults, batchSize, materializeProperties).
-RequestMessage _buildRequest(
-  GremlinLang gremlinLang,
-  String traversalSource, {
-  int? defaultBatchSize,
-}) {
-  final strategies = gremlinLang.getOptionsStrategies();
-  int? evalTimeout;
-  int? batchSize = defaultBatchSize;
-  bool bulkResults = true;
-  String? materializeProperties;
-
-  for (final s in strategies) {
-    for (final entry in s.configuration.entries) {
-      switch (entry.key) {
-        case 'evaluationTimeout':
-          evalTimeout = asPlainInt(entry.value) as int?;
-        case 'batchSize':
-          batchSize = asPlainInt(entry.value) as int?;
-        case 'bulkResults':
-          bulkResults = (entry.value as bool?) ?? true;
-        case 'materializeProperties':
-          materializeProperties = entry.value as String?;
-      }
-    }
-  }
-
-  final builder = RequestMessage.build(gremlinLang.getGremlin())
-      .addG(traversalSource)
-      .addBulkResults(bulkResults);
-
-  if (evalTimeout != null) builder.addTimeoutMillis(evalTimeout);
-  if (batchSize != null) builder.addBatchSize(batchSize);
-  if (materializeProperties != null) {
-    builder.addMaterializeProperties(materializeProperties);
-  }
-
-  return builder.create();
 }

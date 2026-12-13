@@ -22,11 +22,11 @@ import 'dart:typed_data';
 import 'package:dio/dio.dart';
 import 'package:test/test.dart';
 
-import '../../lib/driver/auth.dart';
-import '../../lib/driver/connection.dart';
-import '../../lib/driver/cluster.dart';
-import '../../lib/driver/request_message.dart';
-import '../../lib/driver/response_error.dart';
+import 'package:gremlin_dart/driver/auth.dart';
+import 'package:gremlin_dart/driver/connection.dart';
+import 'package:gremlin_dart/driver/cluster.dart';
+import 'package:gremlin_dart/driver/request_message.dart';
+import 'package:gremlin_dart/driver/response_error.dart';
 
 void main() {
   // -------------------------------------------------------------------------
@@ -61,10 +61,7 @@ void main() {
   group('RetryInterceptor', () {
     // Builds a Dio instance with a fake adapter and RetryInterceptor wired.
     // The fake adapter fails [failCount] times, then succeeds.
-    ({Dio dio, _FakeAdapter adapter}) _build(
-      int failCount,
-      RetryOptions opts,
-    ) {
+    ({Dio dio, _FakeAdapter adapter}) build(int failCount, RetryOptions opts) {
       final dio = Dio(BaseOptions(validateStatus: (_) => true));
       final adapter = _FakeAdapter(failCount);
       dio.httpClientAdapter = adapter;
@@ -73,7 +70,7 @@ void main() {
     }
 
     test('retries on connection error and succeeds on third attempt', () async {
-      final (:dio, :adapter) = _build(
+      final (:dio, :adapter) = build(
         2,
         RetryOptions(maxAttempts: 3, delay: Duration.zero),
       );
@@ -83,7 +80,7 @@ void main() {
     });
 
     test('stops retrying after maxAttempts', () async {
-      final (:dio, :adapter) = _build(
+      final (:dio, :adapter) = build(
         10,
         RetryOptions(maxAttempts: 2, delay: Duration.zero),
       );
@@ -95,7 +92,7 @@ void main() {
     });
 
     test('no retry when maxAttempts=1', () async {
-      final (:dio, :adapter) = _build(
+      final (:dio, :adapter) = build(
         10,
         RetryOptions(maxAttempts: 1, delay: Duration.zero),
       );
@@ -140,10 +137,15 @@ void main() {
         DioExceptionType.receiveTimeout,
         DioExceptionType.sendTimeout,
       ]) {
-        final err =
-            DioException(requestOptions: RequestOptions(path: '/'), type: type);
-        expect(interceptor.shouldRetry(err), isTrue,
-            reason: '$type should be retried');
+        final err = DioException(
+          requestOptions: RequestOptions(path: '/'),
+          type: type,
+        );
+        expect(
+          interceptor.shouldRetry(err),
+          isTrue,
+          reason: '$type should be retried',
+        );
       }
 
       // 4xx errors should NOT be retried
@@ -214,15 +216,17 @@ void main() {
     });
 
     test('ConnectionOptions carries ssl field', () {
-      const opts =
-          ConnectionOptions(ssl: SslOptions(skipCertificateVerification: true));
+      const opts = ConnectionOptions(
+        ssl: SslOptions(skipCertificateVerification: true),
+      );
       expect(opts.ssl?.skipCertificateVerification, isTrue);
     });
 
     test('copyWith propagates ssl field', () {
       const base = ConnectionOptions();
       final copy = base.copyWith(
-          ssl: const SslOptions(skipCertificateVerification: true));
+        ssl: const SslOptions(skipCertificateVerification: true),
+      );
       expect(copy.ssl?.skipCertificateVerification, isTrue);
       expect(copy.traversalSource, 'g');
     });
@@ -241,8 +245,9 @@ void main() {
     });
 
     test('retry() sets options.retryOptions on cluster', () {
-      final cluster =
-          Cluster.build().retry(const RetryOptions(maxAttempts: 5)).create();
+      final cluster = Cluster.build()
+          .retry(const RetryOptions(maxAttempts: 5))
+          .create();
       expect(cluster.hosts, isNotEmpty);
       cluster.close();
     });
@@ -252,7 +257,8 @@ void main() {
           .addContactPoint('myhost')
           .ssl(const SslOptions(skipCertificateVerification: true))
           .retry(
-              const RetryOptions(maxAttempts: 2, delay: Duration(seconds: 1)))
+            const RetryOptions(maxAttempts: 2, delay: Duration(seconds: 1)),
+          )
           .enableSsl(true)
           .create();
       expect(cluster.toString(), contains('https://myhost'));
@@ -261,10 +267,9 @@ void main() {
 
     test('auth() sets SigV4Auth on cluster options', () {
       final auth = SigV4Auth(
-        credentials: StaticCredentialsProvider(const AwsCredentials(
-          accessKeyId: 'AKID',
-          secretAccessKey: 'SECRET',
-        )),
+        credentials: StaticCredentialsProvider(
+          const AwsCredentials(accessKeyId: 'AKID', secretAccessKey: 'SECRET'),
+        ),
         region: 'service-region-1',
         service: 'service-name',
       );
@@ -294,8 +299,10 @@ void main() {
         'http://x/',
         ConnectionOptions(
           httpClientAdapter: adapter,
-          retryOptions:
-              const RetryOptions(maxAttempts: 3, delay: Duration.zero),
+          retryOptions: const RetryOptions(
+            maxAttempts: 3,
+            delay: Duration.zero,
+          ),
         ),
       );
 
@@ -313,15 +320,18 @@ void main() {
         'http://x/',
         ConnectionOptions(
           httpClientAdapter: adapter,
-          retryOptions:
-              const RetryOptions(maxAttempts: 2, delay: Duration.zero),
+          retryOptions: const RetryOptions(
+            maxAttempts: 2,
+            delay: Duration.zero,
+          ),
         ),
       );
 
       await expectLater(
         connection.submit(RequestMessage.build('g.V()').addG('g').create()),
-        throwsA(isA<ResponseError>()
-            .having((e) => e.statusCode, 'statusCode', 503)),
+        throwsA(
+          isA<ResponseError>().having((e) => e.statusCode, 'statusCode', 503),
+        ),
       );
       expect(adapter.calls, 2);
     });
@@ -329,7 +339,9 @@ void main() {
     test('without retryOptions, a 503 is not retried', () async {
       final adapter = _StatusThenOkAdapter(failStatus: 503, failCount: 10);
       final connection = Connection(
-          'http://x/', ConnectionOptions(httpClientAdapter: adapter));
+        'http://x/',
+        ConnectionOptions(httpClientAdapter: adapter),
+      );
 
       await expectLater(
         connection.submit(RequestMessage.build('g.V()').addG('g').create()),
@@ -341,7 +353,7 @@ void main() {
 
   // -------------------------------------------------------------------------
   group('RetryInterceptor exponential backoff', () {
-    ({Dio dio, _FakeAdapter adapter}) _build(int failCount, RetryOptions opts) {
+    ({Dio dio, _FakeAdapter adapter}) build(int failCount, RetryOptions opts) {
       final dio = Dio(BaseOptions(validateStatus: (_) => true));
       final adapter = _FakeAdapter(failCount);
       dio.httpClientAdapter = adapter;
@@ -352,7 +364,7 @@ void main() {
     test('high attempt count does not overflow (clamp at 30)', () async {
       // 35 failures forces attempt indices > 30, which would overflow 1 << attempt
       // without the clamp. delay: Duration.zero makes the test instant.
-      final (:dio, :adapter) = _build(
+      final (:dio, :adapter) = build(
         35,
         RetryOptions(
           maxAttempts: 36,
@@ -395,7 +407,7 @@ class _StatusThenOkAdapter implements HttpClientAdapter {
         _statusResponse(failStatus, 'Service Unavailable'),
         failStatus,
         headers: {
-          'content-type': ['application/vnd.graphbinary-v4.0']
+          'content-type': ['application/vnd.graphbinary-v4.0'],
         },
       );
     }
@@ -403,7 +415,7 @@ class _StatusThenOkAdapter implements HttpClientAdapter {
       _statusResponse(200, null),
       200,
       headers: {
-        'content-type': ['application/vnd.graphbinary-v4.0']
+        'content-type': ['application/vnd.graphbinary-v4.0'],
       },
     );
   }
