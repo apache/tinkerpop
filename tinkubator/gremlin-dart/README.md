@@ -834,32 +834,8 @@ placeholder that throws `UnsupportedError` with that reason, and lists the scena
 A varargs call with more arguments than the Dart step takes positionally is written in the List form, and when the
 step does not spread a List (`inject()`, `hasValue()`, `property()`) the generation fails and names the scenario.
 `test/unit/placeholders_test.dart` fails when a placeholder is neither skipped by one of the standard tags below nor
-owned by a change that adds the missing API. `mvn test -f tinkubator/gremlin-dart/pom.xml` also runs the translator's
-Java tests in `src/test/java`.
-
-The render corpus checks the traversal API against Java's. `src/test/resources/java-overloads.tsv` lists every public
-overload of `GraphTraversal`, `GraphTraversalSource` and `__` and every public static factory of `P` and `TextP`, and
-`JavaOverloadListTest` fails when the Java API no longer matches it; the current list is then written to
-`target/java-overloads.actual.tsv`. Each listed overload has either a row in `src/test/resources/render-corpus.tsv`,
-with the gremlin Dart must send and Java's gremlin for the same call, or a row in `src/test/resources/exclusions.tsv`.
-A permanent exclusion gives the evidence that no request can carry the overload; a temporary one names the JIRA issue
-(TINKERPOP-<n>) whose work removes it. `test/unit/render_corpus_test.dart` renders each corpus row's Dart call, checks the rendering and the
-parameters it uses, and checks
-that every overload has exactly one corpus row or exclusion. It also analyzes `test/fixtures/excluded_overloads.dart`,
-which calls the excluded shapes Dart's types reject, and expects one error per call. `DartRenderCorpusTest` parses the
-Dart and the Java gremlin of every corpus row, with the row's parameters bound as gremlin-server binds them, and checks
-that both build the same traversal. The `__` rows and their
-Dart calls (`test/unit/anon_corpus_cases.dart`) are generated from the `GraphTraversal` rows by
-`dart run tool/gen_anon_corpus.dart`, which wraps each call as `g.inject(1).map(__.step(...))` (for the steps whose
-`Anon` method takes fewer arguments, it wraps the overload's `-list` row instead), and the Dart test fails
-when either file differs from a fresh run; edit the `GraphTraversal` rows or `exclusions.tsv` and run it again.
-
-The token lists check the tokens and strategies the same way. `src/test/resources/java-tokens.txt` lists the constants
-of the token enums the grammar uses, the public static String fields of `WithOptions`, `IO` and the OLAP token classes,
-and the grammar's rule names; `src/test/resources/java-strategies.txt` lists the strategies Java registers by name and
-their configuration keys. `JavaTokenListTest` fails when either list no longer matches Java, and writes the current
-list to `target/`. `test/unit/token_parity_test.dart` maps each entry to its Dart token, constant, method or strategy, or
-finds it in `exclusions.tsv`, in rows of the same columns.
+owned by the JIRA issue (TINKERPOP-<n>) whose work adds the missing API. `mvn test -f tinkubator/gremlin-dart/pom.xml`
+also runs the translator's Java tests in `src/test/java`.
 
 To run all of the tests, including the feature tests and the example, against Gremlin Server in Docker:
 
@@ -914,14 +890,32 @@ when they finish.
 
 ### Keeping gremlin-dart current
 
+The Gherkin feature suite in gremlin-test keeps gremlin-dart in step with the Gremlin language, as it does for the
+other GLVs. Every `mvn verify` runs `build/generate.groovy`, which translates every scenario of every `.feature` file
+into `test/feature/gremlin.dart`, so a new or changed scenario reaches gremlin-dart without a change to it. A form
+that gremlin-dart lacks then shows up in one of these ways:
+
+* the translator cannot translate it: the generation fails and names the scenario;
+* the translator writes a step, argument or token the Dart API does not have: `dart analyze --fatal-infos` fails on
+  `test/feature/gremlin.dart`;
+* Dart sends Gremlin that the server rejects or answers differently: the scenario fails in the feature run;
+* the construct is on the translator's `Unsupported` list: the scenario's traversal is a placeholder.
+
+A placeholder, and a scenario that `test/feature/ignores.dart` lists, is reported as skipped with its reason rather
+than failing the build. The build fails for a placeholder that no standard tag skips and no JIRA issue owns
+(`test/unit/placeholders_test.dart`), and for a temporary `ignores.dart` entry whose owner is not a JIRA issue
+(`test/unit/ignores_registry_test.dart`). The geometry placeholders, which `@DataGeometry` skips, do not fail it. A
+Java overload, token or strategy that no scenario uses is not checked.
+
 Until gremlin-dart graduates from the Tinkubator, a failing `dart` job does not block a merge. Report the failure on
 dev@tinkerpop.apache.org and in a JIRA issue with component gremlin-dart (or under TINKERPOP-3251).
 
 1. until graduation, a master change that adds or changes a step, overload, predicate, token or scenario need not
    touch gremlin-dart;
 2. the follow-up gremlin-dart PR, by whoever picks up the JIRA issue the failing `dart` job leads to, either
-   implements it or adds a temporary `ignores.dart` or `exclusions.tsv` entry whose owner is the JIRA issue
-   (TINKERPOP-<n>) whose work removes it; the registry and exclusion tests reject any other owner;
+   implements it or adds a temporary `ignores.dart` entry, or an `Unsupported` entry in `DartTranslateVisitor`,
+   whose owner is the JIRA issue (TINKERPOP-<n>) whose work removes it; the registry and placeholder tests reject
+   any other owner;
 3. at graduation the duty to update the GLV moves to whoever changes the step, as for the other GLVs.
 
 [tk]: https://tinkerpop.apache.org

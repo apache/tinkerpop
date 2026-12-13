@@ -358,7 +358,7 @@ void main() {
   });
 
   test('each removed name is an analyzer error', () async {
-    const fixture = 'test/fixtures/removed_api_r8a.dart';
+    const fixture = 'test/fixtures/removed_api_connection_options.dart';
     final lines = File(fixture).readAsLinesSync();
     final expected = <int>[
       for (var i = 0; i < lines.length; i++)

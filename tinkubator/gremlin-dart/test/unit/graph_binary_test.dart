@@ -523,7 +523,7 @@ void main() {
     });
 
     test('the old constructor shapes are compile errors', () async {
-      const fixture = 'test/fixtures/removed_api_r4.dart';
+      const fixture = 'test/fixtures/removed_api_element_labels.dart';
       final lines = File(fixture).readAsLinesSync();
       final expected = <int>[
         for (var i = 0; i < lines.length; i++)
@@ -866,7 +866,7 @@ void main() {
     });
 
     test('each removed request name is an analyzer error', () async {
-      const fixture = 'test/fixtures/removed_api_r1.dart';
+      const fixture = 'test/fixtures/removed_api_request_bindings.dart';
       final lines = File(fixture).readAsLinesSync();
       final expected = <int>[
         for (var i = 0; i < lines.length; i++)
