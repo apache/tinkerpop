@@ -1065,8 +1065,19 @@ tag when one is necessary will cause provider tests to fail:
 * `@AllowUUIDPropertyValues` - The scenario requires that the graph can store a `UUID` as a property value.
 * `@DataGeometry` - The scenario tests `Geometry` values. In this release only the embedded Java TinkerGraph runners
 run these scenarios, since geometry serialization is not available. The remote, Hadoop and Spark runners exclude them
-with `and not @DataGeometry` in their `@CucumberOptions` tag filter, and the Python, .NET, Go and JavaScript runners
-skip the tag in their own test configuration.
+with `and not @DataGeometry` in their `@CucumberOptions` tag filter, and the Python, .NET, Go, JavaScript and
+gremlin-dart (master only, under `tinkubator/`) runners skip the tag in their own test configuration.
++
+Until gremlin-dart graduates from the Tinkubator, a failing `dart` job does not block a merge. Report the failure on
+dev@tinkerpop.apache.org and in a JIRA issue with component gremlin-dart (or under TINKERPOP-3251).
++
+.Keeping gremlin-dart current
+. until graduation, a master change that adds or changes a step, overload, predicate, token or scenario need not touch
+gremlin-dart
+. the follow-up gremlin-dart PR, by whoever picks up the JIRA issue the failing `dart` job leads to, either implements
+it or adds a temporary `ignores.dart` or `exclusions.tsv` entry whose owner is the JIRA issue (TINKERPOP-<n>) whose
+work removes it; the registry and exclusion tests reject any other owner
+. at graduation the duty to update the GLV moves to whoever changes the step, as for the other GLVs.
 * `@DisallowNullPropertyValues` - The scenario requires that the graph be configured with `AllowNullPropertyValues` as
 `false` (meaning that it cannot store `null` values).
 * `@GraphComputerOnly` - The scenario is only supported with `GraphComputer`.

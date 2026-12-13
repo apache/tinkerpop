@@ -578,7 +578,8 @@ Future<List<dynamic>> _readPausing(Stream<dynamic> results) {
 // The values of gremlin-test's GraphBinary fixtures, by file name.
 Map<String, Uint8List> _fixtureValues() {
   final dir = Directory(
-    Platform.environment['GREMLIN_TEST_GRAPHBINARY'] ??
+    Platform.environment['IO_TEST_DIRECTORY'] ??
+        Platform.environment['GREMLIN_TEST_GRAPHBINARY'] ??
         '../../gremlin-test/src/main/resources/org/apache/tinkerpop/gremlin/'
             'structure/io/graphbinary',
   );

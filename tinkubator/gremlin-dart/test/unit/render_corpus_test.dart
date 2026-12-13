@@ -31,13 +31,8 @@ import 'anon_corpus_cases.dart';
 
 const _resources = 'src/test/resources';
 
-/// The changes that may own a temporary exclusion. After them, an owner is a
-/// JIRA issue.
-const allowedExclusionOwners = <String>{
-  'A0b', 'A0c', 'A0d', 'A0e', 'A0f', 'A2', 'A3', 'A4a', 'A4b-2', //
-  'A5a', 'A5b', 'A5c', 'A5d', 'A5e', 'A6a', 'A8', 'T9',
-};
-
+/// The owner a temporary exclusion must name: the JIRA issue (TINKERPOP-<n>)
+/// whose work removes it, under "Keeping gremlin-dart current" in the README.
 final _jiraOwner = RegExp(r'^TINKERPOP-\d+$');
 
 GraphTraversalSource _g() =>
@@ -737,10 +732,7 @@ String? exclusionProblem(ExclusionRow row) {
       return row.ownerOrEvidence.trim().isEmpty ? 'no evidence' : null;
     case 'temporary':
       final owner = row.ownerOrEvidence;
-      return allowedExclusionOwners.contains(owner) ||
-              _jiraOwner.hasMatch(owner)
-          ? null
-          : 'unknown owner $owner';
+      return _jiraOwner.hasMatch(owner) ? null : 'unknown owner $owner';
     default:
       return 'unknown kind ${row.kind}';
   }
@@ -841,7 +833,10 @@ void main() {
       ExclusionRow excluded(String owner) =>
           ExclusionRow('__', 'in(String...)', 'temporary', owner);
       const listed = ['__\tin(String...)', '__\tout(String...)'];
-      expect(coverageProblems(listed, [corpusRow], [excluded('A0f')]), isEmpty);
+      expect(
+        coverageProblems(listed, [corpusRow], [excluded('TINKERPOP-1234')]),
+        isEmpty,
+      );
       expect(coverageProblems(listed, [corpusRow], []), [
         'neither corpus nor excluded: __\tin(String...)',
       ]);
@@ -850,14 +845,15 @@ void main() {
           listed,
           [corpusRow],
           [
-            excluded('A0f'),
-            ExclusionRow('__', 'out(String...)', 'temporary', 'A0f'),
+            excluded('TINKERPOP-1234'),
+            ExclusionRow('__', 'out(String...)', 'temporary', 'TINKERPOP-1234'),
           ],
         ),
         ['both corpus and excluded: __\tout(String...)'],
       );
       expect(exclusionProblem(excluded('TINKERPOP-1234')), isNull);
       expect(exclusionProblem(excluded('A9')), 'unknown owner A9');
+      expect(exclusionProblem(excluded('T9')), 'unknown owner T9');
       expect(
         exclusionProblem(ExclusionRow('__', 'x()', 'permanent', ' ')),
         'no evidence',
@@ -877,7 +873,7 @@ void main() {
         if (lines[i].endsWith('// rejected')) rejected.add(i + 1);
         final owner = until.firstMatch(lines[i])?.group(1);
         if (owner != null) {
-          expect(allowedExclusionOwners, contains(owner), reason: lines[i]);
+          expect(owner, matches(_jiraOwner), reason: lines[i]);
           accepted.add(i + 1);
         }
       }

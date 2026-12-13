@@ -19,14 +19,9 @@ import 'package:test/test.dart';
 
 import '../feature/ignores.dart';
 
-/// The work items that may own a temporary entry: the Stage 3 suite gate (T9)
-/// and every item it depends on, directly or transitively. A failure that fits
-/// no other item is owned by T9.
-const allowedTemporaryOwners = <String>{
-  'A0a', 'A0b', 'A0c', 'A0d', 'A0e', 'A0f', 'A1', 'A11', 'A2', 'A3', 'A4a', //
-  'A5a', 'A5b', 'A5c', 'A5d', 'A5e', 'A5f', 'A6a', 'A7', 'R1', 'R2', 'R3', //
-  'R4', 'R8a', 'T1', 'T2', 'T3a', 'T3b', 'T4', 'T6', 'T9',
-};
+/// The owner a temporary entry must name: the JIRA issue (TINKERPOP-<n>)
+/// whose work removes it, under "Keeping gremlin-dart current" in the README.
+final jiraOwner = RegExp(r'^TINKERPOP-\d+$');
 
 /// The work items that block Stage 3. An inherent entry stays after Stage 3,
 /// so it may not name one of them as its owner.
@@ -51,8 +46,8 @@ List<String> entryProblems(FeatureIgnore entry) {
     case IgnoreKind.temporary:
       if (!_present(entry.owner)) {
         problems.add('names an owner (temporary)');
-      } else if (!allowedTemporaryOwners.contains(entry.owner)) {
-        problems.add('names an allowed owner, not ${entry.owner}');
+      } else if (!jiraOwner.hasMatch(entry.owner!)) {
+        problems.add('names a JIRA issue as its owner, not ${entry.owner}');
       }
     case IgnoreKind.inherent:
       if (!_present(entry.precedent)) {
@@ -102,15 +97,25 @@ void main() {
       );
 
       expect(check(IgnoreKind.temporary), isNotEmpty);
-      expect(check(IgnoreKind.temporary, owner: 'R8b'), isNotEmpty);
+      expect(check(IgnoreKind.temporary, owner: 'A1'), isNotEmpty);
+      expect(check(IgnoreKind.temporary, owner: 'T9'), isNotEmpty);
+      expect(check(IgnoreKind.temporary, owner: 'TINKERPOP-'), isNotEmpty);
       expect(
-        check(IgnoreKind.temporary, owner: 'A3', observed: ''),
+        check(IgnoreKind.temporary, owner: 'TINKERPOP-9999', observed: ''),
         isNotEmpty,
       );
-      expect(check(IgnoreKind.temporary, owner: 'A3', tag: 't'), isNotEmpty);
-      expect(check(IgnoreKind.temporary, owner: 'A3'), isEmpty);
       expect(
-        check(IgnoreKind.temporary, scenario: null, tag: 't', owner: 'T9'),
+        check(IgnoreKind.temporary, owner: 'TINKERPOP-9999', tag: 't'),
+        isNotEmpty,
+      );
+      expect(check(IgnoreKind.temporary, owner: 'TINKERPOP-9999'), isEmpty);
+      expect(
+        check(
+          IgnoreKind.temporary,
+          scenario: null,
+          tag: 't',
+          owner: 'TINKERPOP-9999',
+        ),
         isEmpty,
       );
       expect(check(IgnoreKind.inherent), isNotEmpty);

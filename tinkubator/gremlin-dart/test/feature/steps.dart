@@ -15,6 +15,7 @@
 // specific language governing permissions and limitations
 // under the License.
 
+import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:gremlin_dart/gremlin_dart.dart';
@@ -39,6 +40,13 @@ const skipTags = <String, String>{
       'io() writes a file on the server, which the GLV suites do not check',
   'DataGeometry': 'geometry values cannot be serialized by the GLVs',
 };
+
+/// Whether this run passes every "using the parameter" value as a [GValue],
+/// as gremlin-go's PARAMETERIZE=true run does.
+final parameterize = Platform.environment['PARAMETERIZE'] == 'true';
+
+/// The number of traversals this run submitted whose request has parameters.
+int parameterizedRequestCount = 0;
 
 /// Why a scenario is not run, or null when it runs: one of [skipTags], or its
 /// entry in the ignore registry.
@@ -96,9 +104,14 @@ class FeatureSteps {
       r'^using the parameter (\w+) defined as "(.*)"$',
     ).firstMatch(text);
     if (parameterMatch != null) {
-      world.params[parameterMatch.group(1)!] = ValueParser(
+      final name = parameterMatch.group(1)!;
+      final value = ValueParser(
         world,
       ).parse(parameterMatch.group(2)!.replaceAll(r'\"', '"'));
+      // A P or TextP stays unwrapped, as in gremlin-go.
+      world.params[name] = parameterize && value is! P
+          ? GValue(name, value)
+          : value;
       return;
     }
 
@@ -323,6 +336,9 @@ class FeatureSteps {
       );
     }
     world.generatedTraversalIndex++;
+    if (traversal.gremlinLang.parameters.isNotEmpty) {
+      parameterizedRequestCount++;
+    }
     return traversal;
   }
 

@@ -335,6 +335,17 @@ class Connection {
           'HTTP ${response.statusCode}',
         );
       }
+      // A 2xx response always carries at least the GraphBinary header and the
+      // status, so an empty body means the response was cut short.
+      if (!await body.fill(1)) {
+        await body.finish();
+        finished = true;
+        throw ConnectionException(
+          _uri,
+          'server returned an empty response body',
+          null,
+        );
+      }
       try {
         await for (final result in _reader.readResults(
           body,
