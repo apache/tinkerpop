@@ -575,7 +575,7 @@ class FeatureSteps {
     if (value is Path) return value.objects.map(_normalize).toList();
     if (value is Property) return Property(value.key, _normalize(value.value));
     if (value is VertexProperty) {
-      return VertexProperty(value.id, value.label, _normalize(value.value));
+      return VertexProperty(value.id, value.key, _normalize(value.value));
     }
     if (value is List) return value.map(_normalize).toList();
     if (value is Set) return value.map(_normalize).toSet();

@@ -111,7 +111,7 @@ void main() {
       expect(s.submissions, 1);
     });
 
-    test('next with no result left throws StateError', () async {
+    test('next() with no result left throws StateError', () async {
       final (t, _) = _traversal(['a']);
       expect(await t.next<String>(), 'a');
       await expectLater(t.next<String>(), throwsStateError);

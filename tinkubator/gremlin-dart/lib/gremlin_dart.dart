@@ -31,11 +31,13 @@ export 'process/anonymous_traversal.dart'
 
 // Driver
 export 'driver/auth.dart';
-export 'driver/sigv4.dart' show SigV4Signer, SigV4Interceptor;
 export 'driver/client.dart';
 export 'driver/cluster.dart';
-export 'driver/connection.dart' show Connection, ConnectionOptions;
+export 'driver/connection.dart'
+    show Compression, Connection, ConnectionOptions, SslOptions;
 export 'driver/driver_remote_connection.dart';
+export 'driver/read_limits.dart';
+export 'driver/http_request.dart';
 export 'driver/remote_connection.dart';
 export 'driver/request_message.dart';
 export 'driver/response_error.dart';

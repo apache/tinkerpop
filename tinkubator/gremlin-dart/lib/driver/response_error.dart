@@ -8,20 +8,25 @@
 //
 //   http://www.apache.org/licenses/LICENSE-2.0
 
-class ResponseError implements Exception {
-  final String message;
-  final int? statusCode;
-  final String? serverMessage;
-  final String? exception;
+/// An error status from the server: an HTTP status that is not 2xx, or a
+/// failure status in the response body after the results.
+class ResponseException implements Exception {
+  /// The HTTP status, or the status code in the response body.
+  final int statusCode;
 
-  const ResponseError(
-    this.message, {
+  /// The message the server sent, or the HTTP status line when it sent none.
+  final String serverMessage;
+
+  /// The name of the exception the server reported, if any.
+  final String? serverException;
+
+  const ResponseException(
     this.statusCode,
     this.serverMessage,
-    this.exception,
-  });
+    this.serverException,
+  );
 
-  /// Throws a [ResponseError] when the in-body response [status] carries a
+  /// Throws a [ResponseException] when the in-body response [status] carries a
   /// failure code. The server reports errors raised while a traversal is being
   /// iterated here, after it has already sent HTTP 200.
   static void throwIfFailed(Map<String, dynamic>? status) {
@@ -33,20 +38,33 @@ class ResponseError implements Exception {
         code == 206) {
       return;
     }
-    throw ResponseError(
-      'Server error (code $code)',
-      statusCode: code,
-      serverMessage: status!['message'] as String?,
-      exception: status['exception'] as String?,
+    throw ResponseException(
+      code,
+      status!['message'] as String? ?? 'Server error (code $code)',
+      status['exception'] as String?,
     );
   }
 
   @override
   String toString() {
-    final parts = [message];
-    if (statusCode != null) parts.add('status=$statusCode');
-    if (serverMessage != null) parts.add('serverMessage=$serverMessage');
-    if (exception != null) parts.add('exception=$exception');
-    return 'ResponseError(${parts.join(', ')})';
+    final parts = ['status=$statusCode', 'serverMessage=$serverMessage'];
+    if (serverException != null) parts.add('serverException=$serverException');
+    return 'ResponseException(${parts.join(', ')})';
   }
+}
+
+/// A transport failure talking to [uri]: the connection was refused or
+/// reset, the host was not found, the TLS handshake failed, a timeout
+/// expired, or the response could not be read. [cause] holds the original
+/// error.
+class ConnectionException implements Exception {
+  final Uri uri;
+  final String message;
+  final Object? cause;
+
+  const ConnectionException(this.uri, this.message, this.cause);
+
+  @override
+  String toString() =>
+      'ConnectionException($uri: $message${cause == null ? '' : ', cause: $cause'})';
 }

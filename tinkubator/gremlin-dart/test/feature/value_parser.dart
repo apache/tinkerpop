@@ -63,6 +63,9 @@ class ValueParser {
     }
 
     if (_matches(value, 'str')) return _inner(value, 'str');
+    if (_matches(value, 'char')) {
+      return GChar(_inner(value, 'char').runes.single);
+    }
     if (_matches(value, 'dt')) return DateTime.parse(_inner(value, 'dt'));
     if (_matches(value, 'uuid')) {
       return UuidValue.fromString(_inner(value, 'uuid'));
@@ -167,7 +170,7 @@ class ValueParser {
 
   Vertex _vertex(String name) {
     final graph = world.graphDataMap[world.graphName];
-    return graph?.vertices[name] ?? Vertex(name, 'vertex');
+    return graph?.vertices[name] ?? Vertex(name, labels: const ['vertex']);
   }
 
   Edge _edge(String name) {

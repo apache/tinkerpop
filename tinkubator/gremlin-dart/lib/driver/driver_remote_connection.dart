@@ -36,19 +36,8 @@ class DriverRemoteConnection extends RemoteConnection
   DriverRemoteConnection _spawnDedicated([String? traversalSource]) =>
       DriverRemoteConnection(
         url,
-        ConnectionOptions(
-          enableUserAgentOnConnect: options.enableUserAgentOnConnect,
-          headers: options.headers,
+        options.copyWith(
           traversalSource: traversalSource ?? options.traversalSource,
-          auth: options.auth,
-          interceptors: options.interceptors,
-          connectTimeout: options.connectTimeout,
-          receiveTimeout: options.receiveTimeout,
-          idleTimeout: options.idleTimeout,
-          maxConnectionsPerHost: options.maxConnectionsPerHost,
-          ssl: options.ssl,
-          retryOptions: options.retryOptions,
-          httpClientAdapter: options.httpClientAdapter,
         ),
       );
 
@@ -80,16 +69,6 @@ class DriverRemoteConnection extends RemoteConnection
   @override
   Transaction tx([String? traversalSource]) =>
       Transaction(_spawnDedicated(traversalSource));
-
-  @override
-  Future<void> commit() async {
-    await _client.submit('g.tx().commit()');
-  }
-
-  @override
-  Future<void> rollback() async {
-    await _client.submit('g.tx().rollback()');
-  }
 
   @override
   Future<void> close() => _client.close();

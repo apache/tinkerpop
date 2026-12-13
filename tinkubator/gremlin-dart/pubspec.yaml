@@ -27,7 +27,6 @@ environment:
 
 dependencies:
   crypto: ^3.0.0
-  dio: ^5.4.0
   meta: ^1.11.0
   uuid: ^4.4.0
 

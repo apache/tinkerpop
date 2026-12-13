@@ -15,32 +15,41 @@
 // specific language governing permissions and limitations
 // under the License.
 
-import 'dart:async';
+import 'dart:convert';
 import 'dart:typed_data';
 
-import 'package:dio/dio.dart';
+import 'package:crypto/crypto.dart';
 import 'package:test/test.dart';
 
 import 'package:gremlin_dart/driver/auth.dart';
+import 'package:gremlin_dart/driver/http_request.dart';
+import 'package:gremlin_dart/driver/request_message.dart';
 import 'package:gremlin_dart/driver/sigv4.dart';
 
-// Captures RequestOptions just before the network call, returns an empty 200.
-class _CapturingAdapter implements HttpClientAdapter {
-  RequestOptions? captured;
+const _graphBinary = 'application/vnd.graphbinary-v4.0';
 
-  @override
-  Future<ResponseBody> fetch(
-    RequestOptions options,
-    Stream<Uint8List>? requestStream,
-    Future<dynamic>? cancelFuture,
-  ) async {
-    captured = options;
-    if (requestStream != null) await requestStream.drain<void>();
-    return ResponseBody.fromBytes(Uint8List(0), 200);
-  }
+HttpRequest _request([String url = 'https://host.example.com/gremlin']) =>
+    HttpRequest('POST', Uri.parse(url), {
+      'content-type': _graphBinary,
+      'accept': _graphBinary,
+    }, RequestMessage.build('g.V()').addG('g').create());
 
-  @override
-  void close({bool force = false}) {}
+// The signature SigV4 gives [canonical], computed here from the spec rather
+// than through SigV4Signer.sign.
+String _signatureOf(
+  String canonical,
+  String amzDate,
+  String secret,
+  String region,
+  String service,
+) {
+  final date = amzDate.substring(0, 8);
+  final scope = '$date/$region/$service/aws4_request';
+  final stringToSign =
+      'AWS4-HMAC-SHA256\n$amzDate\n$scope\n'
+      '${sha256.convert(utf8.encode(canonical))}';
+  final key = SigV4Signer.deriveSigningKey(secret, date, region, service);
+  return Hmac(sha256, key).convert(utf8.encode(stringToSign)).toString();
 }
 
 void main() {
@@ -436,134 +445,137 @@ void main() {
   });
 
   // -------------------------------------------------------------------------
-  // SigV4Interceptor (via _CapturingAdapter)
+  // Auth.sigv4
   // -------------------------------------------------------------------------
-  group('SigV4Interceptor', () {
-    Dio buildDio(SigV4Auth auth, _CapturingAdapter adapter) {
-      final dio = Dio(BaseOptions(validateStatus: (_) => true));
-      dio.httpClientAdapter = adapter;
-      dio.interceptors.add(SigV4Interceptor(auth));
-      return dio;
-    }
-
-    final auth = SigV4Auth(
-      credentials: StaticCredentialsProvider(
-        const AwsCredentials(
-          accessKeyId: 'AKIDEXAMPLE',
-          secretAccessKey: 'wJalrXUtnFEMI/K7MDENG+bPxRfiCYEXAMPLEKEY',
-        ),
-      ),
+  group('Auth.sigv4', () {
+    const creds = AwsCredentials(
+      accessKeyId: 'AKIDEXAMPLE',
+      secretAccessKey: 'wJalrXUtnFEMI/K7MDENG+bPxRfiCYEXAMPLEKEY',
+    );
+    final auth = Auth.sigv4(
       region: 'service-region-1',
       service: 'service-name',
+      credentials: const StaticCredentialsProvider(creds),
     );
 
-    test('adds Authorization header', () async {
-      final adapter = _CapturingAdapter();
-      final dio = buildDio(auth, adapter);
-      await dio.post<void>(
-        'https://host.example.com/gremlin',
-        data: Uint8List(0),
-        options: Options(
-          headers: {'Content-Type': 'application/vnd.graphbinary-v4.0'},
-          responseType: ResponseType.bytes,
-        ),
-      );
-      final captured = adapter.captured!.headers;
-      expect(captured.containsKey('Authorization'), isTrue);
-      expect(
-        captured['Authorization'].toString(),
-        startsWith('AWS4-HMAC-SHA256 '),
-      );
-    });
-
-    test('adds x-amz-date header with correct format', () async {
-      final adapter = _CapturingAdapter();
-      final dio = buildDio(auth, adapter);
-      await dio.post<void>(
-        'https://host.example.com/gremlin',
-        data: Uint8List(0),
-        options: Options(
-          headers: {'Content-Type': 'application/vnd.graphbinary-v4.0'},
-          responseType: ResponseType.bytes,
-        ),
-      );
-      final date = adapter.captured!.headers['x-amz-date'].toString();
-      expect(date, matches(r'^\d{8}T\d{6}Z$'));
-    });
-
-    test('no session token: x-amz-security-token absent', () async {
-      final adapter = _CapturingAdapter();
-      final dio = buildDio(auth, adapter);
-      await dio.post<void>(
-        'https://host.example.com/gremlin',
-        data: Uint8List(0),
-        options: Options(
-          headers: {'Content-Type': 'application/vnd.graphbinary-v4.0'},
-          responseType: ResponseType.bytes,
-        ),
-      );
-      expect(
-        adapter.captured!.headers.containsKey('x-amz-security-token'),
-        isFalse,
-      );
+    test('adds authorization and x-amz-date headers', () async {
+      final request = _request();
+      await auth(request);
+      expect(request.headers['authorization'], startsWith('AWS4-HMAC-SHA256 '));
+      expect(request.headers['x-amz-date'], matches(r'^\d{8}T\d{6}Z$'));
+      expect(request.headers.containsKey('x-amz-security-token'), isFalse);
     });
 
     test('with session token: x-amz-security-token forwarded', () async {
-      final authWithToken = SigV4Auth(
-        credentials: StaticCredentialsProvider(
-          const AwsCredentials(
+      final request = _request();
+      await Auth.sigv4(
+        region: 'service-region-1',
+        service: 'service-name',
+        credentials: const StaticCredentialsProvider(
+          AwsCredentials(
             accessKeyId: 'AKID',
             secretAccessKey: 'SECRET',
             sessionToken: 'SESS_TOKEN_XYZ',
           ),
         ),
-        region: 'service-region-1',
-        service: 'service-name',
-      );
-      final adapter = _CapturingAdapter();
-      final dio = buildDio(authWithToken, adapter);
-      await dio.post<void>(
-        'https://host.example.com/gremlin',
-        data: Uint8List(0),
-        options: Options(
-          headers: {'Content-Type': 'application/vnd.graphbinary-v4.0'},
-          responseType: ResponseType.bytes,
+      )(request);
+      expect(request.headers['x-amz-security-token'], 'SESS_TOKEN_XYZ');
+    });
+
+    test('signs the serialized body and leaves it as the body', () async {
+      final request = _request();
+      await auth(request);
+      expect(request.body, isA<Uint8List>());
+      final body = request.body as Uint8List;
+      final amzDate = request.headers['x-amz-date']!;
+      final canonical =
+          SigV4Signer(
+            region: 'service-region-1',
+            service: 'service-name',
+          ).canonicalRequest(
+            method: 'POST',
+            uri: request.uri,
+            headers: request.headers,
+            body: body,
+            amzDate: amzDate,
+          );
+      expect(
+        request.headers['authorization'],
+        endsWith(
+          'Signature=${_signatureOf(canonical, amzDate, creds.secretAccessKey, 'service-region-1', 'service-name')}',
         ),
+      );
+    });
+
+    test('an interceptor Content-Type is signed once, as sent', () async {
+      final request = _request();
+      final before = request.headers.length;
+      request.headers['Content-Type'] = 'application/x-test';
+      expect(request.headers.length, before);
+      expect(request.headers['CONTENT-TYPE'], 'application/x-test');
+
+      await auth(request);
+      final amzDate = request.headers['x-amz-date']!;
+      final canonical =
+          SigV4Signer(
+            region: 'service-region-1',
+            service: 'service-name',
+          ).canonicalRequest(
+            method: request.method,
+            uri: request.uri,
+            headers: request.headers,
+            body: request.serializeBody(),
+            amzDate: amzDate,
+          );
+      expect(
+        'content-type:application/x-test'.allMatches(canonical),
+        hasLength(1),
+      );
+      expect(canonical, isNot(contains(_graphBinary)));
+      expect(
+        request.headers['authorization'],
+        endsWith(
+          'Signature=${_signatureOf(canonical, amzDate, creds.secretAccessKey, 'service-region-1', 'service-name')}',
+        ),
+      );
+    });
+
+    test('a custom credentials provider signs with its access key', () async {
+      final request = _request();
+      await Auth.sigv4(
+        region: 'r',
+        service: 's',
+        credentials: _CustomProvider(),
+      )(request);
+      expect(
+        request.headers['authorization'],
+        contains('Credential=CUSTOMKEY/'),
+      );
+    });
+
+    test('a credentials provider error reaches the caller unchanged', () async {
+      final request = _request();
+      final failing = Auth.sigv4(
+        region: 'r',
+        service: 's',
+        credentials: EnvironmentCredentialsProvider({}),
+      );
+      await expectLater(
+        Future.sync(() => failing(request)),
+        throwsA(isA<StateError>()),
+      );
+      expect(request.headers.containsKey('authorization'), isFalse);
+    });
+
+    test('an empty region or service is an ArgumentError', () {
+      expect(
+        () => Auth.sigv4(region: '', service: 's'),
+        throwsA(isA<ArgumentError>().having((e) => e.name, 'name', 'region')),
       );
       expect(
-        adapter.captured!.headers['x-amz-security-token'],
-        'SESS_TOKEN_XYZ',
+        () => Auth.sigv4(region: 'r', service: ''),
+        throwsA(isA<ArgumentError>().having((e) => e.name, 'name', 'service')),
       );
-    });
-
-    test('rejects request when credentials provider throws', () async {
-      final badAuth = SigV4Auth(
-        credentials: EnvironmentCredentialsProvider({}),
-        region: 'service-region-1',
-        service: 'service-name',
-      );
-      final adapter = _CapturingAdapter();
-      final dio = buildDio(badAuth, adapter);
-      await expectLater(
-        dio.post<void>('https://host.example.com/gremlin', data: Uint8List(0)),
-        throwsA(isA<DioException>()),
-      );
-    });
-  });
-
-  // -------------------------------------------------------------------------
-  // SigV4Auth defaults
-  // -------------------------------------------------------------------------
-  group('SigV4Auth', () {
-    test('custom service is stored', () {
-      final auth = SigV4Auth(
-        credentials: StaticCredentialsProvider(
-          const AwsCredentials(accessKeyId: 'K', secretAccessKey: 'S'),
-        ),
-        region: 'service-region-1',
-        service: 'execute-api',
-      );
-      expect(auth.service, 'execute-api');
     });
   });
 
@@ -623,5 +635,30 @@ void main() {
       final r2 = sign(Uri.parse('https://host.example.com/path?x=1'));
       expect(r1['Authorization'], isNot(equals(r2['Authorization'])));
     });
+
+    test('an IPv6 host is signed with its brackets', () {
+      final uri = Uri.parse('https://[::1]:8182/gremlin');
+      final r = sign(uri);
+      final canonical = signer.canonicalRequest(
+        method: 'GET',
+        uri: uri,
+        headers: headers,
+        body: Uint8List(0),
+        amzDate: '20240115T120000Z',
+      );
+      expect(canonical, contains('\nhost:[::1]:8182\n'));
+      expect(
+        r['Authorization'],
+        endsWith(
+          'Signature=${_signatureOf(canonical, '20240115T120000Z', 'SECRET', 'service-region-1', 'service-name')}',
+        ),
+      );
+    });
   });
+}
+
+class _CustomProvider implements AwsCredentialsProvider {
+  @override
+  Future<AwsCredentials> resolve() async =>
+      const AwsCredentials(accessKeyId: 'CUSTOMKEY', secretAccessKey: 'S');
 }

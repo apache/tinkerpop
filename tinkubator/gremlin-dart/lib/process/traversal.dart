@@ -564,10 +564,11 @@ class GByte {
 }
 
 /// Wraps a single Unicode code point so it serialises as GraphBinary `char`
-/// (type 0x80) rather than as a `string`. GremlinLang renders it as a char
-/// literal such as `'a'c`, which holds one Java `char`: a code point outside
-/// 0x0000-0xFFFF, or a surrogate (0xD800-0xDFFF), throws an [ArgumentError]
-/// when the step is added.
+/// (type 0x80, the code point's UTF-8 bytes) rather than as a `string`; the
+/// reader returns a GraphBinary `char` as a [GChar]. GremlinLang renders it
+/// as a char literal such as `'a'c`, which holds one Java `char`: a code
+/// point outside 0x0000-0xFFFF, or a surrogate (0xD800-0xDFFF), throws an
+/// [ArgumentError] when the step is added.
 class GChar {
   final int codePoint;
   const GChar(this.codePoint);
@@ -583,6 +584,115 @@ class GChar {
 
   @override
   String toString() => toStr();
+}
+
+/// A Gremlin `Duration` of [seconds] and [nanos], as Java's `Duration` holds
+/// it: [seconds] is any 64-bit `int` and `0 <= nanos <= 999999999`, so
+/// -1.5 s is `GDuration(-2, 500000000)`. The reader returns one for a
+/// duration a Dart [Duration] cannot hold exactly: nanoseconds below a
+/// microsecond, or a length outside [Duration]'s range. Out-of-range input
+/// throws an [ArgumentError] naming the field.
+final class GDuration {
+  final int seconds;
+  final int nanos;
+
+  GDuration(this.seconds, this.nanos) {
+    if (nanos < 0 || nanos > 999999999) {
+      throw ArgumentError.value(nanos, 'nanos', 'must be in 0..999999999');
+    }
+  }
+
+  @override
+  bool operator ==(Object other) =>
+      other is GDuration && other.seconds == seconds && other.nanos == nanos;
+
+  @override
+  int get hashCode => Object.hash(GDuration, seconds, nanos);
+
+  @override
+  String toString() => 'GDuration($seconds, $nanos)';
+}
+
+/// A Gremlin `DateTime` as GraphBinary carries it: a date in the proleptic
+/// Gregorian calendar, the nanoseconds since midnight and the offset from UTC
+/// in seconds. The ranges are Java's: `-999999999 <= year <= 999999999`,
+/// `1 <= month <= 12`, a [day] that exists in that month,
+/// `0 <= nanoOfDay <= 86399999999999` and `-64800 <= offsetSeconds <= 64800`.
+/// The reader returns one for a datetime a UTC [DateTime] cannot hold
+/// exactly: nanoseconds below a microsecond, or an instant outside
+/// [DateTime]'s range. Out-of-range input throws an [ArgumentError] naming
+/// the field.
+final class GDateTime {
+  final int year;
+  final int month;
+  final int day;
+  final int nanoOfDay;
+  final int offsetSeconds;
+
+  GDateTime(
+    this.year,
+    this.month,
+    this.day,
+    this.nanoOfDay,
+    this.offsetSeconds,
+  ) {
+    if (year < -999999999 || year > 999999999) {
+      throw ArgumentError.value(
+        year,
+        'year',
+        'must be in -999999999..999999999',
+      );
+    }
+    if (month < 1 || month > 12) {
+      throw ArgumentError.value(month, 'month', 'must be in 1..12');
+    }
+    if (day < 1 || day > _daysInMonth(year, month)) {
+      throw ArgumentError.value(
+        day,
+        'day',
+        'must be in 1..${_daysInMonth(year, month)} for $year-$month',
+      );
+    }
+    if (nanoOfDay < 0 || nanoOfDay > 86399999999999) {
+      throw ArgumentError.value(
+        nanoOfDay,
+        'nanoOfDay',
+        'must be in 0..86399999999999',
+      );
+    }
+    if (offsetSeconds < -64800 || offsetSeconds > 64800) {
+      throw ArgumentError.value(
+        offsetSeconds,
+        'offsetSeconds',
+        'must be in -64800..64800',
+      );
+    }
+  }
+
+  static int _daysInMonth(int year, int month) {
+    if (month == 2) {
+      final leap = year % 4 == 0 && (year % 100 != 0 || year % 400 == 0);
+      return leap ? 29 : 28;
+    }
+    return const [31, 0, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][month - 1];
+  }
+
+  @override
+  bool operator ==(Object other) =>
+      other is GDateTime &&
+      other.year == year &&
+      other.month == month &&
+      other.day == day &&
+      other.nanoOfDay == nanoOfDay &&
+      other.offsetSeconds == offsetSeconds;
+
+  @override
+  int get hashCode =>
+      Object.hash(GDateTime, year, month, day, nanoOfDay, offsetSeconds);
+
+  @override
+  String toString() =>
+      'GDateTime($year, $month, $day, $nanoOfDay, $offsetSeconds)';
 }
 
 /// A Gremlin `BigDecimal`: the value is `unscaled * 10^-scale`, as in Java's

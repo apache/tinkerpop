@@ -87,8 +87,13 @@ final count = await g.V().count().next<int>();
 await conn.close();
 ```
 
-`Cluster` spreads requests over several hosts with round-robin load balancing. It stops sending to a host after a
-connection failure and starts again once the host responds:
+`Cluster` spreads requests over several hosts with round-robin load balancing. A request goes to another host only
+when no connection to the first one could be opened: the connection was refused, the host was not found, the
+connect timeout expired or the TLS handshake failed. That host is then left out until a probe sent every reconnect
+interval succeeds. Once a connection is open, nothing is resent. A failure after that point (the server closing the
+connection during or after the upload, a read timeout) reaches the caller as a `ConnectionException`, because the
+server may already have run the request, and the host stays in the rotation. `NoHostAvailableException` means no
+host could be reached:
 
 ```dart
 final cluster = Cluster.build()
@@ -102,20 +107,20 @@ await cluster.close();
 ```
 
 `ClusterBuilder` also sets the path, TLS, the reconnect interval, the result batch size, the load balancing strategy,
-authentication, retries and the `ConnectionOptions` used for every host.
+authentication and the `ConnectionOptions` used for every host.
 
 ## Common Imports
 
 The library `package:gremlin_dart/gremlin_dart.dart` exports the traversal API (`traversal()`, `Anon`, `P`,
-`TextP`, the tokens and the strategies), the structure types, and the driver classes. `SslOptions` and
-`RetryOptions` are not exported from it yet, so import them from `driver/connection.dart`. Request interceptors are
-[Dio](https://pub.dev/packages/dio) interceptors, so writing one needs the `dio` package:
+`TextP`, the tokens and the strategies), the structure types, and the driver classes, including `SslOptions`,
+`HttpRequest`, `RequestInterceptor` and `Auth`. No other package is needed to write a request interceptor:
 
 ```dart
-import 'package:dio/dio.dart' show Interceptor;
-import 'package:gremlin_dart/driver/connection.dart' show SslOptions, RetryOptions;
 import 'package:gremlin_dart/gremlin_dart.dart';
 ```
+
+The library exports a class named `HttpRequest`, as `dart:io` does. A file that imports both hides one of them, for
+example `import 'dart:io' hide HttpRequest;`.
 
 ## Configuration
 
@@ -125,75 +130,150 @@ import 'package:gremlin_dart/gremlin_dart.dart';
 |---|---|---|
 | `traversalSource` | `'g'` | The name of the traversal source on the server. |
 | `headers` | `{}` | HTTP headers added to every request. |
-| `auth` | `null` | `BasicAuth` or `SigV4Auth`, see [Request Interceptors and Authentication](#request-interceptors-and-authentication). |
-| `interceptors` | `[]` | Dio interceptors that see every request. |
-| `connectTimeout` | 30 seconds | Time allowed to open a connection. |
-| `receiveTimeout` | 30 seconds | Time allowed to receive a response. |
-| `idleTimeout` | 30 seconds | Time an unused connection stays open. |
-| `maxConnectionsPerHost` | 8 | Size of the connection pool for each host. |
+| `auth` | `null` | `Auth.basic(...)` or `Auth.sigv4(...)`, run after `interceptors`; see [Request Interceptors and Authentication](#request-interceptors-and-authentication). |
+| `interceptors` | `[]` | `RequestInterceptor` functions run in list order on every request. |
+| `connectTimeout` | 5 seconds | Time allowed to open a connection, including the TLS handshake. Must be greater than zero. |
+| `readTimeout` | `null` (no limit) | Longest wait for the next bytes of a response: the headers, then each part of the body. `null` or greater than zero. |
+| `idleTimeout` | 180 seconds | Time an unused connection stays open. Must be greater than zero. |
+| `maxConnections` | 128 | Most connections open to one host at a time; a request beyond it waits for a free one. At least 1. |
 | `ssl` | `null` | `SslOptions`: trusted certificates, a client certificate and key, or skipping certificate verification. |
-| `retryOptions` | `null` | `RetryOptions`: number of attempts, delay, exponential backoff and a retry condition. |
-| `enableUserAgentOnConnect` | `true` | Sends the `x-gremlin-useragent` header. |
-| `httpClientAdapter` | `null` | A Dio `HttpClientAdapter` that replaces the default transport. |
+| `compression` | `Compression.deflate` | `Compression.deflate` asks the server to deflate each response (`Accept-Encoding: deflate`) and inflates it as it arrives; `Compression.none` asks for no compression. |
+| `readLimits` | `GraphBinaryReadLimits()` | Bounds on each response; see [Read Limits](#read-limits). |
+| `enableUserAgentOnConnect` | `true` | Sends a `User-Agent` header such as `NotAvailable Gremlin-Dart.0.1.0 3.14.0 linux.<os version> x64`: the driver version, the Dart version, the operating system and its version, and the CPU architecture. |
+
+Each `Connection` keeps its own pool of HTTP connections, so the limits apply per host. A connection goes back to
+the pool once its response has been read to the end, whatever the status code; one whose response exceeds
+`readTimeout`, cannot be decoded or goes past a read limit is closed instead. Gremlin Server ends each response
+with HTTP trailing headers, which `dart:io` does not read, so a connection to Gremlin Server is closed after each
+response rather than reused. `close()` closes every
+connection: a request in flight ends with a
+`ConnectionException`, and a request made afterwards throws a `StateError`.
+
+`SslOptions` takes each of the trusted certificates, the client certificate and the private key either as PEM bytes
+or as a file path, not both. A client certificate needs a private key and the other way round,
+`privateKeyPassword` needs a private key, and `skipCertificateVerification: true` cannot be combined with trusted
+certificates.
+
+The `Client`, `DriverRemoteConnection` and `Connection` constructors and `ClusterBuilder.create()` check the settings
+before they open any connection, and throw an `ArgumentError` naming the field that is wrong. The URL must be an
+absolute `http` or `https` URL with a host and no fragment. A `ClusterBuilder` contact point must be a host name, an
+IPv4 address or an IPv6 address in brackets (`[::1]`), with no scheme, port or path; the port and path are set with
+`port()` and `path()`.
 
 ```dart
-import 'package:gremlin_dart/driver/connection.dart' show SslOptions, RetryOptions;
 import 'package:gremlin_dart/gremlin_dart.dart';
 
 final conn = DriverRemoteConnection(
   'https://localhost:8182/gremlin',
   ConnectionOptions(
     traversalSource: 'g',
-    auth: BasicAuth(username: 'stephen', password: 'password'),
+    auth: Auth.basic('stephen', 'password'),
     ssl: SslOptions(trustedCertificatesPath: 'ca.pem'),
-    retryOptions: RetryOptions(maxAttempts: 5, useExponentialBackoff: true),
+    readTimeout: Duration(seconds: 30),
   ),
 );
 ```
 
-## Request Interceptors and Authentication
+### Read Limits
 
-The `interceptors` option takes [Dio](https://pub.dev/packages/dio) interceptors. They run in list order before the
-request is sent, and can read or change its headers and body:
+`GraphBinaryReadLimits` bounds what the driver accepts in a response before it reads, allocates or waits for the
+bytes, so a malformed or oversized response fails instead of exhausting memory. Each limit must be at least 1:
+
+| Limit | Default | What it bounds |
+|---|---|---|
+| `maxValueLength` | 64 MiB | Bytes of one String, BigInteger, BigDecimal unscaled value or Binary value. |
+| `maxBulkedListLength` | 2^24 | Elements a bulked list or bulked set expands to, and the bulk of one result. |
+| `maxCollectionLength` | 2^24 | Members of one List, Set, Map, BulkSet, Tree, Path, element property list or Graph vertex or edge list. |
+| `maxNestingDepth` | 512 | Nesting of collections, maps and elements. |
+| `maxDecodedValues` | 2^26 | Values decoded, each nested value counted once: per response in `submit()`, where a result with bulk b counts b, and per result in `stream()`. |
+| `maxTopLevelValueBytes` | 1 GiB | Bytes of one result, its bulk included. |
+| `maxResponseBytes` | 1 GiB | Bytes of the whole response body after it is inflated. |
+
+`maxValueLength` and `maxBulkedListLength` have the Java driver's defaults. The other limits are specific to
+Gremlin-Dart: with the defaults it rejects a response that Java would read only when a collection has more than 2^24
+members, the response decodes to more than 2^26 values, or its body is larger than 1 GiB. A response that goes past
+a limit fails with a `FormatException` naming the limit, the value read and its offset, and the connection it came on
+is closed rather than reused. To read larger responses, raise the limit that failed:
 
 ```dart
-import 'package:dio/dio.dart' show Interceptor, RequestInterceptorHandler, RequestOptions;
-import 'package:gremlin_dart/gremlin_dart.dart' hide RequestOptions;
+import 'package:gremlin_dart/gremlin_dart.dart';
 
-class TenantHeader extends Interceptor {
-  @override
-  void onRequest(RequestOptions options, RequestInterceptorHandler handler) {
-    options.headers['x-tenant'] = 'example';
-    handler.next(options);
-  }
-}
-
-final conn = DriverRemoteConnection(
+final client = Client(
   'http://localhost:8182/gremlin',
-  ConnectionOptions(interceptors: [TenantHeader()]),
-);
-```
-
-`BasicAuth` sends an HTTP `Authorization: Basic` header built from a user name and password.
-
-You may use `SigV4Auth` to sign requests with AWS Signature Version 4 for systems secured that way. Give it the
-region and the service name that the system expects. Credentials come from a `StaticCredentialsProvider` or from
-the standard AWS environment variables with `EnvironmentCredentialsProvider`:
-
-```dart
-final conn = DriverRemoteConnection(
-  'https://host.example.com/gremlin',
-  ConnectionOptions(
-    auth: SigV4Auth(
-      credentials: EnvironmentCredentialsProvider(),
-      region: 'service-region-1',
-      service: 'service-name',
+  const ConnectionOptions(
+    readLimits: GraphBinaryReadLimits(
+      maxResponseBytes: 4 * 1024 * 1024 * 1024,
+      maxDecodedValues: 1 << 28,
     ),
   ),
 );
 ```
 
-Requests are signed after the interceptors in `interceptors` have run, so the signature covers their changes.
+### Errors
+
+A request that fails throws one of two exceptions:
+
+* `ResponseException` when the server answers with an error status, either an HTTP status that is not 2xx or a
+  failure status at the end of the results. It carries the `statusCode`, the server's `serverMessage` and, when the
+  server names one, its `serverException`. The connection stays usable.
+* `ConnectionException` when the server could not be reached or the response could not be read: a refused
+  connection, an unknown host, a failed TLS handshake, a connect or read timeout, or a reset. It carries the `uri`,
+  a `message` and the original error as `cause`.
+
+A response the driver cannot decode, or one that goes past a [read limit](#read-limits), throws a
+`FormatException`. Invalid settings throw an `ArgumentError` when the connection is created, as described above.
+
+## Request Interceptors and Authentication
+
+A `RequestInterceptor` is a function that receives each `HttpRequest` before it is sent and may change it. It can
+replace the `method`, the `uri` and the `body`, and edit the `headers`. The `interceptors` option runs them in list
+order, and a function may be `async`:
+
+```dart
+final conn = DriverRemoteConnection(
+  'http://localhost:8182/gremlin',
+  ConnectionOptions(
+    interceptors: [
+      (request) => request.headers['x-tenant'] = 'example',
+    ],
+  ),
+);
+```
+
+Header names are case-insensitive. They are kept in lower case, and setting `Content-Type` replaces the driver's
+`content-type` rather than adding a second header. The body starts as the `RequestMessage`. `serializeBody()` writes
+it as GraphBinary, replaces the body with the bytes and returns them; an interceptor may also set the body to a
+`Uint8List` of its own. After the interceptors, and again after `auth`, the driver checks the request and throws an
+`ArgumentError` without sending it if the method is not a valid HTTP token, the URI is not an absolute `http` or
+`https` URI with a host and no fragment, the body is not a `RequestMessage` or `Uint8List`, or a header name or value
+is invalid. An exception thrown by an interceptor reaches the caller unchanged, and nothing is sent.
+
+The `auth` option takes one more interceptor, which runs after all the others, so it sees the request as it will be
+sent. `Auth` builds the two the driver provides. `Auth.basic` sends an HTTP `Authorization: Basic` header built from a
+user name and password; a user name containing `:` is an `ArgumentError`.
+
+You may use `Auth.sigv4` to sign requests with AWS Signature Version 4 for systems secured that way. Give it the
+region and the service name that the system expects; neither may be empty and the service has no default. Credentials
+come from a `StaticCredentialsProvider`, from your own `AwsCredentialsProvider`, or, when you pass none, from the
+standard AWS environment variables through an `EnvironmentCredentialsProvider` created on the first request. Dart has
+no AWS SDK credential chain, so profiles and instance roles need a provider of your own. The signature covers the
+final body bytes, the `content-type` and `host` headers and the `x-amz-*` headers it adds:
+
+```dart
+final conn = DriverRemoteConnection(
+  'https://host.example.com/gremlin',
+  ConnectionOptions(
+    auth: Auth.sigv4(
+      region: 'service-region-1',
+      service: 'service-name',
+      credentials: EnvironmentCredentialsProvider(),
+    ),
+  ),
+);
+```
+
+`ClusterBuilder.auth()` takes the same interceptor, for example `Cluster.build().auth(Auth.basic('stephen',
+'password'))`.
 
 ## Traversal Strategies
 
@@ -243,8 +323,32 @@ await tx.commit();
 await conn.close();
 ```
 
-`tx.rollback()` discards the changes. `tx.close()` commits an open transaction unless `onClose()` sets another
-`TransactionCloseBehavior`.
+`begin()` sends `g.tx().begin()` once. Calling it again on an open transaction sends nothing and returns another
+traversal source bound to the same transaction. A transaction is used once: after `commit()`, `rollback()`, `close()`
+or a failed `begin()`, `begin()` throws a `StateError`. Call `conn.tx()` for a new transaction.
+
+`tx.commit()` saves the changes and `tx.rollback()` discards them. If the server rejects either, it throws a
+`ResponseException` and the transaction stays open, so you can retry or roll back.
+
+`tx.close()` rolls back an open transaction, as the other Gremlin drivers do, and does nothing on a closed one.
+`onClose(TransactionCloseBehavior.commit)` makes it commit instead, and `TransactionCloseBehavior.manual` makes it
+throw a `StateError` while the transaction is open.
+
+Transactions belong to the traversal API. `RemoteConnection`, `DriverRemoteConnection` and `ClusterRemoteConnection`
+have no `commit()` or `rollback()`; use the `Transaction` that `tx()` returns. `ClusterRemoteConnection.tx()` pins
+the transaction to one host, and `Cluster.close()` rolls back any transaction still open.
+
+With the driver API, send the transaction scripts through a `Client` yourself. The server returns the transaction ID
+in the result of `g.tx().begin()`; pass it on every later request, including the one that ends the transaction:
+
+```dart
+final client = Client('http://localhost:8182/gremlin');
+final begun = await client.submit('g.tx().begin()');
+final inTx = RequestOptions(transactionId: begun[0]['transactionId'] as String);
+await client.submit("g.addV('person').property('name', 'pat')", requestOptions: inTx);
+await client.submit('g.tx().commit()', requestOptions: inTx);
+await client.close();
+```
 
 ## GValue Parameterization
 
@@ -283,7 +387,7 @@ await client.close();
 ```
 
 `submit()` returns a `ResultSet` whose `items` hold the results. Its `attributes` hold the transaction id when the
-response carries one. An error status from the server is thrown as a `ResponseError`.
+response carries one. An error status from the server is thrown as a `ResponseException` (see [Errors](#errors)).
 
 ### Per Request Settings
 
@@ -421,15 +525,16 @@ Gremlin-Dart follows canonical Gremlin closely, with a few changes forced by the
 * **BigDecimal, char and Duration values.** `GDecimal.parse('0.05')` builds a `BigDecimal` with the digits and scale
   of its string, as Java's `new BigDecimal(String)` does, and throws a `FormatException` for a malformed string.
   `GChar` holds one Java `char`, so a code point above 0xFFFF or a surrogate throws an `ArgumentError` when the step
-  is added. A Dart `Duration` is sent as a Gremlin `Duration`; Dart keeps microseconds, so a duration cannot carry
-  nanoseconds below that precision.
+  is added. A Dart `Duration` is sent as a Gremlin `Duration`; Dart keeps microseconds, so use `GDuration(seconds, nanos)`
+  for nanoseconds below that precision (see [Serialization](#serialization)).
 
 ## Limitations
 
 Gremlin-Dart has no release and is not published to pub.dev. It does not parse Gremlin strings, so a Gremlin string
 can only be sent to the server with `Client`. It supports GraphBinary 4 over HTTP only, and it reads each response in
-full before returning results (see [Streaming](#streaming)). `SslOptions` and `RetryOptions` are not exported from
-`package:gremlin_dart/gremlin_dart.dart`.
+full before returning results (see [Streaming](#streaming)). The driver never resends a request: a request that
+fails, for example with an HTTP 503 or a connection error, throws to the caller, as in every official Gremlin language
+variant.
 
 ## Application Examples
 
@@ -451,6 +556,33 @@ Gremlin-Dart does not support provider-defined types yet.
 
 Gremlin-Dart reads and writes GraphBinary 4 only. Every request is sent with `Content-Type` and `Accept` set to
 `application/vnd.graphbinary-v4.0`, and the serializer cannot be replaced. GraphSON is not supported.
+
+These GraphBinary types map to Dart types without losing a value:
+
+| GraphBinary type | Read as | Written from |
+|---|---|---|
+| `char` | `GChar` | `GChar` |
+| `Duration` | `Duration` when it holds the value exactly, otherwise `GDuration` | `Duration`, `GDuration` |
+| `DateTime` | a UTC `DateTime` when it holds the value exactly, otherwise `GDateTime` | `DateTime`, `GDateTime` |
+
+A `char` is 1 to 4 UTF-8 bytes on the wire; a malformed sequence is a `FormatException`. A Dart `Duration` holds
+microseconds up to 2^63 - 1 of them, and a `DateTime` holds microseconds within 100,000,000 days of 1970-01-01 UTC.
+A value with nanoseconds below a microsecond, or beyond those ranges, is read as `GDuration(seconds, nanos)` or
+`GDateTime(year, month, day, nanoOfDay, offsetSeconds)`, never truncated. Both check Java's ranges and throw an
+`ArgumentError` naming the field: `nanos` in 0..999999999, `year` in -999999999..999999999, a `day` that exists in
+the month, `nanoOfDay` below 86400000000000 and `offsetSeconds` in -64800..64800. A value outside them on the wire is a
+`FormatException`.
+
+A `DateTime` read from the server is the UTC `DateTime` of the same instant, and its offset is dropped:
+`2024-01-01T10:00:00+02:00` is read as `DateTime.utc(2024, 1, 1, 8)`. A `DateTime` is written with offset 0. Only a
+`GDateTime` keeps its offset, both when read and when written.
+
+A `Vertex` or an `Edge` is read with every label it has on the wire, in wire order, and none when the list is empty;
+a vertex property reads the first label as its key, and a vertex property with no label is a `FormatException`. The
+writer writes every label, an empty set as an empty list. `Element.labels` is an
+unmodifiable copy of the labels the element was built with, in their order: `Vertex(1, labels: ['person', 'employee'])`,
+`Edge(7, outV, inV, labels: ['knows'])` and `VertexProperty(11, 'name', 'marko')`, whose label is its key. The
+deprecated `label` is the first label, or `''` when there is none, as Java's `label()` returns.
 
 ### Streaming
 

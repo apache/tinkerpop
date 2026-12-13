@@ -434,9 +434,12 @@ final Map<String, Traversal Function(GraphTraversalSource g)> corpusCases = {
   'traversal-with-string-object': (g) => g.V().with_('a', 1),
   'traversal-write-none': (g) => g.io('a.json').write(),
   'traversal-out-string': (g) => g.V().out('a'),
-  'traversal-from-vertex': (g) => g.addE('x').from(Vertex(1, 'v')),
-  'traversal-to-vertex': (g) =>
-      g.addE('x').from(Vertex(1, 'v')).to(Vertex(1, 'v')),
+  'traversal-from-vertex': (g) =>
+      g.addE('x').from(Vertex(1, labels: const ['v'])),
+  'traversal-to-vertex': (g) => g
+      .addE('x')
+      .from(Vertex(1, labels: const ['v']))
+      .to(Vertex(1, labels: const ['v'])),
   'traversal-hasValue-list': (g) => g.V().properties().hasValue([1, 2]),
   'traversal-has-string-null': (g) => g.V().has('a', null),
   'traversal-has-string-string-null': (g) => g.V().has('a', 'b', null),
