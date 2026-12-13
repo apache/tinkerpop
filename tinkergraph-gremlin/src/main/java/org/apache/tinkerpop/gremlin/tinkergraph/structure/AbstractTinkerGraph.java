@@ -36,7 +36,14 @@ import org.apache.tinkerpop.gremlin.tinkergraph.process.computer.TinkerGraphComp
 import org.apache.tinkerpop.gremlin.tinkergraph.services.TinkerServiceRegistry;
 
 import java.io.File;
+import java.io.IOException;
 import java.lang.reflect.InvocationTargetException;
+import java.nio.file.AtomicMoveNotSupportedException;
+import java.nio.file.Files;
+import java.nio.file.InvalidPathException;
+import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
+import java.nio.file.attribute.PosixFilePermission;
 import java.util.Collections;
 import java.util.Iterator;
 import java.util.Map;
@@ -198,33 +205,149 @@ public abstract class AbstractTinkerGraph implements Graph {
     }
 
     protected void saveGraph() {
-        final File f = new File(graphLocation);
-        if (f.exists()) {
-            f.delete();
-        } else {
-            final File parent = f.getParentFile();
-
-            // the parent would be null in the case of an relative path if the graphLocation was simply: "f.gryo"
-            if (parent != null && !parent.exists()) {
-                parent.mkdirs();
-            }
-        }
-
         try {
-            if (graphFormat.equals("graphml")) {
-                io(IoCore.graphml()).writeGraph(graphLocation);
-            } else if (graphFormat.equals("graphson")) {
-                io(IoCore.graphson()).writeGraph(graphLocation);
-            } else if (graphFormat.equals("gryo")) {
-                io(IoCore.gryo()).writeGraph(graphLocation);
+            if (isBuiltInFormat(graphFormat)) {
+                final Path target = new File(graphLocation).toPath().toAbsolutePath();
+                final Path parent = target.getParent();
+                if (parent == null) {
+                    throw new IOException("Graph location has no parent directory: " + graphLocation);
+                }
+                Files.createDirectories(parent);
+                saveBuiltInFormat(target, parent);
             } else {
-                io(IoCore.createIoBuilder(graphFormat)).writeGraph(graphLocation);
+                saveCustomFormat();
             }
         } catch (Exception ex) {
             throw new RuntimeException(String.format("Could not save graph at %s with %s", graphLocation, graphFormat), ex);
         }
     }
 
+    private static boolean isBuiltInFormat(final String format) {
+        return "graphml".equals(format) || "graphson".equals(format) || "gryo".equals(format);
+    }
+
+    private void saveBuiltInFormat(final Path target, final Path parent) throws Exception {
+        final Set<PosixFilePermission> existingPermissions = Files.isRegularFile(target)
+                ? getPosixPermissionsQuietly(target) : null;
+        Path tempFile = null;
+        try {
+            tempFile = Files.createTempFile(parent, "tinkergraph-", ".tmp");
+            final String tempLocation = tempFile.toString();
+            if ("graphml".equals(graphFormat)) {
+                io(IoCore.graphml()).writeGraph(tempLocation);
+            } else if ("graphson".equals(graphFormat)) {
+                io(IoCore.graphson()).writeGraph(tempLocation);
+            } else {
+                io(IoCore.gryo()).writeGraph(tempLocation);
+            }
+            if (existingPermissions != null) {
+                setPosixPermissionsQuietly(tempFile, existingPermissions);
+            }
+            moveReplacing(tempFile, target);
+            tempFile = null;
+        } catch (Throwable t) {
+            deleteTempFileQuietly(tempFile, t);
+            if (t instanceof Exception) {
+                throw (Exception) t;
+            }
+            throw (Error) t;
+        }
+    }
+
+    private void saveCustomFormat() throws Exception {
+        final Path target;
+        try {
+            target = new File(graphLocation).toPath().toAbsolutePath();
+        } catch (InvalidPathException ignored) {
+            io(IoCore.createIoBuilder(graphFormat)).writeGraph(graphLocation);
+            return;
+        }
+        final Path parent = target.getParent();
+        if (parent == null) {
+            throw new IOException("Graph location has no parent directory: " + graphLocation);
+        }
+        Files.createDirectories(parent);
+
+        final Set<PosixFilePermission> existingPermissions = Files.isRegularFile(target)
+                ? getPosixPermissionsQuietly(target) : null;
+        Path backupFile = null;
+        boolean backedUp = false;
+        try {
+            if (Files.isRegularFile(target)) {
+                backupFile = Files.createTempFile(parent, "tinkergraph-backup-", ".tmp");
+                moveReplacing(target, backupFile);
+                backedUp = true;
+            }
+            io(IoCore.createIoBuilder(graphFormat)).writeGraph(graphLocation);
+            if (backedUp) {
+                backedUp = false;
+                if (existingPermissions != null && Files.isRegularFile(target)) {
+                    setPosixPermissionsQuietly(target, existingPermissions);
+                }
+                final Path obsoleteBackup = backupFile;
+                backupFile = null;
+                try {
+                    Files.deleteIfExists(obsoleteBackup);
+                } catch (IOException ignored) {
+                    // Best-effort cleanup; the new graph has already been persisted to target.
+                }
+            }
+        } catch (Throwable t) {
+            if (backedUp) {
+                restoreBackupQuietly(backupFile, target, t);
+            } else {
+                deleteTempFileQuietly(backupFile, t);
+            }
+            if (t instanceof Exception) {
+                throw (Exception) t;
+            }
+            throw (Error) t;
+        }
+    }
+
+    private static Set<PosixFilePermission> getPosixPermissionsQuietly(final Path path) throws IOException {
+        try {
+            return Files.getPosixFilePermissions(path);
+        } catch (UnsupportedOperationException ignored) {
+            return null;
+        }
+    }
+
+    private static void setPosixPermissionsQuietly(final Path path, final Set<PosixFilePermission> permissions) throws IOException {
+        try {
+            Files.setPosixFilePermissions(path, permissions);
+        } catch (UnsupportedOperationException ignored) {
+            // Non-POSIX filesystem
+        }
+    }
+
+    private static void moveReplacing(final Path source, final Path target) throws IOException {
+        try {
+            Files.move(source, target, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
+        } catch (AtomicMoveNotSupportedException ex) {
+            Files.move(source, target, StandardCopyOption.REPLACE_EXISTING);
+        }
+    }
+
+    private static void restoreBackupQuietly(final Path backupFile, final Path target, final Throwable failure) {
+        if (backupFile != null) {
+            try {
+                moveReplacing(backupFile, target);
+            } catch (Exception restoreEx) {
+                failure.addSuppressed(restoreEx);
+            }
+        }
+    }
+
+    private static void deleteTempFileQuietly(final Path tempFile, final Throwable failure) {
+        if (tempFile != null) {
+            try {
+                Files.deleteIfExists(tempFile);
+            } catch (Exception deleteEx) {
+                failure.addSuppressed(deleteEx);
+            }
+        }
+    }
 
     @Override
     public <I extends Io> I io(final Io.Builder<I> builder) {
