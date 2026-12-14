@@ -23,6 +23,6 @@ github:
           - "*-dev"
         excludes: []
       bypass_teams:
-        - root
+        - 118420   # was: root
       restrict_deletion: true
       restrict_force_push: true
