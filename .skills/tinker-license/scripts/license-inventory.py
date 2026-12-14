@@ -105,6 +105,7 @@ GLVS = {
                        ("gremlin-dotnet/src/Gremlin.Net/Gremlin.Net.csproj", r'Include="[^"]*/{name}"\s+Pack="true"')),
     "gremlin-go": ("gremlin-go", None),
     "gremlint": ("gremlint", "npm"),
+    "gremlin-mcp": ("gremlin-mcp/src/main/javascript", "npm"),
 }
 APACHE_END = "limitations under the License."
 KEYS = list(ARTIFACTS) + ["source", "glv"]

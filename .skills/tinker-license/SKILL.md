@@ -78,7 +78,7 @@ or release.
 | `server-zip` | `gremlin-server/target/apache-tinkerpop-gremlin-server-<v>-distribution.zip` | `gremlin-server/src/main/static` |
 | `console-zip` | `gremlin-console/target/apache-tinkerpop-gremlin-console-<v>-distribution.zip` | `gremlin-console/src/main/static` |
 | `source` | the git tree | root `LICENSE`, `NOTICE`, `licenses/` |
-| `glv` | `gremlin-python`, `gremlin-javascript`, `gremlin-dotnet`, `gremlin-go`, `gremlint` | each package's own `LICENSE`, `NOTICE` and any `licenses/` |
+| `glv` | `gremlin-python`, `gremlin-javascript`, `gremlin-dotnet`, `gremlin-go`, `gremlint`, `gremlin-mcp` | each package's own `LICENSE`, `NOTICE` and any `licenses/` |
 
 The shaded jars merge dependency classes into one jar and replace the dependencies' own
 LICENSE/NOTICE files with TinkerPop's. The zips ship dependency jars intact, but the zip's
