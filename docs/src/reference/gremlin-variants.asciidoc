@@ -443,19 +443,26 @@ Gremlin-Go supports remote transactions over HTTP via two entry points: the Trav
 Driver API (`client.Transact()`).
 
 Remote transactions require the graph hosted by Gremlin Server to support transactions, as described in
-<<tx-gremlin-server,Transactions with Gremlin Server>>.
+<<tx-gremlin-server,Transactions with Gremlin Server>>. The `conf/gremlin-server-modern.yaml` server used by the other
+examples in this chapter does not, so the examples in this section instead assume a server started with
+`bin/gremlin-server.sh conf/gremlin-server-transaction.yaml` or one that hosts another transaction-capable graph. The
+examples use the `gremlingo` package from <<gremlin-go-imports,Common Imports>> and connect as described in
+<<gremlin-go-connecting,Connecting>>. The managed transaction examples reuse the `remote` created in the first example.
 
 ==== Traversal API
 
 [source,go]
 ----
+remote, err := gremlingo.NewDriverRemoteConnection("http://localhost:8182/gremlin")
+if err != nil { log.Fatal(err) }
+defer remote.Close()
 g := gremlingo.Traversal_().With(remote)
 
 tx := g.Tx()
 gtx, err := tx.Begin()
 if err != nil { log.Fatal(err) }
 
-_, err = gtx.AddV("person").Property("name", "alice").Iterate()
+err = <-gtx.AddV("person").Property("name", "alice").Iterate()
 if err != nil { tx.Rollback(); log.Fatal(err) }
 
 err = tx.Commit()
@@ -469,8 +476,9 @@ lifecycle operations can also be performed from the source with calls such as `g
 
 To avoid the manual begin/commit/rollback boilerplate, `g` provides closure methods that manage the
 lifecycle: the closure receives the transaction-bound `gtx` and the transaction is committed when it returns a `nil`
-error or rolled back if it returns an error (or panics). `ExecuteInTx` is for the common no-result case; `EvaluateInTx`
-returns the value the body produces as `interface{}`, which the caller type-asserts:
+error or rolled back if it returns an error (or panics). `ExecuteInTx` is for the common no-result case. `EvaluateInTx`
+returns the value the body produces as `interface{}`, which the caller type-asserts. A body that returns the result of
+`Next()` produces a `*gremlingo.Result`, whose `Get*` accessors convert it to a Go type:
 
 [source,go]
 ----
@@ -478,15 +486,16 @@ g := gremlingo.Traversal_().With(remote)
 
 // ExecuteInTx: no return value
 err := g.ExecuteInTx(func(gtx *gremlingo.GraphTraversalSource) error {
-    _, e := gtx.AddV("person").Property("name", "alice").Iterate()
-    return <-e
+    return <-gtx.AddV("person").Property("name", "alice").Iterate()
 })
+if err != nil { log.Fatal(err) }
 
 // EvaluateInTx: returns the body's value as interface{}
 v, err := g.EvaluateInTx(func(gtx *gremlingo.GraphTraversalSource) (interface{}, error) {
     return gtx.V().Count().Next()
 })
-count := v.(int64)
+if err != nil { log.Fatal(err) }
+count, err := v.(*gremlingo.Result).GetInt64()
 ----
 
 The transaction runs exactly once (no automatic retry). The body's error is returned after the rollback; if the commit
@@ -497,15 +506,26 @@ re-panics.
 
 [source,go]
 ----
-client, _ := gremlingo.NewClient(url, func(settings *gremlingo.ClientSettings) {
+client, err := gremlingo.NewClient("http://localhost:8182/gremlin", func(settings *gremlingo.ClientSettings) {
     settings.TraversalSource = "g"
 })
+if err != nil { log.Fatal(err) }
+defer client.Close()
 
 tx := client.Transact()
-tx.Begin()
-tx.Submit("g.addV('person').property('name','alice')")
-tx.Commit()
+_, err = tx.Begin()
+if err != nil { log.Fatal(err) }
+
+rs, err := tx.Submit("g.addV('person').property('name','alice')")
+if err == nil { _, err = rs.All() }
+if err != nil { tx.Rollback(); log.Fatal(err) }
+
+err = tx.Commit()
+if err != nil { log.Fatal(err) }
 ----
+
+`Submit()` returns once the server acknowledges the request. An error raised while the script runs can surface only
+when the `ResultSet` is read, so the example drains it with `All()` before committing.
 
 NOTE: Transactions are not thread-safe. All operations within a transaction must be sequential. The default behavior
 of `Close()` is to rollback. Transactions are single-use and cannot be reused after commit or rollback.
