@@ -137,11 +137,7 @@ class TestPDTRegistryBuild(object):
         mock_ep.load.return_value = lambda reg: reg.register("com.mock.Type", lambda fields: fields)
 
         with patch("importlib.metadata.entry_points") as mock_entry_points:
-            import sys
-            if sys.version_info >= (3, 10):
-                mock_entry_points.return_value = [mock_ep]
-            else:
-                mock_entry_points.return_value = {'tinkerpop.pdt': [mock_ep]}
+            mock_entry_points.return_value = [mock_ep]
 
             registry = PDTRegistry.create()
             assert "com.mock.Type" in registry._composite_adapters_by_name
@@ -154,11 +150,7 @@ class TestPDTRegistryBuild(object):
         mock_ep.load.side_effect = RuntimeError("boom")
 
         with patch("importlib.metadata.entry_points") as mock_entry_points:
-            import sys
-            if sys.version_info >= (3, 10):
-                mock_entry_points.return_value = [mock_ep]
-            else:
-                mock_entry_points.return_value = {'tinkerpop.pdt': [mock_ep]}
+            mock_entry_points.return_value = [mock_ep]
 
             registry = PDTRegistry.create()
             assert isinstance(registry, PDTRegistry)
@@ -411,11 +403,7 @@ class TestPrimitiveRegistryEntryPoints(object):
         mock_ep.load.return_value = register_primitives
 
         with patch("importlib.metadata.entry_points") as mock_entry_points:
-            import sys
-            if sys.version_info >= (3, 10):
-                mock_entry_points.return_value = [mock_ep]
-            else:
-                mock_entry_points.return_value = {'tinkerpop.pdt': [mock_ep]}
+            mock_entry_points.return_value = [mock_ep]
 
             registry = PDTRegistry.create()
             pdt = PrimitivePDT("Uint32", "123")

@@ -17,7 +17,7 @@
 
 module example
 
-go 1.25
+go 1.27.0
 
 require github.com/apache/tinkerpop/gremlin-go/v4 v4.0.0-beta.2
 

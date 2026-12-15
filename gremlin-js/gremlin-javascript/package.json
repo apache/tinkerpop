@@ -121,6 +121,6 @@
     "doc": "typedoc --out doc --readme README.md --entryPointStrategy expand --entryPoints 'lib/**/*.ts' --tsconfig tsconfig.json --exclude 'lib/language/grammar/**'"
   },
   "engines": {
-    "node": ">=22"
+    "node": ">=24"
   }
 }

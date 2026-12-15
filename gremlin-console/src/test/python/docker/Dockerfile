@@ -18,7 +18,7 @@
 # Image used for running integration tests for gremlin-console.
 FROM eclipse-temurin:17-jre AS jre
 
-FROM python:3.10-bookworm
+FROM python:3.12-bookworm
 
 LABEL maintainer="dev@tinkerpop.apache.org"
 

@@ -91,7 +91,7 @@ echo "Optional (GLV development):"
 # --- Python ---
 if command -v python3 &>/dev/null; then
     py_version=$(python3 --version 2>&1 | grep -oE '[0-9]+\.[0-9]+')
-    ok "Python $py_version (3.10-3.15 supported for gremlin-python local dev)"
+    ok "Python $py_version (3.12-3.15 supported for gremlin-python local dev)"
 else
     skip "Python 3 not found — Docker handles test execution, but local dev needs it"
 fi
@@ -99,7 +99,7 @@ fi
 # --- Node.js ---
 if command -v node &>/dev/null; then
     node_version=$(node --version 2>/dev/null | sed 's/v//')
-    ok "Node.js $node_version (22+ recommended for gremlin-js local dev)"
+    ok "Node.js $node_version (24+ recommended for gremlin-js local dev)"
 else
     skip "Node.js not found — Maven downloads a local copy automatically"
 fi
@@ -107,7 +107,7 @@ fi
 # --- .NET SDK ---
 if command -v dotnet &>/dev/null; then
     dotnet_version=$(dotnet --version 2>/dev/null)
-    ok ".NET SDK $dotnet_version (8.0+ recommended for gremlin-dotnet local dev)"
+    ok ".NET SDK $dotnet_version (10.0+ recommended for gremlin-dotnet local dev)"
 else
     skip ".NET SDK not found — Docker handles test execution"
 fi
@@ -115,7 +115,7 @@ fi
 # --- Go ---
 if command -v go &>/dev/null; then
     go_version=$(go version 2>/dev/null | grep -oE '[0-9]+\.[0-9]+(\.[0-9]+)?')
-    ok "Go $go_version (1.25+ recommended for gremlin-go local dev)"
+    ok "Go $go_version (1.27+ recommended for gremlin-go local dev)"
 else
     skip "Go not found — Docker handles test execution"
 fi

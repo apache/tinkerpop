@@ -17,7 +17,7 @@
 
 module github.com/apache/tinkerpop/gremlin-go/v4
 
-go 1.25
+go 1.27.0
 
 require (
 	github.com/cucumber/godog v0.15.1

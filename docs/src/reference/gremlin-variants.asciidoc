@@ -182,7 +182,7 @@ The following table outlines recommended runtime versions by the release in whic
 |3.7.4 |≥1.24
 |3.7.6 |≥1.25
 |3.8.0 |≥1.25
-|4.0.0 |≥1.25
+|4.0.0 |≥1.27
 |===
 
 [[gremlin-go-connecting]]
@@ -2169,7 +2169,7 @@ The following table outlines recommended runtime versions by the release in whic
 |3.7.7 |20, 22, 24, 26 |10.8.2
 |3.8.0 |20, 22, 24 |10.8.2
 |3.8.2 |20, 22, 24, 26 |10.8.2
-|4.0.0 |22, 24, 26 |10.9.7
+|4.0.0 |24, 26 |10.9.7
 |===
 
 [[gremlin-javascript-connecting]]
@@ -2917,7 +2917,7 @@ anchor:gremlin-DotNet[]
 == Gremlin.Net
 
 image:gremlin-dotnet-logo.png[width=371,float=right] Apache TinkerPop's Gremlin.Net implements Gremlin within the C#
-language. It targets .NET 8.0 and can therefore be used on different operating systems. Since the C# syntax is very
+language. It targets .NET 10.0 and can therefore be used on different operating systems. Since the C# syntax is very
 similar to that of Java, it should be easy to switch between Gremlin-Java and Gremlin.Net. The only major syntactical
 difference is that all method names in Gremlin.Net use PascalCase as opposed to camelCase in Gremlin-Java in order
 to comply with .NET conventions.
@@ -2940,7 +2940,7 @@ The following table outlines recommended runtime versions by the release in whic
 |3.6.0 |.NET Standard 2.0; .NET 6.0
 |3.7.0 |.NET Standard 2.0; .NET6.0
 |3.8.0 |.NET Standard 2.0; .NET6.0
-|4.0.0 |.NET 8.0
+|4.0.0 |.NET 10.0
 |===
 
 [[gremlin-dotnet-connecting]]
@@ -3678,7 +3678,7 @@ The following table outlines recommended runtime versions by the release in whic
 |3.7.8 |3.9-3.15 |aiohttp
 |3.8.0 |3.10-3.13 |aiohttp
 |3.8.3 |3.10-3.15 |aiohttp
-|4.0.0 |3.10-3.15 |aiohttp
+|4.0.0 |3.12-3.15 |aiohttp
 |===
 
 NOTE: The default `pip install gremlinpython` installs the latest stable release, which is still on the 3.x
@@ -3934,8 +3934,8 @@ Each timeout raises its own exception. A `connect_timeout` raises `aiohttp.Conne
 `write_timeout` raises `TimeoutError`. A `read_timeout` raises `aiohttp.SocketTimeoutError` when it elapses while
 waiting for the response headers, and `gremlin_python.driver.exceptions.ReadTimeoutError` when it elapses while the
 response body is streaming. The first three are raised from the future returned by `submit_async()`, and the last is
-raised while iterating the `ResultSet` or from `ResultSet.all()`. On Python 3.11 and later all of them are subclasses
-of the builtin `TimeoutError` and can be caught as such.
+raised while iterating the `ResultSet` or from `ResultSet.all()`. All of them are subclasses of the built-in
+`TimeoutError` and can be caught as such.
 
 Note that no driver timeout bounds the *total* duration of a request once it is under way. `read_timeout` bounds the
 wait for the initial server response and the gap between response chunks, so a response that keeps producing chunks will not time out no matter how long it
