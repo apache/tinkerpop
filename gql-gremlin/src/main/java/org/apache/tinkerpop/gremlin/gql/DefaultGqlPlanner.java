@@ -21,7 +21,9 @@ package org.apache.tinkerpop.gremlin.gql;
 import com.github.benmanes.caffeine.cache.Cache;
 import com.github.benmanes.caffeine.cache.Caffeine;
 import org.apache.tinkerpop.gremlin.structure.Direction;
+import org.apache.tinkerpop.gremlin.structure.EdgeType;
 import org.apache.tinkerpop.gremlin.structure.Graph;
+import org.apache.tinkerpop.gremlin.structure.VertexType;
 
 import java.util.ArrayDeque;
 import java.util.ArrayList;
@@ -30,6 +32,7 @@ import java.util.Comparator;
 import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.OptionalLong;
 import java.util.Queue;
 import java.util.Set;
 
@@ -38,19 +41,27 @@ import java.util.Set;
  *
  * <h3>Algorithm</h3>
  * <ol>
- *   <li><strong>Seed selection</strong> — each {@link QueryVertex} is scored via
- *       {@link Graph#countVerticesByLabel(String)}. The node with the fewest matching vertices is
+ *   <li><strong>Seed selection</strong> — each {@link QueryVertex} is scored by the instance
+ *       count of its label's {@link VertexType} (see <em>Label counts</em> below). The node with the fewest matching vertices is
  *       chosen as the seed; ties are broken by list order. Seed selection is recomputed on
  *       every call so that graph mutations are always reflected.</li>
  *   <li><strong>Plan compilation</strong> — a BFS is performed over the {@link QueryGraph}
  *       starting from the seed node. Within each BFS node, edges are sorted by edge-label
- *       density (ascending via {@link Graph#countEdgesByLabel(String)}) so that rarer edge
+ *       density (ascending, by the instance count of each label's {@link EdgeType}) so that rarer edge
  *       labels produce extension steps earlier in the plan, pruning the DFS sooner.</li>
  *   <li><strong>Parse caching</strong> — the parsed {@link QueryGraph} is cached keyed by
  *       the original GQL query string in a Caffeine LRU cache bounded by
  *       {@link #PLAN_CACHE_MAX_SIZE}. Seed selection and step ordering are recomputed each
  *       call using live counts, avoiding stale plans after mutations.</li>
  * </ol>
+ *
+ * <h3>Label counts</h3>
+ * When the graph supports schema, a label's count is the {@link VertexType#instanceCount()} or
+ * {@link EdgeType#instanceCount()} of the type with that name. When the graph has no schema
+ * support, the label has no declared type, the type does not track its count, or the query
+ * node has no label, the planner falls back to the deprecated
+ * {@link Graph#countVerticesByLabel(String)} and {@link Graph#countEdgesByLabel(String)}, so
+ * graphs without a declared schema keep their cardinality-based ordering.
  */
 public final class DefaultGqlPlanner implements GqlPlanner {
 
@@ -151,7 +162,7 @@ public final class DefaultGqlPlanner implements GqlPlanner {
      * indexed literal predicate if the graph supports index access.
      */
     private long estimateCardinality(final String label, final List<PropertyPredicate> predicates) {
-        long count = graph.countVerticesByLabel(label);
+        long count = countVertices(label);
         for (final PropertyPredicate p : predicates) {
             if (p.isParamRef()) continue;
             final Object value = p.getLiteralValue();
@@ -165,6 +176,38 @@ public final class DefaultGqlPlanner implements GqlPlanner {
     }
 
     /**
+     * Returns the number of vertices with the given label, from the schema when its vertex type
+     * tracks a count and otherwise from {@link Graph#countVerticesByLabel(String)}.
+     */
+    @SuppressWarnings("deprecation")
+    private long countVertices(final String label) {
+        if (label != null && supportsSchema()) {
+            final OptionalLong count = graph.schema().vertexType(label)
+                    .map(VertexType::instanceCount).orElse(OptionalLong.empty());
+            if (count.isPresent()) return count.getAsLong();
+        }
+        return graph.countVerticesByLabel(label);
+    }
+
+    /**
+     * Returns the number of edges with the given label, from the schema when its edge type
+     * tracks a count and otherwise from {@link Graph#countEdgesByLabel(String)}.
+     */
+    @SuppressWarnings("deprecation")
+    private long countEdges(final String label) {
+        if (label != null && supportsSchema()) {
+            final OptionalLong count = graph.schema().edgeType(label)
+                    .map(EdgeType::instanceCount).orElse(OptionalLong.empty());
+            if (count.isPresent()) return count.getAsLong();
+        }
+        return graph.countEdgesByLabel(label);
+    }
+
+    private boolean supportsSchema() {
+        return graph.features().graph().supportsSchema();
+    }
+
+    /**
      * Estimates the cost of traversing an extension step. A single hop is bounded by both the
      * edge label density and the estimated cardinality of the target vertex set. A quantified
      * step scales that by its maximum number of hops, saturating at {@code Long.MAX_VALUE}, and an
@@ -173,7 +216,7 @@ public final class DefaultGqlPlanner implements GqlPlanner {
      * zero even when unbounded, so it still ranks first and fails fast.
      */
     private long estimateStepCost(final QueryEdge edge, final QueryVertex targetNode) {
-        final long edgeCost = graph.countEdgesByLabel(edge.getLabel());
+        final long edgeCost = countEdges(edge.getLabel());
         final long targetCost = estimateCardinality(targetNode.getLabel(), targetNode.getPredicates());
         final long hopCost = Math.min(edgeCost, targetCost);
         if (!edge.isQuantified() || hopCost == 0) return hopCost;
@@ -256,7 +299,7 @@ public final class DefaultGqlPlanner implements GqlPlanner {
                     eligible.add(edge);
                 }
             }
-            eligible.sort(Comparator.comparingLong(e -> graph.countEdgesByLabel(e.getLabel())));
+            eligible.sort(Comparator.comparingLong(e -> countEdges(e.getLabel())));
 
             for (final QueryEdge edge : eligible) {
                 processedEdges.add(edge);

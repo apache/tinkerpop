@@ -292,6 +292,7 @@ public abstract class AbstractTinkerGraph implements TinkerGraph {
      * Returns the number of vertices with the given label. A {@code null} label returns the total vertex count.
      */
     @Override
+    @Deprecated
     public final long countVerticesByLabel(final String label) {
         checkOpen();
         return doCountVerticesByLabel(label);
@@ -315,6 +316,7 @@ public abstract class AbstractTinkerGraph implements TinkerGraph {
      * Returns the number of edges with the given label. A {@code null} label returns the total edge count.
      */
     @Override
+    @Deprecated
     public final long countEdgesByLabel(final String label) {
         checkOpen();
         return doCountEdgesByLabel(label);

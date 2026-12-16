@@ -338,7 +338,12 @@ public interface Graph extends AutoCloseable, Host {
      * maintain label cardinality counts should override this method to enable the GQL
      * planner to select an optimal seed variable and order extension steps by label density.
      * Approximate values are sufficient; exact counts are not required.</p>
+     *
+     * @deprecated As of release 4.0.0, replaced by {@link VertexType#instanceCount()}, which reports the count of
+     * each vertex type in the graph's {@link #schema()}. The GQL planner reads schema counts first and uses this
+     * method only for labels whose type does not report a count.
      */
+    @Deprecated
     default long countVerticesByLabel(final String label) {
         return Long.MAX_VALUE;
     }
@@ -351,7 +356,12 @@ public interface Graph extends AutoCloseable, Host {
      * maintain edge label cardinality counts should override this method to enable the GQL
      * planner to order extension steps by edge-label density so that rarer labels prune the
      * DFS search space sooner.</p>
+     *
+     * @deprecated As of release 4.0.0, replaced by {@link EdgeType#instanceCount()}, which reports the count of
+     * each edge type in the graph's {@link #schema()}. The GQL planner reads schema counts first and uses this
+     * method only for labels whose type does not report a count.
      */
+    @Deprecated
     default long countEdgesByLabel(final String label) {
         return Long.MAX_VALUE;
     }

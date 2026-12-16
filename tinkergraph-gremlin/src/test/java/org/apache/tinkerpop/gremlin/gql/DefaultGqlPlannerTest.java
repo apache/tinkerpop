@@ -747,6 +747,72 @@ public class DefaultGqlPlannerTest {
         assertEquals(stepTo(plan, "p").getEstimatedCost(), stepTo(plan, "q").getEstimatedCost());
     }
 
+    // -------------------------------------------------------------------------
+    // Label counts from the schema
+    // -------------------------------------------------------------------------
+
+    @Test
+    public void testSeedSelectionUsesVertexTypeCounts() {
+        graph.schema().addVertexType("Person");
+        graph.schema().addVertexType("Company");
+        graph.addVertex("Person");
+        graph.addVertex("Person");
+        graph.addVertex("Person");
+        graph.addVertex("Company");
+
+        // The Graph methods report every label as unknown, so only the schema counts can
+        // make Company, the rarer label, the seed.
+        final GqlMatchPlan plan = new DefaultGqlPlanner(withGraphCounts(v -> Long.MAX_VALUE, e -> Long.MAX_VALUE))
+                .plan("MATCH (a:Person)-[:WORKS_AT]->(c:Company)");
+        assertEquals("c", plan.getSeedVariable());
+    }
+
+    @Test
+    public void testSeedSelectionFallsBackToGraphCountsForLabelsWithoutType() {
+        graph.schema().addVertexType("Person");
+        graph.addVertex("Person");
+        graph.addVertex("Person");
+        for (int i = 0; i < 5; i++) graph.addVertex("Company");
+
+        // Company has no vertex type, so its count comes from countVerticesByLabel (1 here),
+        // while Person's comes from its vertex type (2).
+        final GqlMatchPlan plan = new DefaultGqlPlanner(withGraphCounts(
+                v -> "Company".equals(v) ? 1L : Long.MAX_VALUE, e -> Long.MAX_VALUE))
+                .plan("MATCH (a:Person)-[:WORKS_AT]->(c:Company)");
+        assertEquals("c", plan.getSeedVariable());
+    }
+
+    @Test
+    public void testStepOrderUsesEdgeTypeCounts() {
+        graph.schema().addEdgeType("A");
+        graph.schema().addEdgeType("B");
+        final Vertex hub = graph.addVertex("Hub");
+        for (int i = 0; i < 4; i++) hub.addEdge("A", graph.addVertex("Person"));
+        hub.addEdge("B", graph.addVertex("Person"));
+
+        // The Graph methods report every edge label as unknown, so only the edge type counts
+        // can put the rarer B step first.
+        final GqlMatchPlan plan = new DefaultGqlPlanner(withGraphCounts(
+                v -> "Hub".equals(v) ? 1L : Long.MAX_VALUE, e -> Long.MAX_VALUE)).compile(
+                QueryGraph.parse("MATCH (m:Hub)-[:A]->(p:Person), (m)-[:B]->(q:Person)"));
+        assertEquals("q", plan.getSteps().get(0).getTargetVariable());
+        assertEquals(1L, stepTo(plan, "q").getEstimatedCost());
+    }
+
+    /**
+     * Wraps the test graph so that its deprecated label count methods return the given values,
+     * while its schema, and so its type counts, stay those of the test graph.
+     */
+    private Graph withGraphCounts(final java.util.function.ToLongFunction<String> vertexCounts,
+                                  final java.util.function.ToLongFunction<String> edgeCounts) {
+        return (Graph) Proxy.newProxyInstance(Graph.class.getClassLoader(),
+                new Class<?>[]{Graph.class}, (proxy, method, args) -> {
+                    if (method.getName().equals("countVerticesByLabel")) return vertexCounts.applyAsLong((String) args[0]);
+                    if (method.getName().equals("countEdgesByLabel")) return edgeCounts.applyAsLong((String) args[0]);
+                    return method.invoke(graph, args);
+                });
+    }
+
     @Test
     public void testQuantifiedStepCostSaturatesInsteadOfOverflowing() {
         // A graph that reports unknown edge and target counts (Long.MAX_VALUE), so scaling the

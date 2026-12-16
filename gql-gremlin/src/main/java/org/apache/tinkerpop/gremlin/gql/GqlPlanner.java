@@ -23,9 +23,9 @@ package org.apache.tinkerpop.gremlin.gql;
  *
  * <p>{@link DefaultGqlPlanner} is the reference implementation. It parses the GQL MATCH
  * expression into a {@link QueryGraph}, selects a seed vertex by lowest cardinality (via
- * {@link org.apache.tinkerpop.gremlin.structure.Graph#countVerticesByLabel(String)}), and
- * orders extension steps by edge-label density (via
- * {@link org.apache.tinkerpop.gremlin.structure.Graph#countEdgesByLabel(String)}) through a
+ * {@link org.apache.tinkerpop.gremlin.structure.VertexType#instanceCount()}), and orders
+ * extension steps by edge-label density (via
+ * {@link org.apache.tinkerpop.gremlin.structure.EdgeType#instanceCount()}) through a
  * BFS traversal of the query graph. The parsed {@link QueryGraph} is cached by query string;
  * seed selection and step ordering are recomputed on each call from live counts so that graph
  * mutations are always reflected.</p>
@@ -33,11 +33,13 @@ package org.apache.tinkerpop.gremlin.gql;
  * <h3>When to implement this interface</h3>
  *
  * <p>Most providers do not need to implement {@code GqlPlanner}. The statistics that drive
- * planning — label cardinalities and index counts — are already surfaced as default methods on
- * {@link org.apache.tinkerpop.gremlin.structure.Graph} ({@code countVerticesByLabel},
- * {@code countEdgesByLabel}, and {@link org.apache.tinkerpop.gremlin.structure.Graph.Index});
- * overriding those methods is all that is needed to improve plan quality in most cases, and
- * {@link DefaultGqlPlanner} consults them automatically.</p>
+ * planning — label cardinalities and index counts — are already surfaced through the graph's
+ * schema ({@code instanceCount()} on {@link org.apache.tinkerpop.gremlin.structure.VertexType}
+ * and {@link org.apache.tinkerpop.gremlin.structure.EdgeType}) and
+ * {@link org.apache.tinkerpop.gremlin.structure.Graph.Index}; reporting counts there is all
+ * that is needed to improve plan quality in most cases, and {@link DefaultGqlPlanner} consults
+ * them automatically. For labels without a counted type it falls back to the deprecated
+ * {@code Graph.countVerticesByLabel} and {@code Graph.countEdgesByLabel}.</p>
  *
  * <p>A custom {@code GqlPlanner} is warranted only when a provider needs a fundamentally
  * different join strategy — for example, a cost-based optimizer backed by richer statistics
