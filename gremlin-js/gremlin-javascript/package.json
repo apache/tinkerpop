@@ -61,7 +61,7 @@
   "optionalDependencies": {
     "@aws-sdk/credential-providers": "^3.967.0",
     "@smithy/hash-node": "^4.2.12",
-    "@smithy/signature-v4": "^5.3.12"
+    "@smithy/signature-v4": "^5.7.6"
   },
   "devDependencies": {
     "@cucumber/cucumber": "~13.3.0",
