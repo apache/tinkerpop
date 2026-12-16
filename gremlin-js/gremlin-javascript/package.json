@@ -60,7 +60,7 @@
   },
   "optionalDependencies": {
     "@aws-sdk/credential-providers": "^3.967.0",
-    "@smithy/hash-node": "^4.2.12",
+    "@smithy/hash-node": "^4.5.2",
     "@smithy/signature-v4": "^5.3.12"
   },
   "devDependencies": {
