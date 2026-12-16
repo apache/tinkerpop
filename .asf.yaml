@@ -1,8 +1,8 @@
 github:
   description: "Apache TinkerPop - a graph computing framework"
   homepage: https://tinkerpop.apache.org/
-  dependabot_alerts: false
-  dependabot_updates: false
+  dependabot_alerts: true
+  dependabot_updates: true
   del_branch_on_merge: true
   features:
     issues: true
