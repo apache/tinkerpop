@@ -44,6 +44,7 @@ import java.nio.file.InvalidPathException;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.nio.file.attribute.PosixFilePermission;
+import java.nio.file.attribute.PosixFilePermissions;
 import java.util.Collections;
 import java.util.Iterator;
 import java.util.Map;
@@ -231,7 +232,13 @@ public abstract class AbstractTinkerGraph implements Graph {
                 ? getPosixPermissionsQuietly(target) : null;
         Path tempFile = null;
         try {
-            tempFile = Files.createTempFile(parent, "tinkergraph-", ".tmp");
+            // For a first save, request normal file permissions at creation so the umask still applies.
+            if (Files.notExists(target) && target.getFileSystem().supportedFileAttributeViews().contains("posix")) {
+                tempFile = Files.createTempFile(parent, "tinkergraph-", ".tmp",
+                        PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString("rw-rw-rw-")));
+            } else {
+                tempFile = Files.createTempFile(parent, "tinkergraph-", ".tmp");
+            }
             final String tempLocation = tempFile.toString();
             if ("graphml".equals(graphFormat)) {
                 io(IoCore.graphml()).writeGraph(tempLocation);

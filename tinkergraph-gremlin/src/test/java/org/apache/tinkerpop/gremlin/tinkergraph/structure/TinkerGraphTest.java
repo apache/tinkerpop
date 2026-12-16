@@ -1318,7 +1318,7 @@ public class TinkerGraphTest {
     }
 
     @Test
-    public void shouldPreserveFilePermissionsWhenOverwritingSavedGraph() throws Exception {
+    public void shouldUseDefaultPermissionsOnFirstSaveAndPreserveCustomPermissionsOnOverwrite() throws Exception {
         final File tempDir = TestHelper.makeTestDataPath(TinkerGraphTest.class, "tinkerpop-3326-perms");
         final File graphFile = new File(tempDir, "graph.json");
         final Path graphPath = graphFile.toPath();
@@ -1336,6 +1336,12 @@ public class TinkerGraphTest {
         final boolean posix = FileSystems.getDefault().supportedFileAttributeViews().contains("posix");
         final Set<PosixFilePermission> expectedPerms = PosixFilePermissions.fromString("rw-r-----");
         if (posix) {
+            final Path reference = Files.createFile(tempDir.toPath().resolve("reference-" + UUID.randomUUID()));
+            try {
+                assertEquals(Files.getPosixFilePermissions(reference), Files.getPosixFilePermissions(graphPath));
+            } finally {
+                Files.delete(reference);
+            }
             Files.setPosixFilePermissions(graphPath, expectedPerms);
         }
 
