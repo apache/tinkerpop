@@ -2681,8 +2681,11 @@ Schema discovery uses Gremlin traversals and sampling to uncover the following i
 === Formatting traversals
 
 Gremlin is much easier to understand when it is properly formatted with appropriate line breaks and indents. An AI
-assistant can format Gremlin using Gremlint via `format_gremlin_query` MCP tool which accepts any string input and
-returns either a `formatted` Gremlin string or an `error` object with diagnostics.
+assistant can format Gremlin using Gremlint via the `format_gremlin_query` MCP tool, which accepts any string input. On
+success the response has `success` set to `true` and the formatted string in `formattedQuery`. Gremlint does not
+validate its input as Gremlin, so input that is not valid Gremlin still returns `success` set to `true` rather than an
+error. If Gremlint itself fails, the response has `success` set to `false` and an `error` object in place of
+`formattedQuery`.
 
 The formatter exposes three optional options (defaults shown):
 
@@ -2706,11 +2709,8 @@ And get back:
 [source,groovy]
 ----
 g.V().
-  union(limit(3).fold(),
-        tail(3).fold()).
-  local(unfold().
-        order().by(bothE().count(), desc).
-        limit(1).fold())
+  union(limit(3).fold(), tail(3).fold()).
+  local(unfold().order().by(bothE().count(), desc).limit(1).fold())
 ----
 
 ==== Translating traversals
@@ -2723,26 +2723,32 @@ which is useful for validating or standardizing queries before further processin
 The optional `source` parameter controls how the input is pre-processed before translation:
 
 * When omitted or set to `auto` (the default), the server applies mechanical normalization (stripping
-  language-specific prefixes, correcting step casing) and then requests LLM normalization from the MCP client
+  the `gremlingo.` prefix, correcting step casing) and then requests LLM normalization from the MCP client
   via MCP sampling. This handles input from any dialect without the caller needing to know the source language.
-  If the MCP client does not support sampling, the LLM step is skipped and a `warning` field is included in
-  the response to indicate that the result is based on mechanical normalization only.
+  If the MCP client does not support sampling or the sampling request fails, the LLM step is skipped and a
+  `warning` field is included in the response to indicate that the result is based on mechanical normalization
+  only. Mechanical normalization does not cover every dialect difference, so without sampling some input still
+  fails to translate.
 * When set to `canonical`, normalization is skipped entirely and the input is passed directly to the translator.
   This is the most efficient path when the input is known to be in canonical gremlin-language ANTLR format.
+
+On success the response has `success` set to `true` and carries the `original` input, the `translated` query and
+the `target`, along with the `normalized` query that was translated when normalization ran. On failure, such as
+input that does not parse, the response has `success` set to `false` and an `error` message.
 
 For example, a user could supply this prompt to the assistant:
 
 [source,text]
 ----
 Translate this Go traversal to Groovy:
-gremlingo.T__.V().Has("name", "Alice").Out("knows").Values("name")
+g.V().Has("name", "Alice").Out("knows").Values("name")
 ----
 
-And the assistant would call `translate_gremlin_query` with `target: "groovy"` and receive:
+And the assistant would call `translate_gremlin_query` with `target: "groovy"` and receive this `translated` value:
 
 [source,groovy]
 ----
-g.V().has('name', 'Alice').out('knows').values('name')
+g.V().has("name", "Alice").out("knows").values("name")
 ----
 
 ==== Executing traversals
