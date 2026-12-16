@@ -18,6 +18,7 @@
  */
 package org.apache.tinkerpop.gremlin.tinkergraph.structure;
 
+import org.apache.tinkerpop.gremlin.process.traversal.GType;
 import org.apache.tinkerpop.gremlin.structure.Direction;
 import org.apache.tinkerpop.gremlin.structure.Edge;
 import org.apache.tinkerpop.gremlin.structure.EdgeRole;
@@ -100,12 +101,30 @@ public class TinkerGraphSchemaSerializationTest {
     @Test
     public void shouldWriteGraphSONTypeNames() throws Exception {
         final TinkerGraph graph = TinkerGraph.open();
-        final GraphSchema schema = createModernSchemaWithoutDataTypes(graph.schema());
+        final GraphSchema schema = createModernSchema(graph.schema());
         final String json = graphsonMapper.writeValueAsString(schema);
         for (final String type : Arrays.asList("g:GraphSchema", "g:VertexType", "g:EdgeType", "g:PropertyDefinition", "g:EdgeRole"))
             assertTrue(type + " missing from " + json, json.contains("\"" + type + "\""));
         assertFalse(json.contains("\"g:Vertex\""));
         assertFalse(json.contains("\"g:Edge\""));
+    }
+
+    /**
+     * GType has no GraphBinary 4 or GraphSON 4 type code, so the {@code type} constraint is written as the GType
+     * name and read back as a GType. This encoding is a temporary placeholder until schema data types are settled.
+     */
+    @Test
+    public void shouldWriteTypeConstraintAsGTypeName() throws Exception {
+        final GraphSchema schema = createModernSchema(TinkerGraph.open().schema());
+        final String json = graphsonMapper.writeValueAsString(schema.vertexType("person").get());
+        assertTrue(json, json.contains("\"STRING\""));
+        assertFalse(json, json.contains("g:GType"));
+
+        final PropertyDefinition definition = schema.vertexType("person").get().propertyDefinitions("age").next();
+        for (final Function<Object, Object> format : Arrays.<Function<Object, Object>>asList(
+                TinkerGraphSchemaSerializationTest::graphBinary, TinkerGraphSchemaSerializationTest::graphson)) {
+            assertEquals(GType.INT, ((PropertyDefinition) format.apply(definition)).value("type"));
+        }
     }
 
     @Test
@@ -131,7 +150,7 @@ public class TinkerGraphSchemaSerializationTest {
     @Test
     public void shouldReattachDetachedSchemaElementsThroughElements() throws Exception {
         final TinkerGraph graph = TinkerGraph.open();
-        final GraphSchema schema = createModernSchemaWithoutDataTypes(graph.schema());
+        final GraphSchema schema = createModernSchema(graph.schema());
         final GraphSchema read = (GraphSchema) graphBinary(schema);
 
         final VertexType person = schema.vertexType("person").get();
@@ -166,7 +185,7 @@ public class TinkerGraphSchemaSerializationTest {
 
     @Test
     public void shouldRejectChangesToDetachedSchema() throws Exception {
-        final GraphSchema read = (GraphSchema) graphBinary(createModernSchemaWithoutDataTypes(TinkerGraph.open().schema()));
+        final GraphSchema read = (GraphSchema) graphBinary(createModernSchema(TinkerGraph.open().schema()));
         final VertexType person = read.vertexType("person").get();
         final EdgeType knows = read.edgeType("knows").get();
         final List<Runnable> changes = Arrays.asList(
@@ -194,7 +213,7 @@ public class TinkerGraphSchemaSerializationTest {
 
     private static void assertRoundTripOfModernSchema(final Function<Object, Object> format) {
         final TinkerGraph graph = TinkerGraph.open();
-        final GraphSchema schema = createModernSchemaWithoutDataTypes(graph.schema());
+        final GraphSchema schema = createModernSchema(graph.schema());
         final Vertex marko = graph.addVertex(T.label, "person", "name", "marko");
         final Vertex vadas = graph.addVertex(T.label, "person", "name", "vadas");
         final Vertex lop = graph.addVertex(T.label, "software", "name", "lop");
@@ -220,8 +239,12 @@ public class TinkerGraphSchemaSerializationTest {
         assertThat(personName, instanceOf(DetachedPropertyDefinition.class));
         assertEquals(schema.vertexType("person").get().propertyDefinitions("name").next().id(), personName.id());
         assertEquals(true, personName.value("required"));
-        assertEquals(Collections.singleton("required"), personName.keys());
-        assertFalse(person.propertyDefinitions("age").next().keys().contains("required"));
+        assertEquals(GType.STRING, personName.value("type"));
+        assertEquals(new HashSet<>(Arrays.asList("type", "required")), personName.keys());
+        final PropertyDefinition age = person.propertyDefinitions("age").next();
+        assertEquals(GType.INT, age.value("type"));
+        assertFalse(age.keys().contains("required"));
+        assertEquals(GType.STRING, software.propertyDefinitions("lang").next().value("type"));
         assertEquals(OptionalLong.of(2), person.instanceCount());
         assertTrue(person.isExactCount());
         assertEquals(OptionalLong.of(1), software.instanceCount());
@@ -236,6 +259,7 @@ public class TinkerGraphSchemaSerializationTest {
         assertEquals(OptionalLong.of(1), created.instanceCount());
         assertTrue(created.isExactCount());
         assertEquals(Collections.singleton("weight"), namesOf(IteratorUtils.list(created.propertyDefinitions())));
+        assertEquals(GType.DOUBLE, created.propertyDefinitions("weight").next().value("type"));
 
         assertEquals("0..*", created.edgeRole(person, Direction.OUT).get().value("multiplicity"));
         assertEquals("1..*", created.edgeRole(software, Direction.IN).get().value("multiplicity"));
@@ -260,7 +284,7 @@ public class TinkerGraphSchemaSerializationTest {
 
     private static void assertRoundTripOfSingleElements(final Function<Object, Object> format) {
         final TinkerGraph graph = TinkerGraph.open();
-        final GraphSchema schema = createModernSchemaWithoutDataTypes(graph.schema());
+        final GraphSchema schema = createModernSchema(graph.schema());
         graph.addVertex(T.label, "person");
 
         final VertexType person = schema.vertexType("person").get();
@@ -298,26 +322,30 @@ public class TinkerGraphSchemaSerializationTest {
     }
 
     /**
-     * The "modern" schema of Proposal 11 without its {@code type} constraints.
+     * The "modern" schema of Proposal 11, including its {@code type} constraints.
      */
-    static GraphSchema createModernSchemaWithoutDataTypes(final GraphSchema schema) {
+    static GraphSchema createModernSchema(final GraphSchema schema) {
         final VertexType person = schema.addVertexType("person");
-        person.addPropertyDefinition("name").property("required", true);
-        person.addPropertyDefinition("age");
+        final PropertyDefinition personName = person.addPropertyDefinition("name");
+        personName.property("type", GType.STRING);
+        personName.property("required", true);
+        person.addPropertyDefinition("age").property("type", GType.INT);
 
         final VertexType software = schema.addVertexType("software");
-        software.addPropertyDefinition("name").property("required", true);
-        software.addPropertyDefinition("lang");
+        final PropertyDefinition softwareName = software.addPropertyDefinition("name");
+        softwareName.property("type", GType.STRING);
+        softwareName.property("required", true);
+        software.addPropertyDefinition("lang").property("type", GType.STRING);
 
         final EdgeType knows = schema.addEdgeType("knows");
         knows.addFrom(person, "multiplicity", "0..*");
         knows.addTo(person, "multiplicity", "0..*");
-        knows.addPropertyDefinition("weight");
+        knows.addPropertyDefinition("weight").property("type", GType.DOUBLE);
 
         final EdgeType created = schema.addEdgeType("created");
         created.addFrom(person, "multiplicity", "0..*");
         created.addTo(software, "multiplicity", "1..*");
-        created.addPropertyDefinition("weight");
+        created.addPropertyDefinition("weight").property("type", GType.DOUBLE);
         return schema;
     }
 

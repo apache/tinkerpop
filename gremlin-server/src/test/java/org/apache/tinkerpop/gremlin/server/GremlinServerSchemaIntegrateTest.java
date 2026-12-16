@@ -22,6 +22,7 @@ import org.apache.tinkerpop.gremlin.driver.Client;
 import org.apache.tinkerpop.gremlin.driver.Cluster;
 import org.apache.tinkerpop.gremlin.driver.remote.DriverRemoteConnection;
 import org.apache.tinkerpop.gremlin.process.traversal.AnonymousTraversalSource;
+import org.apache.tinkerpop.gremlin.process.traversal.GType;
 import org.apache.tinkerpop.gremlin.process.traversal.dsl.graph.GraphTraversalSource;
 import org.apache.tinkerpop.gremlin.structure.Direction;
 import org.apache.tinkerpop.gremlin.structure.EdgeRole;
@@ -113,12 +114,15 @@ public class GremlinServerSchemaIntegrateTest extends AbstractGremlinServerInteg
         final VertexType software = schema.vertexType("software").get();
         final PropertyDefinition personName = person.propertyDefinitions("name").next();
         assertEquals(true, personName.value("required"));
+        assertEquals(GType.STRING, personName.value("type"));
+        assertEquals(GType.INT, person.propertyDefinitions("age").next().value("type"));
         assertEquals(2, IteratorUtils.count(person.propertyDefinitions()));
         assertEquals(OptionalLong.of(1), person.instanceCount());
         assertTrue(person.isExactCount());
         assertEquals(OptionalLong.of(0), software.instanceCount());
 
         final EdgeType created = schema.edgeType("created").get();
+        assertEquals(GType.DOUBLE, created.propertyDefinitions("weight").next().value("type"));
         assertEquals("0..*", created.edgeRole(person, Direction.OUT).get().value("multiplicity"));
         assertEquals("1..*", created.edgeRole(software, Direction.IN).get().value("multiplicity"));
         final EdgeRole createdTo = created.to().next();
@@ -130,25 +134,29 @@ public class GremlinServerSchemaIntegrateTest extends AbstractGremlinServerInteg
     }
 
     /**
-     * The "modern" schema of Proposal 11 without its {@code type} constraints.
+     * The "modern" schema of Proposal 11, including its {@code type} constraints.
      */
     private static void createModernSchema(final GraphSchema schema) {
         final VertexType person = schema.addVertexType("person");
-        person.addPropertyDefinition("name").property("required", true);
-        person.addPropertyDefinition("age");
+        final PropertyDefinition personName = person.addPropertyDefinition("name");
+        personName.property("type", GType.STRING);
+        personName.property("required", true);
+        person.addPropertyDefinition("age").property("type", GType.INT);
 
         final VertexType software = schema.addVertexType("software");
-        software.addPropertyDefinition("name").property("required", true);
-        software.addPropertyDefinition("lang");
+        final PropertyDefinition softwareName = software.addPropertyDefinition("name");
+        softwareName.property("type", GType.STRING);
+        softwareName.property("required", true);
+        software.addPropertyDefinition("lang").property("type", GType.STRING);
 
         final EdgeType knows = schema.addEdgeType("knows");
         knows.addFrom(person, "multiplicity", "0..*");
         knows.addTo(person, "multiplicity", "0..*");
-        knows.addPropertyDefinition("weight");
+        knows.addPropertyDefinition("weight").property("type", GType.DOUBLE);
 
         final EdgeType created = schema.addEdgeType("created");
         created.addFrom(person, "multiplicity", "0..*");
         created.addTo(software, "multiplicity", "1..*");
-        created.addPropertyDefinition("weight");
+        created.addPropertyDefinition("weight").property("type", GType.DOUBLE);
     }
 }

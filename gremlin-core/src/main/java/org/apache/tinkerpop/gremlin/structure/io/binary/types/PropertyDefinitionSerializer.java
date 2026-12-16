@@ -24,6 +24,7 @@ import org.apache.tinkerpop.gremlin.structure.io.Buffer;
 import org.apache.tinkerpop.gremlin.structure.io.binary.DataType;
 import org.apache.tinkerpop.gremlin.structure.io.binary.GraphBinaryReader;
 import org.apache.tinkerpop.gremlin.structure.io.binary.GraphBinaryWriter;
+import org.apache.tinkerpop.gremlin.structure.io.util.SchemaTypeConstraints;
 import org.apache.tinkerpop.gremlin.structure.util.detached.DetachedPropertyDefinition;
 
 import java.io.IOException;
@@ -31,7 +32,8 @@ import java.util.List;
 
 /**
  * Serializes a {@link PropertyDefinition} as {@code {id}{name}{properties}{count}{exact}} and reads it back as a
- * {@link DetachedPropertyDefinition}.
+ * {@link DetachedPropertyDefinition}. A {@code GType} value of the {@code type} constraint is written as its name
+ * (see {@link SchemaTypeConstraints}).
  */
 public class PropertyDefinitionSerializer extends SimpleTypeSerializer<PropertyDefinition> {
     public PropertyDefinitionSerializer() {
@@ -42,7 +44,7 @@ public class PropertyDefinitionSerializer extends SimpleTypeSerializer<PropertyD
     protected PropertyDefinition readValue(final Buffer buffer, final GraphBinaryReader context) throws IOException {
         final Object id = context.read(buffer);
         final String name = SchemaSerializers.readName(buffer, context);
-        final List<VertexProperty> properties = context.read(buffer);
+        final List<VertexProperty> properties = SchemaTypeConstraints.decode(context.read(buffer));
         final Long count = SchemaSerializers.readCount(buffer, context);
         final boolean exact = SchemaSerializers.readExact(buffer, context);
         return new DetachedPropertyDefinition(id, name, properties, count, exact);
@@ -52,7 +54,7 @@ public class PropertyDefinitionSerializer extends SimpleTypeSerializer<PropertyD
     protected void writeValue(final PropertyDefinition value, final Buffer buffer, final GraphBinaryWriter context) throws IOException {
         context.write(value.id(), buffer);
         SchemaSerializers.writeName(value, buffer, context);
-        SchemaSerializers.writeProperties(value.properties(), buffer, context);
+        SchemaSerializers.writeProperties(SchemaTypeConstraints.encode(value.properties()).iterator(), buffer, context);
         SchemaSerializers.writeCount(value.instanceCount(), value.isExactCount(), buffer, context);
     }
 }

@@ -27,6 +27,7 @@ import org.apache.tinkerpop.gremlin.structure.PropertyDefinition;
 import org.apache.tinkerpop.gremlin.structure.Vertex;
 import org.apache.tinkerpop.gremlin.structure.VertexProperty;
 import org.apache.tinkerpop.gremlin.structure.VertexType;
+import org.apache.tinkerpop.gremlin.structure.io.util.SchemaTypeConstraints;
 import org.apache.tinkerpop.gremlin.structure.util.Comparators;
 import org.apache.tinkerpop.gremlin.structure.util.detached.DetachedEdgeRole;
 import org.apache.tinkerpop.gremlin.structure.util.detached.DetachedEdgeType;
@@ -250,7 +251,7 @@ final class GraphSchemaSerializersV4 {
             else if (EdgeType.class.equals(kind))
                 return (T) new DetachedEdgeType(id, label, properties, definitions, count, exact);
             else
-                return (T) new DetachedPropertyDefinition(id, label, properties, count, exact);
+                return (T) new DetachedPropertyDefinition(id, label, SchemaTypeConstraints.decode(properties), count, exact);
         }
 
         @Override
@@ -338,8 +339,10 @@ final class GraphSchemaSerializersV4 {
         final List<String> keys = normalize ?
                 IteratorUtils.list(vertex.keys().iterator(), Comparator.naturalOrder()) : new ArrayList<>(vertex.keys());
         for (final String key : keys) {
-            final Iterator<VertexProperty<Object>> vertexProperties = normalize ?
+            final Iterator<VertexProperty<Object>> stored = normalize ?
                     IteratorUtils.list(vertex.properties(key), Comparators.PROPERTY_COMPARATOR).iterator() : vertex.properties(key);
+            final Iterator<? extends VertexProperty> vertexProperties = vertex instanceof PropertyDefinition ?
+                    SchemaTypeConstraints.encode(stored).iterator() : stored;
             jsonGenerator.writeFieldName(key);
             jsonGenerator.writeStartArray();
             while (vertexProperties.hasNext()) {
