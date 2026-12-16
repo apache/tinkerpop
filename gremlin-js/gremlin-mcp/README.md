@@ -217,7 +217,7 @@ One of the most powerful features of this MCP server is **Automatic Enum Discove
 
 **You ask:** _"Format this Gremlin query \`g.V().out('both').project('name','age').by('name').by('age')\`."_
 
-**AI response:** The AI calls the `format_gremlin_query` tool and returns a formatted Gremlin string (or a structured error if parsing fails). Optional formatting options include `indentation`, `maxLineLength`, and `shouldPlaceDotsAfterLineBreaks`.
+**AI response:** The AI calls the `format_gremlin_query` tool and returns the formatted Gremlin string in `formattedQuery`. Gremlint does not validate the input as Gremlin, so a structured `error` is returned only if Gremlint itself fails. Optional formatting options include `indentation`, `maxLineLength`, and `shouldPlaceDotsAfterLineBreaks`.
 
 ### 🤔 The Problem It Solves
 
