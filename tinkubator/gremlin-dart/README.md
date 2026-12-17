@@ -888,36 +888,6 @@ precedent. A scenario whose traversal is a placeholder is reported as skipped wi
 feature tests print the registry size and every skipped scenario with its reason when they start and
 when they finish.
 
-### Keeping gremlin-dart current
-
-The Gherkin feature suite in gremlin-test keeps gremlin-dart in step with the Gremlin language, as it does for the
-other GLVs. Every `mvn verify` runs `build/generate.groovy`, which translates every scenario of every `.feature` file
-into `test/feature/gremlin.dart`, so a new or changed scenario reaches gremlin-dart without a change to it. A form
-that gremlin-dart lacks then shows up in one of these ways:
-
-* the translator cannot translate it: the generation fails and names the scenario;
-* the translator writes a step, argument or token the Dart API does not have: `dart analyze --fatal-infos` fails on
-  `test/feature/gremlin.dart`;
-* Dart sends Gremlin that the server rejects or answers differently: the scenario fails in the feature run;
-* the construct is on the translator's `Unsupported` list: the scenario's traversal is a placeholder.
-
-A placeholder, and a scenario that `test/feature/ignores.dart` lists, is reported as skipped with its reason rather
-than failing the build. The build fails for a placeholder that no standard tag skips and no JIRA issue owns
-(`test/unit/placeholders_test.dart`), and for a temporary `ignores.dart` entry whose owner is not a JIRA issue
-(`test/unit/ignores_registry_test.dart`). The geometry placeholders, which `@DataGeometry` skips, do not fail it. A
-Java overload, token or strategy that no scenario uses is not checked.
-
-Until gremlin-dart graduates from the Tinkubator, a failing `dart` job does not block a merge. Report the failure on
-dev@tinkerpop.apache.org and in a JIRA issue with component gremlin-dart (or under TINKERPOP-3251).
-
-1. until graduation, a master change that adds or changes a step, overload, predicate, token or scenario need not
-   touch gremlin-dart;
-2. the follow-up gremlin-dart PR, by whoever picks up the JIRA issue the failing `dart` job leads to, either
-   implements it or adds a temporary `ignores.dart` entry, or an `Unsupported` entry in `DartTranslateVisitor`,
-   whose owner is the JIRA issue (TINKERPOP-<n>) whose work removes it; the registry and placeholder tests reject
-   any other owner;
-3. at graduation the duty to update the GLV moves to whoever changes the step, as for the other GLVs.
-
 [tk]: https://tinkerpop.apache.org
 [gremlin]: https://tinkerpop.apache.org/gremlin.html
 [gs]: https://tinkerpop.apache.org/docs/current/reference/#gremlin-server

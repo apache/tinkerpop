@@ -20,7 +20,7 @@ import 'package:test/test.dart';
 import '../feature/ignores.dart';
 
 /// The owner a temporary entry must name: the JIRA issue (TINKERPOP-<n>)
-/// whose work removes it, under "Keeping gremlin-dart current" in the README.
+/// whose work removes it.
 final jiraOwner = RegExp(r'^TINKERPOP-\d+$');
 
 bool _present(String? value) => value != null && value.trim().isNotEmpty;
