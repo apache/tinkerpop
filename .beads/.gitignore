@@ -89,3 +89,7 @@ hooks/
 # Agent interaction audit trail — per-contributor, machine-local. Records one
 # actor's session activity, so it is neither shared history nor reproducible.
 interactions.jsonl
+
+# Added by bd (missing required patterns)
+*.gate.lock*
+dolt-server-config.yaml
