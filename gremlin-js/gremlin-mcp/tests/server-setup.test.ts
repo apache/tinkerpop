@@ -1,0 +1,89 @@
+/*
+ *  Licensed to the Apache Software Foundation (ASF) under one
+ *  or more contributor license agreements.  See the NOTICE file
+ *  distributed with this work for additional information
+ *  regarding copyright ownership.  The ASF licenses this file
+ *  to you under the Apache License, Version 2.0 (the
+ *  "License"); you may not use this file except in compliance
+ *  with the License.  You may obtain a copy of the License at
+ *
+ *    http://www.apache.org/licenses/LICENSE-2.0
+ *
+ *  Unless required by applicable law or agreed to in writing,
+ *  software distributed under the License is distributed on an
+ *  "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY
+ *  KIND, either express or implied.  See the License for the
+ *  specific language governing permissions and limitations
+ *  under the License.
+ */
+
+import { afterAll, beforeAll, describe, it, expect } from '@jest/globals';
+import type { Client } from '@modelcontextprotocol/sdk/client/index.js';
+import type { DocsStore } from '../src/docs/store.js';
+import { createMcpServer } from '../src/server-setup.js';
+import {
+  connectClient,
+  emptyDocsStore,
+  fixtureDocsStore,
+  stubRuntime,
+  testConfig,
+} from './server-fixtures.js';
+
+const ALL_TOOLS = [
+  'format_gremlin_query',
+  'get_graph_schema',
+  'get_graph_status',
+  'get_gremlin_doc_page',
+  'refresh_schema_cache',
+  'run_gremlin_query',
+  'search_gremlin_docs',
+  'translate_gremlin_query',
+];
+
+describe('createMcpServer', () => {
+  let docs: DocsStore;
+  let cleanup: () => Promise<void>;
+
+  beforeAll(async () => {
+    ({ store: docs, cleanup } = await fixtureDocsStore());
+  });
+
+  afterAll(async () => {
+    await cleanup();
+  });
+
+  it('registers all eight tools with an endpoint and docs', async () => {
+    const { server, registered } = createMcpServer(
+      testConfig({ endpoint: true }),
+      stubRuntime(),
+      docs
+    );
+    const client: Client = await connectClient(server);
+    try {
+      const { tools } = await client.listTools();
+      expect(tools.map(t => t.name).sort()).toEqual(ALL_TOOLS);
+      expect([...registered].sort()).toEqual(ALL_TOOLS);
+      expect(client.getInstructions()).toBeUndefined();
+    } finally {
+      await client.close();
+    }
+  });
+
+  it('registers only translation and formatting offline without docs', async () => {
+    const { server, registered } = createMcpServer(
+      testConfig({ endpoint: false }),
+      stubRuntime(),
+      emptyDocsStore
+    );
+    const client: Client = await connectClient(server);
+    try {
+      const { tools } = await client.listTools();
+      const expected = ['format_gremlin_query', 'translate_gremlin_query'];
+      expect(tools.map(t => t.name).sort()).toEqual(expected);
+      expect([...registered].sort()).toEqual(expected);
+      expect(client.getInstructions()).toBeUndefined();
+    } finally {
+      await client.close();
+    }
+  });
+});
