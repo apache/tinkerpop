@@ -2629,6 +2629,31 @@ try {
 }
 ----
 
+[[gremlin-javascript-parsing]]
+=== Parsing Gremlin
+
+The `gremlin/language` entry point exports `parseGremlin()`, which parses a gremlin-lang string with the same grammar,
+`Gremlin.g4`, that Gremlin Server uses. It does not run the query and needs no connection. The result holds the
+syntax errors sorted by their position, the parse tree, the tokens the tree was built from, and the token type and
+rule name tables needed to read them. Each error carries a 1-based `line` and a 0-based `column`, as ANTLR reports
+them, along with the character `offset`, the offending `text` and ANTLR's `message`.
+
+[source,javascript]
+----
+import { parseGremlin } from 'gremlin/language';
+
+const { errors } = parseGremlin("g.V().outt('x')");
+if (errors.length > 0) {
+  const { line, column, message } = errors[0];
+  console.log(`line ${line}, column ${column}: ${message}`);
+}
+----
+
+The parse tree is present even when `errors` is not empty. Its shape follows the rule and alternative names of
+`Gremlin.g4`, with no compatibility promise beyond that grammar. The entry point also exports
+`decodeStringLiteral()`, which decodes the text of a string literal token, such as `'marko'`, into the string it
+denotes.
+
 [[gremlin-javascript-dsl]]
 === Domain Specific Languages
 
