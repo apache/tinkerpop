@@ -31,6 +31,11 @@ import type { GraphTraversalSource } from './types.js';
 
 const { label } = __;
 
+/**
+ * Maximum number of elements sampled per label when collecting property keys.
+ */
+export const PROPERTY_KEY_SAMPLE_LIMIT = 100;
+
 type CountResult = { value?: unknown };
 
 const extractCountMap = (result: unknown): Map<string, number> | undefined => {
@@ -170,7 +175,7 @@ export const getEdgeCountsPerLabel = (g: GraphTraversalSource) =>
 export const getVertexPropertyKeys = (
   g: GraphTraversalSource,
   vertexLabel: string,
-  sampleLimit: number = 100
+  sampleLimit: number = PROPERTY_KEY_SAMPLE_LIMIT
 ): Effect.Effect<string[], GremlinQueryError> =>
   executeGremlinQuery(
     () => g.V().hasLabel(vertexLabel).limit(sampleLimit).properties().key().dedup().toList(),
@@ -189,7 +194,7 @@ export const getVertexPropertyKeys = (
 export const getEdgePropertyKeys = (
   g: GraphTraversalSource,
   edgeLabel: string,
-  sampleLimit: number = 100
+  sampleLimit: number = PROPERTY_KEY_SAMPLE_LIMIT
 ): Effect.Effect<string[], GremlinQueryError> =>
   executeGremlinQuery(
     () => g.E().hasLabel(edgeLabel).limit(sampleLimit).properties().key().dedup().toList(),
