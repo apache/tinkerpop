@@ -1146,7 +1146,9 @@ public class TinkerGraphTest {
 
     public static class ConfigurableCustomIoBuilder implements Io.Builder<Io> {
         static volatile String lastWriteLocation;
+        static volatile boolean targetExistedOnWriteEntry;
         static volatile boolean failOnWrite;
+        static volatile boolean deleteTargetWithoutWriting;
         static volatile String writePayload = "updated-custom-graph-data";
 
         public ConfigurableCustomIoBuilder() {
@@ -1183,11 +1185,20 @@ public class TinkerGraphTest {
                 @Override
                 public void writeGraph(final String file) throws IOException {
                     lastWriteLocation = file;
+                    final Path p = new File(file).toPath();
+                    targetExistedOnWriteEntry = Files.isRegularFile(p);
+                    if (deleteTargetWithoutWriting) {
+                        Files.deleteIfExists(p);
+                        return;
+                    }
                     if (failOnWrite) {
-                        Files.write(new File(file).toPath(), "partial-corrupt".getBytes(StandardCharsets.UTF_8));
+                        Files.write(p, "partial-corrupt".getBytes(StandardCharsets.UTF_8));
                         throw new IOException("Simulated writeGraph failure");
                     }
-                    Files.write(new File(file).toPath(), writePayload.getBytes(StandardCharsets.UTF_8));
+                    // Delete and recreate so a brand-new inode with default permissions is written,
+                    // verifying saveCustomFormat() explicitly restores the original file permissions.
+                    Files.deleteIfExists(p);
+                    Files.write(p, writePayload.getBytes(StandardCharsets.UTF_8));
                 }
 
                 @Override
@@ -1222,18 +1233,26 @@ public class TinkerGraphTest {
         }
 
         ConfigurableCustomIoBuilder.lastWriteLocation = null;
+        ConfigurableCustomIoBuilder.targetExistedOnWriteEntry = false;
         ConfigurableCustomIoBuilder.failOnWrite = true;
+        ConfigurableCustomIoBuilder.deleteTargetWithoutWriting = false;
         final BaseConfiguration conf = new BaseConfiguration();
         conf.setProperty(TinkerGraph.GREMLIN_TINKERGRAPH_GRAPH_LOCATION, graphPath.toAbsolutePath().toString());
         conf.setProperty(TinkerGraph.GREMLIN_TINKERGRAPH_GRAPH_FORMAT, ConfigurableCustomIoBuilder.class.getName());
 
-        final TinkerGraph graph = TinkerGraph.open(conf);
-        graph.addVertex(T.id, 1, "name", "marko");
-        final RuntimeException ex = assertThrows(RuntimeException.class, graph::close);
-        assertThat(ex.getMessage(), containsString("Could not save graph"));
-        assertNotNull(ex.getCause());
-        assertEquals(graphPath.toAbsolutePath().toString(), ConfigurableCustomIoBuilder.lastWriteLocation);
+        try {
+            final TinkerGraph graph = TinkerGraph.open(conf);
+            graph.addVertex(T.id, 1, "name", "marko");
+            final RuntimeException ex = assertThrows(RuntimeException.class, graph::close);
+            assertThat(ex.getMessage(), containsString("Could not save graph"));
+            assertNotNull(ex.getCause());
+        } finally {
+            ConfigurableCustomIoBuilder.failOnWrite = false;
+        }
 
+        assertEquals(graphPath.toAbsolutePath().toString(), ConfigurableCustomIoBuilder.lastWriteLocation);
+        assertTrue("Existing target file should remain on disk until custom Io writes",
+                ConfigurableCustomIoBuilder.targetExistedOnWriteEntry);
         assertTrue("Existing graph file should be restored when custom Io writeGraph fails", Files.exists(graphPath));
         assertEquals(originalContent, new String(Files.readAllBytes(graphPath), StandardCharsets.UTF_8));
         if (posix) {
@@ -1257,7 +1276,9 @@ public class TinkerGraphTest {
         }
 
         ConfigurableCustomIoBuilder.lastWriteLocation = null;
+        ConfigurableCustomIoBuilder.targetExistedOnWriteEntry = false;
         ConfigurableCustomIoBuilder.failOnWrite = false;
+        ConfigurableCustomIoBuilder.deleteTargetWithoutWriting = false;
         ConfigurableCustomIoBuilder.writePayload = "updated-custom-graph-data";
         final BaseConfiguration conf = new BaseConfiguration();
         conf.setProperty(TinkerGraph.GREMLIN_TINKERGRAPH_GRAPH_LOCATION, graphPath.toAbsolutePath().toString());
@@ -1268,7 +1289,47 @@ public class TinkerGraphTest {
         }
 
         assertEquals(graphPath.toAbsolutePath().toString(), ConfigurableCustomIoBuilder.lastWriteLocation);
+        assertTrue("Existing target file should remain on disk until custom Io writes",
+                ConfigurableCustomIoBuilder.targetExistedOnWriteEntry);
         assertEquals("updated-custom-graph-data", new String(Files.readAllBytes(graphPath), StandardCharsets.UTF_8));
+        if (posix) {
+            assertEquals(expectedPerms, Files.getPosixFilePermissions(graphPath));
+        }
+        assertNoTmpFiles(tempDir);
+    }
+
+    @Test
+    public void shouldRestoreBackupWhenCustomIoDeletesTargetWithoutWriting() throws Exception {
+        final File tempDir = TestHelper.makeTestDataPath(TinkerGraphTest.class, "tinkerpop-3326-custom-io-missing");
+        final Path graphPath = new File(tempDir, "graph.custom").toPath();
+        Files.deleteIfExists(graphPath);
+        cleanTmpFiles(tempDir);
+
+        final String originalContent = "original-saved-graph-data";
+        Files.write(graphPath, originalContent.getBytes(StandardCharsets.UTF_8));
+        final boolean posix = FileSystems.getDefault().supportedFileAttributeViews().contains("posix");
+        final Set<PosixFilePermission> expectedPerms = PosixFilePermissions.fromString("rw-r-----");
+        if (posix) {
+            Files.setPosixFilePermissions(graphPath, expectedPerms);
+        }
+
+        ConfigurableCustomIoBuilder.lastWriteLocation = null;
+        ConfigurableCustomIoBuilder.targetExistedOnWriteEntry = false;
+        ConfigurableCustomIoBuilder.failOnWrite = false;
+        ConfigurableCustomIoBuilder.deleteTargetWithoutWriting = true;
+        final BaseConfiguration conf = new BaseConfiguration();
+        conf.setProperty(TinkerGraph.GREMLIN_TINKERGRAPH_GRAPH_LOCATION, graphPath.toAbsolutePath().toString());
+        conf.setProperty(TinkerGraph.GREMLIN_TINKERGRAPH_GRAPH_FORMAT, ConfigurableCustomIoBuilder.class.getName());
+
+        try (final TinkerGraph graph = TinkerGraph.open(conf)) {
+            graph.addVertex(T.id, 1, "name", "marko");
+        } finally {
+            ConfigurableCustomIoBuilder.deleteTargetWithoutWriting = false;
+        }
+
+        assertTrue(ConfigurableCustomIoBuilder.targetExistedOnWriteEntry);
+        assertTrue("Backup should be restored if custom Io removes target without writing a replacement", Files.exists(graphPath));
+        assertEquals(originalContent, new String(Files.readAllBytes(graphPath), StandardCharsets.UTF_8));
         if (posix) {
             assertEquals(expectedPerms, Files.getPosixFilePermissions(graphPath));
         }

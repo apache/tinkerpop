@@ -213,7 +213,9 @@ public abstract class AbstractTinkerGraph implements Graph {
                 if (parent == null) {
                     throw new IOException("Graph location has no parent directory: " + graphLocation);
                 }
-                Files.createDirectories(parent);
+                if (!Files.isDirectory(parent)) {
+                    Files.createDirectories(parent);
+                }
                 saveBuiltInFormat(target, parent);
             } else {
                 saveCustomFormat();
@@ -273,30 +275,38 @@ public abstract class AbstractTinkerGraph implements Graph {
         if (parent == null) {
             throw new IOException("Graph location has no parent directory: " + graphLocation);
         }
-        Files.createDirectories(parent);
+        if (!Files.isDirectory(parent)) {
+            Files.createDirectories(parent);
+        }
 
-        final Set<PosixFilePermission> existingPermissions = Files.isRegularFile(target)
-                ? getPosixPermissionsQuietly(target) : null;
+        Set<PosixFilePermission> existingPermissions = null;
         Path backupFile = null;
         boolean backedUp = false;
         try {
             if (Files.isRegularFile(target)) {
+                existingPermissions = getPosixPermissionsQuietly(target);
                 backupFile = Files.createTempFile(parent, "tinkergraph-backup-", ".tmp");
-                moveReplacing(target, backupFile);
+                Files.copy(target, backupFile, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.COPY_ATTRIBUTES);
                 backedUp = true;
             }
             io(IoCore.createIoBuilder(graphFormat)).writeGraph(graphLocation);
             if (backedUp) {
                 backedUp = false;
-                if (existingPermissions != null && Files.isRegularFile(target)) {
-                    setPosixPermissionsQuietly(target, existingPermissions);
-                }
-                final Path obsoleteBackup = backupFile;
-                backupFile = null;
-                try {
-                    Files.deleteIfExists(obsoleteBackup);
-                } catch (IOException ignored) {
-                    // Best-effort cleanup; the new graph has already been persisted to target.
+                if (Files.isRegularFile(target)) {
+                    if (existingPermissions != null) {
+                        setPosixPermissionsQuietly(target, existingPermissions);
+                    }
+                    final Path savedBackup = backupFile;
+                    backupFile = null;
+                    try {
+                        Files.deleteIfExists(savedBackup);
+                    } catch (IOException ignored) {
+                        // Best-effort cleanup; the new graph has already been persisted to target.
+                    }
+                } else {
+                    final Path savedBackup = backupFile;
+                    backupFile = null;
+                    moveReplacing(savedBackup, target);
                 }
             }
         } catch (Throwable t) {
