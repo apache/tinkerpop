@@ -55,7 +55,7 @@ Homepage = "https://tinkerpop.apache.org"
 [project.optional-dependencies]
 ujson = ["ujson>=2.0.0"]
 test = [
-    "pytest>=6.2.5,<8.0.0",
+    "pytest>=6.2.5,<10.0.0",
     "radish-bdd==0.18.4",
     "lxml==6.2.1",
     "PyHamcrest>=1.9.0,<3.0.0",
