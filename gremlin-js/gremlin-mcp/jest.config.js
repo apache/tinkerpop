@@ -23,6 +23,7 @@ export default {
   testEnvironment: 'node',
   extensionsToTreatAsEsm: ['.ts'],
   moduleNameMapper: {
+    '^gremlin/language$': '<rootDir>/../gremlin-javascript/build/cjs/language/index.cjs',
     '^(\\.{1,2}/.*)\\.js$': '$1',
   },
   transform: {
