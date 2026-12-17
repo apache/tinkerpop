@@ -1065,26 +1065,8 @@ tag when one is necessary will cause provider tests to fail:
 * `@AllowUUIDPropertyValues` - The scenario requires that the graph can store a `UUID` as a property value.
 * `@DataGeometry` - The scenario tests `Geometry` values. In this release only the embedded Java TinkerGraph runners
 run these scenarios, since geometry serialization is not available. The remote, Hadoop and Spark runners exclude them
-with `and not @DataGeometry` in their `@CucumberOptions` tag filter, and the Python, .NET, Go, JavaScript and
-gremlin-dart (master only, under `tinkubator/`) runners skip the tag in their own test configuration.
-+
-As for the other GLVs, the feature suite keeps gremlin-dart current: the gremlin-dart build translates every scenario
-into `test/feature/gremlin.dart`, and a form gremlin-dart lacks fails the translation, the Dart analysis of that file or
-the scenario, or becomes a placeholder. A placeholder or a scenario listed in `ignores.dart` is reported as skipped
-rather than failing the build; the build fails for a placeholder that no standard tag skips and no JIRA issue owns, and
-for a temporary `ignores.dart` entry that no JIRA issue owns. A Java overload, token or strategy that no scenario uses
-is not checked.
-+
-Until gremlin-dart graduates from the Tinkubator, a failing `dart` job does not block a merge. Report the failure on
-dev@tinkerpop.apache.org and in a JIRA issue with component gremlin-dart (or under TINKERPOP-3251).
-+
-.Keeping gremlin-dart current
-. until graduation, a master change that adds or changes a step, overload, predicate, token or scenario need not touch
-gremlin-dart
-. the follow-up gremlin-dart PR, by whoever picks up the JIRA issue the failing `dart` job leads to, either implements
-it or adds a temporary `ignores.dart` entry, or an `Unsupported` entry in `DartTranslateVisitor`, whose owner is the
-JIRA issue (TINKERPOP-<n>) whose work removes it; the registry and placeholder tests reject any other owner
-. at graduation the duty to update the GLV moves to whoever changes the step, as for the other GLVs.
+with `and not @DataGeometry` in their `@CucumberOptions` tag filter, and the Python, .NET, Go and JavaScript runners
+skip the tag in their own test configuration.
 * `@DisallowNullPropertyValues` - The scenario requires that the graph be configured with `AllowNullPropertyValues` as
 `false` (meaning that it cannot store `null` values).
 * `@GraphComputerOnly` - The scenario is only supported with `GraphComputer`.
