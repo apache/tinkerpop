@@ -120,12 +120,12 @@ describe('MCP Server Integration Tests', () => {
     'should list available tools',
     async () => {
       const response = await client.listTools();
-      expect(response.tools).toHaveLength(4);
       const toolNames = response.tools.map(t => t.name);
       expect(toolNames).toContain(TOOL_NAMES.GET_GRAPH_STATUS);
       expect(toolNames).toContain(TOOL_NAMES.GET_GRAPH_SCHEMA);
       expect(toolNames).toContain(TOOL_NAMES.RUN_GREMLIN_QUERY);
       expect(toolNames).toContain(TOOL_NAMES.REFRESH_SCHEMA_CACHE);
+      expect(toolNames).toContain(TOOL_NAMES.VALIDATE_GREMLIN_QUERY);
     },
     30000
   );
@@ -273,6 +273,63 @@ describe('MCP Server Integration Tests', () => {
       expect(content.type).toBe('text');
       if (content.type === 'text') {
         expect(content.text).toBe('Schema cache refreshed successfully.');
+      }
+    },
+    60000
+  );
+
+  itif(process.env.GREMLIN_MCP_ENDPOINT)(
+    'should validate labels and property keys against the refreshed schema',
+    async () => {
+      const runId = `${Date.now()}${Math.random().toString(36).slice(2, 11)}`;
+      const label = `validateIt${runId}`;
+      const key = `validateKey${runId}`;
+      const lastChar = label.charAt(label.length - 1);
+      const misspelled = label.slice(0, -1) + (lastChar === 'x' ? 'y' : 'x');
+
+      const validate = async (query: string) => {
+        const result = (await client.callTool({
+          name: TOOL_NAMES.VALIDATE_GREMLIN_QUERY,
+          arguments: { query },
+        })) as TestCallToolResult;
+        const content = result.content[0];
+        expect(content.type).toBe('text');
+        return JSON.parse((content as { text: string }).text);
+      };
+
+      try {
+        await client.callTool({
+          name: TOOL_NAMES.RUN_GREMLIN_QUERY,
+          arguments: { query: `g.addV('${label}').property('${key}', 'x')` },
+        });
+        await client.callTool({
+          name: TOOL_NAMES.REFRESH_SCHEMA_CACHE,
+          arguments: {},
+        });
+
+        const misspelledResult = await validate(`g.V().hasLabel('${misspelled}')`);
+        expect(misspelledResult.result).toBe('problems_found');
+        const problem = (misspelledResult.problems ?? []).find(
+          (p: { name?: string }) => p.name === misspelled
+        );
+        expect(problem).toBeDefined();
+        expect(problem.problem).toBe('unknown');
+        expect([...(problem.suggestions ?? []), ...(problem.available ?? [])]).toContain(label);
+
+        const keyResult = await validate(`g.V().hasLabel('${label}').has('${key}')`);
+        expect(keyResult.checks.syntax).toBe('passed');
+        expect((keyResult.problems ?? []).filter((p: { name?: string }) => p.name === key)).toEqual(
+          []
+        );
+      } finally {
+        try {
+          await client.callTool({
+            name: TOOL_NAMES.RUN_GREMLIN_QUERY,
+            arguments: { query: `g.V().hasLabel('${label}').drop()` },
+          });
+        } catch (error) {
+          console.warn(`Failed to cleanup vertices labelled ${label}:`, error);
+        }
       }
     },
     60000
