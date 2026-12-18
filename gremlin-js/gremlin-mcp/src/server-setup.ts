@@ -28,7 +28,7 @@ import { Option, type Runtime } from 'effect';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 
 import type { AppConfigType } from './config.js';
-import { TOOL_NAMES } from './constants.js';
+import { TOOL_GROUPS } from './constants.js';
 import type { GremlinService } from './gremlin/service.js';
 import { registerEffectToolHandlers } from './handlers/tools.js';
 import { registerEffectResourceHandlers } from './handlers/resources.js';
@@ -36,7 +36,8 @@ import type { DocsStore } from './docs/store.js';
 import { registerDocsTools } from './docs/tools.js';
 
 /**
- * Lists the tools the server registers.
+ * Lists the tools the server registers: the tools of each group selected with GREMLIN_MCP_TOOLS, without the
+ * query and schema tools when no endpoint is configured and without the docs tools when no docs are available.
  *
  * @param config - Application configuration
  * @param docsAvailable - Whether the docs store holds at least one version
@@ -46,19 +47,12 @@ export function registeredTools(
   config: AppConfigType,
   docsAvailable: boolean
 ): ReadonlySet<string> {
+  const endpoint = Option.isSome(config.gremlin.endpoint);
   const registered = new Set<string>();
-  if (Option.isSome(config.gremlin.endpoint)) {
-    registered.add(TOOL_NAMES.GET_GRAPH_STATUS);
-    registered.add(TOOL_NAMES.GET_GRAPH_SCHEMA);
-    registered.add(TOOL_NAMES.REFRESH_SCHEMA_CACHE);
-    registered.add(TOOL_NAMES.RUN_GREMLIN_QUERY);
-  }
-  registered.add(TOOL_NAMES.TRANSLATE_GREMLIN_QUERY);
-  registered.add(TOOL_NAMES.FORMAT_GREMLIN_QUERY);
-  registered.add(TOOL_NAMES.VALIDATE_GREMLIN_QUERY);
-  if (docsAvailable) {
-    registered.add(TOOL_NAMES.SEARCH_GREMLIN_DOCS);
-    registered.add(TOOL_NAMES.GET_GREMLIN_DOC_PAGE);
+  for (const group of config.tools.groups) {
+    if ((group === 'query' || group === 'schema') && !endpoint) continue;
+    if (group === 'docs' && !docsAvailable) continue;
+    for (const tool of TOOL_GROUPS[group]) registered.add(tool);
   }
   return registered;
 }
@@ -68,7 +62,8 @@ export function registeredTools(
  *
  * @param config - Application configuration
  * @param runtime - Effect runtime with the Gremlin service
- * @param docs - The docs store; docs tools are registered only when it holds a version
+ * @param docs - The docs store; docs tools are registered only when it holds a version and the docs group is
+ *   selected
  * @returns The server and the names of the tools it registered
  */
 export function createMcpServer(
@@ -84,7 +79,7 @@ export function createMcpServer(
   const registered = registeredTools(config, docs.versions.size > 0);
   registerEffectToolHandlers(server, runtime, config, registered);
   registerEffectResourceHandlers(server, runtime, config);
-  registerDocsTools(server, docs);
+  registerDocsTools(server, docs, registered);
 
   return { server, registered };
 }

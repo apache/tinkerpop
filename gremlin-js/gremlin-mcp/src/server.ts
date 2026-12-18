@@ -104,9 +104,14 @@ const makeMcpServerService = Effect.gen(function* () {
       service: config.server.name,
       versions: [...docs.versions.keys()],
     });
-  } else {
+  } else if (config.tools.groups.has('docs')) {
     yield* Effect.logWarning(
       'No TinkerPop docs available; docs tools are not registered. Add a version with: gremlin-mcp docs install <version>',
+      { service: config.server.name }
+    );
+  } else {
+    yield* Effect.logInfo(
+      'Docs tools not registered: the docs group is not selected in GREMLIN_MCP_TOOLS',
       { service: config.server.name }
     );
   }
@@ -238,6 +243,9 @@ const program = Effect.gen(function* () {
         includeSampleValues: config.schema.includeSampleValues,
         maxEnumValues: config.schema.maxEnumValues,
         includeCounts: config.schema.includeCounts,
+      },
+      tools: {
+        groups: [...config.tools.groups],
       },
       logging: {
         level: config.logging.level,
@@ -413,6 +421,9 @@ const main = (appLayer: Layer.Layer<McpServerService, any, never>) =>
             idle_timeout: config.gremlin.idleTimeout,
           }),
         }),
+        tools: {
+          groups: [...config.tools.groups],
+        },
         logging: {
           level: config.logging.level,
         },

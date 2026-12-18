@@ -231,6 +231,56 @@ describe('Effect-based Configuration Management', () => {
     });
   });
 
+  describe('GREMLIN_MCP_TOOLS', () => {
+    const groupsOf = async (value: string | undefined) => {
+      if (value === undefined) {
+        delete process.env.GREMLIN_MCP_TOOLS;
+      } else {
+        process.env.GREMLIN_MCP_TOOLS = value;
+      }
+      const result = await Effect.runPromise(AppConfig);
+      return [...result.tools.groups];
+    };
+
+    it('selects every group when unset', async () => {
+      expect(await groupsOf(undefined)).toEqual([
+        'query',
+        'schema',
+        'docs',
+        'translate',
+        'validate',
+      ]);
+    });
+
+    it('selects the listed groups, trimming each entry', async () => {
+      expect(await groupsOf('query, schema')).toEqual(['query', 'schema']);
+    });
+
+    it('drops empty entries and allows duplicates', async () => {
+      expect(await groupsOf('query,,schema')).toEqual(['query', 'schema']);
+      expect(await groupsOf('validate,validate')).toEqual(['validate']);
+    });
+
+    it('rejects an unknown group, naming the valid groups', async () => {
+      await expect(groupsOf('nope')).rejects.toThrow(
+        "GREMLIN_MCP_TOOLS: unknown tool group 'nope'; valid groups are query, schema, docs, translate, validate"
+      );
+    });
+
+    it('matches group names case-sensitively', async () => {
+      await expect(groupsOf('Query')).rejects.toThrow(
+        "GREMLIN_MCP_TOOLS: unknown tool group 'Query'"
+      );
+    });
+
+    it('rejects a value that selects no group', async () => {
+      const message =
+        'GREMLIN_MCP_TOOLS is empty; valid groups are query, schema, docs, translate, validate, or leave it unset for all';
+      await expect(groupsOf('')).rejects.toThrow(message);
+      await expect(groupsOf(' , ')).rejects.toThrow(message);
+    });
+  });
+
   describe('Configuration Validation', () => {
     it('should validate all required configuration fields are present', async () => {
       process.env.GREMLIN_MCP_ENDPOINT = 'localhost:8182/g';

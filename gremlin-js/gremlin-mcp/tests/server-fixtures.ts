@@ -30,6 +30,7 @@ import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import type { AppConfigType } from '../src/config.js';
+import { TOOL_GROUPS, type ToolGroup } from '../src/constants.js';
 import { GremlinService } from '../src/gremlin/service.js';
 import type { GraphSchema } from '../src/gremlin/types.js';
 import { loadDocsStore, type DocsStore } from '../src/docs/store.js';
@@ -37,8 +38,14 @@ import { writeFixtureVersion } from './docs-fixtures.js';
 
 export type GremlinServiceShape = GremlinService['Type'];
 
-/** A configuration as AppConfig would load it, with or without the endpoint localhost:8182/g. */
-export const testConfig = (options: { endpoint: boolean }): AppConfigType =>
+/**
+ * A configuration as AppConfig would load it, with or without the endpoint localhost:8182/g, and with the given
+ * tool groups (every group by default).
+ */
+export const testConfig = (options: {
+  endpoint: boolean;
+  groups?: readonly ToolGroup[];
+}): AppConfigType =>
   ({
     gremlin: {
       endpoint: options.endpoint
@@ -56,6 +63,9 @@ export const testConfig = (options: { endpoint: boolean }): AppConfigType =>
       includeSampleValues: false,
       maxEnumValues: 10,
       includeCounts: false,
+    },
+    tools: {
+      groups: new Set(options.groups ?? (Object.keys(TOOL_GROUPS) as ToolGroup[])),
     },
     server: {
       name: 'gremlin-mcp',
