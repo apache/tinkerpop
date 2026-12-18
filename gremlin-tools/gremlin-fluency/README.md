@@ -234,8 +234,9 @@ the web or read files, and with `--mcp` it adds `gremlin-mcp` pointed at the run
 to an npm package spec or the absolute path of a local build to choose which `gremlin-mcp` runs. Otherwise the
 unpinned package is used, and its version can change between runs.
 
-`--mcp-tools` gives the agent only some of `gremlin-mcp`'s tools, so that setups can compare parts of it. It takes a
-comma-separated list of groups and implies `--mcp`:
+`--mcp-tools` gives the agent only some of `gremlin-mcp`'s tools, so that setups can compare parts of it. Both drivers
+take it, with the same groups, and start `gremlin-mcp` with `GREMLIN_MCP_TOOLS` set to them, so the server registers
+and describes only those tools. It takes a comma-separated list of groups and implies `--mcp`:
 
 | Group | Tools |
 |---|---|
@@ -243,6 +244,7 @@ comma-separated list of groups and implies `--mcp`:
 | `schema` | `get_graph_schema`, `refresh_schema_cache` |
 | `docs` | `search_gremlin_docs`, `get_gremlin_doc_page` |
 | `translate` | `format_gremlin_query`, `translate_gremlin_query` |
+| `validate` | `validate_gremlin_query` |
 
 ```yaml
   - name: sonnet-mcp-docs
@@ -263,6 +265,53 @@ build has them only if its build bundled them.
 The driver passes `--bare` when the agent authenticates with `ANTHROPIC_API_KEY` or through Bedrock, Vertex or
 Foundry, so the agent loads none of the user's settings, hooks or `CLAUDE.md`. `--bare` cannot use a claude.ai
 sign-in, so with one those still load, and the user's hooks and instructions can change what the agent answers.
+
+`src/main/bin/kiro-cli.sh` is the driver for kiro-cli. It takes the same `MODEL`, `--mcp`, `--mcp-tools` and
+`GREMLIN_MCP_PACKAGE` as the Claude Code driver, with `MODEL` a kiro-cli model id (`kiro-cli chat --list-models`
+lists them). It runs `kiro-cli chat --no-interactive` with kiro-cli's v3 engine and a custom agent that has no MCP
+server but `gremlin-mcp` and only the selected tools, in a temporary Kiro home (`KIRO_HOME`), so the user's kiro-cli
+settings, agents, steering and `mcp.json` are not read, and with `chat.disableInheritingDefaultResources` set so that
+no steering or project files such as `AGENTS.md` are added. Settings an administrator manages and the sign-in are
+kept. It needs kiro-cli signed in with `kiro-cli login`, or `KIRO_API_KEY` set. Set `FLUENCY_KIRO_ARGS` to pass
+further arguments to `kiro-cli chat`, such as `--effort`; the driver rejects the ones that would change the agent,
+engine, model, output or the tools the agent may use.
+
+Under the v3 engine the agent sees `gremlin-mcp`'s server instructions and the names of its tools up front, and a
+tool's description only after it loads the tool. Its only built-in tools are the two it uses to load and call
+catalogued tools, about 7,700 tokens of definitions; it cannot read files or run commands. The driver stops with an
+error if another engine runs.
+
+v3 rewrites the agent file when it starts. After the run the driver fails the attempt if the file names an MCP
+server other than `gremlin-mcp`, if its tool lists differ from the tools the driver configured (one added or one
+missing), or if the agent called a tool it was not given, so a kiro-cli wrapper that changes agents cannot run an
+attempt with other tools than the ones it records. Such an attempt is recorded as no answer; if a report's detail
+shows this message, set `FLUENCY_KIRO_CLI` to the kiro-cli executable itself and run the setup again.
+
+The driver reports the `gremlin-mcp` tools the agent called, by name, from kiro-cli's output stream. Loading a tool to
+read its description is not a call and is not listed. An attempt with no tool call gets an empty `fluency-tools:`
+line; the line is left out only when kiro-cli's output cannot be read to its end. kiro-cli reports neither the tokens
+nor the turns an attempt used, so this driver writes no `fluency-usage:` line and the report shows them as unknown.
+It turns off kiro-cli's automatic update for the run; the output it reads was checked with kiro-cli 3.10.3.
+
+The runner stops a driver that runs too long by killing it, which does not stop kiro-cli or `gremlin-mcp`. Set
+`FLUENCY_KIRO_TIMEOUT` to a number of seconds a little below the setup's driver timeout to have the driver stop
+kiro-cli itself (it needs the coreutils `timeout` command); without it a timed-out attempt can leave kiro-cli,
+`gremlin-mcp` and a temporary directory behind.
+
+```yaml
+  - name: haiku-kiro-mcp
+    model: claude-haiku-5.5
+    harness: kiro-cli
+    context: [gremlin-mcp]
+    server: true
+    driver:
+      command: [../src/main/bin/kiro-cli.sh, --mcp]
+      env:
+        MODEL: claude-haiku-5.5
+        # when kiro-cli on PATH is a wrapper, name the kiro-cli executable itself; a wrapper that adds
+        # MCP servers to agents makes every attempt fail the driver's check
+        # FLUENCY_KIRO_CLI: /absolute/path/to/kiro-cli
+```
 
 ## What TinkerPop uses it for
 
