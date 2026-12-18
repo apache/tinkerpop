@@ -134,16 +134,26 @@ public class KiroCliDriverTest {
     @Test
     public void shouldListGremlinCallsAndNotLoads() throws Exception {
         final Result r = run(Arrays.asList(started("v3"),
-                load("l1", "Tool Load", "@gremlin/get_graph_schema"),
-                call("c1", "@gremlin/get_graph_schema", "gremlin"), callUpdate("c1"),
-                load("l2", "Load Resource", "@gremlin/translate_gremlin_query"),
-                call("c2", "@gremlin/validate_gremlin_query", "gremlin"), callUpdate("c2"),
+                load("l1", "Tool Load", "get_graph_schema"), callUpdate("l1"),
+                load("l2", "Tool Load", "validate_gremlin_query"), callUpdate("l2"),
+                load("l3", "Load Resource", "translate_gremlin_query"),
+                call("c1", "@gremlin/validate_gremlin_query", "gremlin"), callUpdate("c1"),
                 text("g.V()"), finished("success", "end_turn")),
                 "", "--mcp-tools", "schema,validate");
         assertThat(r.exit, is(0));
         assertThat(r.stdout, is("g.V()"));
-        assertThat(r.fluency, is(Arrays.asList(version("schema,validate"),
-                "fluency-tools: get_graph_schema validate_gremlin_query")));
+        assertThat(r.fluency, is(Arrays.asList(version("schema,validate"), "fluency-tools: validate_gremlin_query")));
+    }
+
+    @Test
+    public void shouldWriteAnEmptyToolsLineWhenTheAgentOnlyLoadedTools() throws Exception {
+        final Result r = run(Arrays.asList(started("v3"),
+                load("l1", "Tool Load", "validate_gremlin_query"), callUpdate("l1"),
+                text("g.V()"), finished("success", "end_turn")),
+                "", "--mcp-tools", "validate");
+        assertThat(r.exit, is(0));
+        assertThat(r.stdout, is("g.V()"));
+        assertThat(r.fluency, is(Arrays.asList(version("validate"), "fluency-tools: ")));
     }
 
     @Test
@@ -458,7 +468,8 @@ public class KiroCliDriverTest {
 
     private static String load(final String id, final String title, final String tool) {
         return update("{\"sessionUpdate\":\"tool_call\",\"toolCallId\":\"" + id + "\",\"title\":\"" + title +
-                "\",\"kind\":\"other\",\"status\":\"pending\",\"rawInput\":{\"id\":\"" + tool + "\"}}");
+                "\",\"kind\":\"other\",\"status\":\"pending\",\"rawInput\":{\"id\":\"tool::gremlin::" + tool +
+                "\"}}");
     }
 
     private static String builtIn(final String id, final String title) {
