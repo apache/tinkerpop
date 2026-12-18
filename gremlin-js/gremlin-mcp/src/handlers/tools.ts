@@ -25,7 +25,7 @@
  * for service access.
  */
 
-import { Effect, Runtime, Option, pipe } from 'effect';
+import { Cause, Effect, Runtime, Option, pipe } from 'effect';
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
 import { TOOL_NAMES } from '../constants.js';
@@ -34,6 +34,7 @@ import {
   createToolEffect,
   createStringToolEffect,
   createSuccessResponse,
+  createErrorResponse,
 } from './tool-patterns.js';
 import { formatQuery } from 'gremlint';
 import { GremlinTranslator } from 'gremlin/language';
@@ -44,6 +45,8 @@ import {
   markGremlinDisconnected,
   isGremlinConnectionError,
 } from '../connectivity-state.js';
+import { validateQuery } from '../validation/index.js';
+import { createSchemaAccess } from '../validation/schema-access.js';
 
 /**
  * Input validation schemas for tool parameters.
@@ -135,24 +138,137 @@ const translateQueryInputSchema = z
   })
   .strict();
 
+// Validate Gremlin Query input: same limits as run_gremlin_query, but no "g." check, so that a query not starting
+// with g gets a positioned syntax error instead of a tool error
+const validateQueryInputSchema = z
+  .object({
+    query: z
+      .string()
+      .min(1, 'The Gremlin query cannot be empty')
+      .max(10000, 'The Gremlin query cannot exceed 10,000 characters')
+      .describe('The Gremlin query to check'),
+  })
+  .strict();
+
+/**
+ * Records the connectivity state from the outcome of a graph operation.
+ */
+const withOperationConnectivityTracking = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
+  pipe(
+    effect,
+    Effect.tap(() => Effect.sync(markGremlinConnected)),
+    Effect.tapError(error =>
+      Effect.sync(() => {
+        if (isGremlinConnectionError(error)) {
+          markGremlinDisconnected();
+        }
+      })
+    )
+  );
+
 /**
  * Registers MCP tool handlers with the server.
  *
- * Graph tools (status, schema, query) are only registered when a Gremlin endpoint is configured. Utility tools (translate, format) are always registered.
+ * Graph tools (status, schema, query) are only registered when a Gremlin endpoint is configured. Utility tools
+ * (translate, format) and the validation tool are always registered.
  *
  * @param server - MCP server instance
  * @param runtime - Effect runtime with Gremlin service
  * @param config - Application configuration
+ * @param registered - The names of the tools the server registers
  */
 export function registerEffectToolHandlers(
   server: McpServer,
   runtime: Runtime.Runtime<GremlinService>,
-  config: AppConfigType
+  config: AppConfigType,
+  registered: ReadonlySet<string>
 ): void {
   if (Option.isSome(config.gremlin.endpoint)) {
     registerGraphTools(server, runtime);
   }
   registerUtilityTools(server, runtime);
+  registerValidationTool(server, runtime, config, registered);
+}
+
+/**
+ * Builds the validate_gremlin_query description: the opening depends on whether a graph is configured, and the
+ * schema clause names get_graph_schema and refresh_schema_cache only when get_graph_schema is registered.
+ */
+function validationToolDescription(endpoint: boolean, registered: ReadonlySet<string>): string {
+  const opening = endpoint
+    ? 'Check a Gremlin query without running it, before you run it or answer with it. Parses it with the Gremlin ' +
+      'grammar and checks its vertex labels, edge labels and property keys against the graph schema, with near ' +
+      'matches for unknown names. Labels are checked against the full label list; property keys against keys ' +
+      'sampled from up to 100 elements per label, so a key missing from the sample is unverified, with a ' +
+      'read-only query that confirms it.'
+    : 'Check a Gremlin query without running it, before you answer with it. Parses it with the Gremlin grammar ' +
+      'and reports syntax errors. No graph is configured, so labels, property keys and value types are unverified.';
+  const definitions =
+    'The result is problems_found when the query has a syntax error or names a label or key the schema proves ' +
+    'wrong; unverified when no problem was found but something could not be checked, as the unverified list ' +
+    'says; no_problems_found when the syntax and every label and key were checked and nothing is unverified. ' +
+    'Line and column are 1-based.';
+  const schemaClause = !endpoint
+    ? undefined
+    : registered.has(TOOL_NAMES.GET_GRAPH_SCHEMA)
+      ? `Fetches the schema as ${TOOL_NAMES.GET_GRAPH_SCHEMA} does when it is not cached; if the graph changed ` +
+        `since, call ${TOOL_NAMES.REFRESH_SCHEMA_CACHE} first.`
+      : "Reads the graph's schema when it is not cached and keeps it for 5 minutes.";
+  return [opening, definitions, ...(schemaClause === undefined ? [] : [schemaClause])].join(' ');
+}
+
+/**
+ * Registers validate_gremlin_query, with or without an endpoint. The schema access, and the schema generation
+ * failure it remembers, is created once here and shared by every call.
+ */
+function registerValidationTool(
+  server: McpServer,
+  runtime: Runtime.Runtime<GremlinService>,
+  config: AppConfigType,
+  registered: ReadonlySet<string>
+): void {
+  const endpoint = Option.isSome(config.gremlin.endpoint);
+  const schemaAccess = createSchemaAccess({ registeredTools: registered });
+
+  server.registerTool(
+    TOOL_NAMES.VALIDATE_GREMLIN_QUERY,
+    {
+      title: 'Validate Gremlin Query',
+      description: validationToolDescription(endpoint, registered),
+      inputSchema: validateQueryInputSchema.shape,
+      annotations: {
+        readOnlyHint: true,
+        destructiveHint: false,
+        idempotentHint: true,
+        openWorldHint: true,
+      },
+    },
+    (args: unknown) => {
+      const { query } = validateQueryInputSchema.parse(args);
+      return Effect.runPromise(
+        pipe(
+          Effect.suspend(() =>
+            validateQuery(query, { endpoint, registeredTools: registered, schemaAccess })
+          ),
+          Effect.map(createSuccessResponse),
+          Effect.catchAllCause(cause => {
+            const error = Cause.squash(cause);
+            const message = error instanceof Error ? error.message : String(error);
+            return pipe(
+              Effect.logError('Query validation failed', {
+                queryLength: query.length,
+                error: message,
+              }),
+              Effect.as(
+                createErrorResponse(`${TOOL_NAMES.VALIDATE_GREMLIN_QUERY} failed: ${message}`)
+              )
+            );
+          }),
+          Effect.provide(runtime)
+        )
+      );
+    }
+  );
 }
 
 /**
@@ -160,19 +276,6 @@ export function registerEffectToolHandlers(
  * Only called when a Gremlin endpoint is configured.
  */
 function registerGraphTools(server: McpServer, runtime: Runtime.Runtime<GremlinService>): void {
-  const withOperationConnectivityTracking = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
-    pipe(
-      effect,
-      Effect.tap(() => Effect.sync(markGremlinConnected)),
-      Effect.tapError(error =>
-        Effect.sync(() => {
-          if (isGremlinConnectionError(error)) {
-            markGremlinDisconnected();
-          }
-        })
-      )
-    );
-
   const getTrackedStatus = pipe(
     GremlinService,
     Effect.andThen(service => service.getStatus),

@@ -38,6 +38,7 @@ const ALL_TOOLS = [
   'run_gremlin_query',
   'search_gremlin_docs',
   'translate_gremlin_query',
+  'validate_gremlin_query',
 ];
 
 describe('createMcpServer', () => {
@@ -52,7 +53,7 @@ describe('createMcpServer', () => {
     await cleanup();
   });
 
-  it('registers all eight tools with an endpoint and docs', async () => {
+  it('registers all nine tools with an endpoint and docs', async () => {
     const { server, registered } = createMcpServer(
       testConfig({ endpoint: true }),
       stubRuntime(),
@@ -69,7 +70,7 @@ describe('createMcpServer', () => {
     }
   });
 
-  it('registers only translation and formatting offline without docs', async () => {
+  it('registers only translation, formatting and validation offline without docs', async () => {
     const { server, registered } = createMcpServer(
       testConfig({ endpoint: false }),
       stubRuntime(),
@@ -78,7 +79,11 @@ describe('createMcpServer', () => {
     const client: Client = await connectClient(server);
     try {
       const { tools } = await client.listTools();
-      const expected = ['format_gremlin_query', 'translate_gremlin_query'];
+      const expected = [
+        'format_gremlin_query',
+        'translate_gremlin_query',
+        'validate_gremlin_query',
+      ];
       expect(tools.map(t => t.name).sort()).toEqual(expected);
       expect([...registered].sort()).toEqual(expected);
       expect(client.getInstructions()).toBeUndefined();

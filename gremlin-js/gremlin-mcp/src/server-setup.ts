@@ -36,6 +36,34 @@ import type { DocsStore } from './docs/store.js';
 import { registerDocsTools } from './docs/tools.js';
 
 /**
+ * Lists the tools the server registers.
+ *
+ * @param config - Application configuration
+ * @param docsAvailable - Whether the docs store holds at least one version
+ * @returns The names of the registered tools
+ */
+export function registeredTools(
+  config: AppConfigType,
+  docsAvailable: boolean
+): ReadonlySet<string> {
+  const registered = new Set<string>();
+  if (Option.isSome(config.gremlin.endpoint)) {
+    registered.add(TOOL_NAMES.GET_GRAPH_STATUS);
+    registered.add(TOOL_NAMES.GET_GRAPH_SCHEMA);
+    registered.add(TOOL_NAMES.REFRESH_SCHEMA_CACHE);
+    registered.add(TOOL_NAMES.RUN_GREMLIN_QUERY);
+  }
+  registered.add(TOOL_NAMES.TRANSLATE_GREMLIN_QUERY);
+  registered.add(TOOL_NAMES.FORMAT_GREMLIN_QUERY);
+  registered.add(TOOL_NAMES.VALIDATE_GREMLIN_QUERY);
+  if (docsAvailable) {
+    registered.add(TOOL_NAMES.SEARCH_GREMLIN_DOCS);
+    registered.add(TOOL_NAMES.GET_GREMLIN_DOC_PAGE);
+  }
+  return registered;
+}
+
+/**
  * Creates the MCP server and registers its tools and resources.
  *
  * @param config - Application configuration
@@ -53,23 +81,10 @@ export function createMcpServer(
     version: config.server.version,
   });
 
-  registerEffectToolHandlers(server, runtime, config);
+  const registered = registeredTools(config, docs.versions.size > 0);
+  registerEffectToolHandlers(server, runtime, config, registered);
   registerEffectResourceHandlers(server, runtime, config);
-  const docsVersions = registerDocsTools(server, docs);
-
-  const registered = new Set<string>();
-  if (Option.isSome(config.gremlin.endpoint)) {
-    registered.add(TOOL_NAMES.GET_GRAPH_STATUS);
-    registered.add(TOOL_NAMES.GET_GRAPH_SCHEMA);
-    registered.add(TOOL_NAMES.REFRESH_SCHEMA_CACHE);
-    registered.add(TOOL_NAMES.RUN_GREMLIN_QUERY);
-  }
-  registered.add(TOOL_NAMES.TRANSLATE_GREMLIN_QUERY);
-  registered.add(TOOL_NAMES.FORMAT_GREMLIN_QUERY);
-  if (docsVersions.length > 0) {
-    registered.add(TOOL_NAMES.SEARCH_GREMLIN_DOCS);
-    registered.add(TOOL_NAMES.GET_GREMLIN_DOC_PAGE);
-  }
+  registerDocsTools(server, docs);
 
   return { server, registered };
 }
