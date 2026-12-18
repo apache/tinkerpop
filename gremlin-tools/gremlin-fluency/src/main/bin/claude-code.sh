@@ -24,9 +24,11 @@
 #   --mcp         give the agent gremlin-mcp, pointed at FLUENCY_GREMLIN_ENDPOINT, with all of its tools
 #   --mcp-tools <groups>  give the agent gremlin-mcp with only the tools in a comma-separated list of groups:
 #                 query (run_gremlin_query, get_graph_status), schema (get_graph_schema, refresh_schema_cache),
-#                 docs (search_gremlin_docs, get_gremlin_doc_page) and translate (format_gremlin_query,
-#                 translate_gremlin_query). Tools outside the groups are hidden from the agent, and a tool that
-#                 belongs to no group, such as one added to gremlin-mcp later, is denied.
+#                 docs (search_gremlin_docs, get_gremlin_doc_page), translate (format_gremlin_query,
+#                 translate_gremlin_query) and validate (validate_gremlin_query). Tools outside the groups are
+#                 hidden from the agent, and a tool that belongs to no group, such as one added to gremlin-mcp
+#                 later, is denied. gremlin-mcp is also started with GREMLIN_MCP_TOOLS set to the selected
+#                 groups, so it registers only their tools.
 #   GREMLIN_MCP_PACKAGE  which gremlin-mcp --mcp runs: an npm package spec run with npx, such as
 #                 gremlin-mcp@4.0.0-beta.3, or the absolute path to a built gremlin-mcp checkout, run with node. It
 #                 defaults to the unpinned gremlin-mcp, whose version can change between runs.
@@ -52,7 +54,7 @@ fi
 version="claude-code $(claude --version 2>/dev/null || echo unknown)"
 
 mcp=false
-groups="query,schema,docs,translate"
+groups="query,schema,docs,translate,validate"
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --mcp) mcp=true; shift ;;
@@ -69,6 +71,7 @@ tools_of() {
     schema) echo "get_graph_schema refresh_schema_cache" ;;
     docs) echo "search_gremlin_docs get_gremlin_doc_page" ;;
     translate) echo "format_gremlin_query translate_gremlin_query" ;;
+    validate) echo "validate_gremlin_query" ;;
     *) return 1 ;;
   esac
 }
@@ -92,14 +95,14 @@ if [[ "$mcp" == true ]]; then
   config=$(mktemp)
   trap 'rm -f "$config"' EXIT
   cat > "$config" <<JSON
-{"mcpServers": {"gremlin": {"command": "$command", "args": [$command_args], "env": {"GREMLIN_MCP_ENDPOINT": "$FLUENCY_GREMLIN_ENDPOINT"}}}}
+{"mcpServers": {"gremlin": {"command": "$command", "args": [$command_args], "env": {"GREMLIN_MCP_ENDPOINT": "$FLUENCY_GREMLIN_ENDPOINT", "GREMLIN_MCP_TOOLS": "$groups"}}}}
 JSON
   for group in ${groups//,/ }; do
     tools_of "$group" >/dev/null || { echo "unknown gremlin-mcp tool group: $group" >&2; exit 1; }
   done
   allowed=()
   disallowed=()
-  for group in query schema docs translate; do
+  for group in query schema docs translate validate; do
     selected=false
     [[ ",$groups," == *",$group,"* ]] && selected=true
     for tool in $(tools_of "$group"); do
