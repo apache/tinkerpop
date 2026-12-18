@@ -94,7 +94,9 @@ public class KiroCliDriverTest {
             "  if (edit === \"add-bash-rule\") rules.push({ capability: \"execute_bash\", match: [\"*\"], effect: \"allow\" });\n" +
             "  fs.writeFileSync(file, JSON.stringify(agent, null, 2));\n" +
             "' \"$agent\" \"${STUB_CASE:-}\"\n" +
-            "cat \"$STUB_DIR/stream.jsonl\"\n";
+            "cat \"$STUB_DIR/stream.jsonl\"\n" +
+            "[[ \"${STUB_CASE:-}\" == exit-3 ]] && exit 3\n" +
+            "exit 0\n";
 
     @Rule
     public final TemporaryFolder folder = new TemporaryFolder();
@@ -248,6 +250,15 @@ public class KiroCliDriverTest {
         assertThat(r.stdout, is(""));
         assertThat(r.fluency, is(Arrays.asList(version("validate"), "fluency-tools: validate_gremlin_query")));
         assertThat(r.stderr, containsString("kiro-cli cancelled: cancelled"));
+    }
+
+    @Test
+    public void shouldReportTheToolsWhenKiroCliExitsWithAnError() throws Exception {
+        final Result r = run(passing(), "exit-3", "--mcp-tools", "validate");
+        assertThat(r.exit, is(1));
+        assertThat(r.stdout, is(""));
+        assertThat(r.fluency, is(Arrays.asList(version("validate"), "fluency-tools: validate_gremlin_query")));
+        assertThat(r.stderr, containsString("kiro-cli exited with 3\n"));
     }
 
     @Test
