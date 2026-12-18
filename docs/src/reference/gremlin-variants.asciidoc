@@ -1851,26 +1851,30 @@ and are designed to connect to a running <<gremlin-server,Gremlin Server>> confi
 This guide assumes Gremlin Server will be executed using Docker. Alternatively, Gremlin Server can run locally (see
 the <<gremlin-server,Gremlin Server>> documentation for this option).
 
-To start Gremlin Server using Docker, first download an image of Gremlin Server from Docker Hub:
+To start Gremlin Server using Docker, first download the image of Gremlin Server that matches this version of
+TinkerPop from Docker Hub:
 
 [source,shell]
 ----
-docker pull tinkerpop/gremlin-server
+docker pull tinkerpop/gremlin-server:x.y.z
 ----
 
 Clean server:
 
 [source,shell]
 ----
-docker run -d -p 8182:8182 tinkerpop/gremlin-server
+docker run -d -p 8182:8182 tinkerpop/gremlin-server:x.y.z
 ----
 
 Modern toy graph server:
 
 [source,shell]
 ----
-docker run -d -p 8182:8182 tinkerpop/gremlin-server conf/gremlin-server-modern.yaml
+docker run -d -p 8182:8182 tinkerpop/gremlin-server:x.y.z conf/gremlin-server-modern.yaml
 ----
+
+Docker Hub only has images for released versions of TinkerPop. See <<gremlin-server-docker-image,Docker Image>> for
+running a development version, such as a `SNAPSHOT` build.
 
 The remote connection and basic Gremlin examples can be run on a clean server, while traversal examples should be 
 run on a server with the Modern graph preloaded.
