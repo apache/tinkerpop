@@ -271,10 +271,10 @@ sign-in, so with one those still load, and the user's hooks and instructions can
 lists them). It runs `kiro-cli chat --no-interactive` with kiro-cli's v3 engine and a custom agent that has no MCP
 server but `gremlin-mcp` and only the selected tools, in a temporary Kiro home (`KIRO_HOME`), so the user's kiro-cli
 settings, agents, steering and `mcp.json` are not read, and with `chat.disableInheritingDefaultResources` set so that
-no steering or project files such as `AGENTS.md` are added. Settings an administrator manages and the sign-in are
-kept. It needs kiro-cli signed in with `kiro-cli login`, or `KIRO_API_KEY` set. Set `FLUENCY_KIRO_ARGS` to pass
-further arguments to `kiro-cli chat`, such as `--effort`; the driver rejects the ones that would change the agent,
-engine, model, output or the tools the agent may use.
+no steering or project files such as `AGENTS.md` are added. The real `HOME` is kept, so the sign-in works, and settings
+an administrator manages are kept too. It needs kiro-cli signed in with `kiro-cli login`, or `KIRO_API_KEY` set.
+Set `FLUENCY_KIRO_ARGS` to pass further arguments to `kiro-cli chat`, such as `--effort`; the driver rejects the ones
+that would change the agent, engine, model, output or the tools the agent may use.
 
 Under the v3 engine the agent sees `gremlin-mcp`'s server instructions and the names of its tools up front, and a
 tool's description only after it loads the tool. Its only built-in tools are the two it uses to load and call
