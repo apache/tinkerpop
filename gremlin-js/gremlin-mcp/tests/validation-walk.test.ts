@@ -48,12 +48,10 @@ function walk(query: string, options: WalkOptions = {}): WalkResult {
   return result;
 }
 
-/** References as `<cls> <as> <kind> <rule> <name> @<column>[ labels=<l1>,<l2>]`. */
+/** References as `<cls> <as> <kind> <rule> <name> @<column>`. */
 function refs(query: string): string[] {
   return walk(query).references.map(
-    ref =>
-      `${ref.cls} ${ref.as} ${ref.kind} ${ref.rule} ${ref.name} @${ref.column}` +
-      (ref.labels ? ` labels=${ref.labels.join(',')}` : '')
+    ref => `${ref.cls} ${ref.as} ${ref.kind} ${ref.rule} ${ref.name} @${ref.column}`
   );
 }
 
@@ -84,7 +82,6 @@ describe('walk results', () => {
         as: 'property_key',
         kind: 'vertex',
         rule: 'schema',
-        labels: ['person'],
         name: 'name',
         line: 1,
         column: 30,
@@ -188,56 +185,6 @@ describe('element kind', () => {
   });
 });
 
-describe('labels fixed in a chain', () => {
-  it('records labels fixed by hasLabel, kept by filters', () => {
-    expect(refs("g.V().hasLabel(within('a','b')).where(__.has('x')).has('name')")).toEqual([
-      'look_up label vertex schema a @23',
-      'look_up label vertex schema b @27',
-      'look_up property_key vertex schema x @46 labels=a,b',
-      'look_up property_key vertex schema name @56 labels=a,b',
-    ]);
-  });
-
-  it('records labels fixed by has(l, k, v), addV, addE and a T.label map entry', () => {
-    expect(refs("g.V().has('person', 'name', 'x').values('age')")).toEqual([
-      'look_up label vertex schema person @11',
-      'look_up property_key vertex schema name @21 labels=person',
-      'look_up property_key vertex schema age @41 labels=person',
-    ]);
-    expect(refs("g.addV('person').property('name', 'x')")).toEqual([
-      'new_name label vertex schema person @8',
-      'new_name property_key vertex schema name @27 labels=person',
-    ]);
-    expect(refs("g.V().addE('knows').property('w', 1)")).toEqual([
-      'new_name label edge schema knows @12',
-      'new_name property_key edge schema w @30 labels=knows',
-    ]);
-    expect(refs("g.mergeV([(T.label):'person', name:'x'])")).toEqual([
-      'look_up label vertex schema person @21',
-      'look_up property_key vertex schema name @31 labels=person',
-    ]);
-  });
-
-  it('drops labels at other steps and at addLabel', () => {
-    expect(refs("g.V().hasLabel('person').out().has('name')")).toEqual([
-      'look_up label vertex schema person @16',
-      'look_up property_key vertex schema name @36',
-    ]);
-    expect(refs("g.V().hasLabel('person').addLabel('x').has('name')")).toEqual([
-      'look_up label vertex schema person @16',
-      'new_name label vertex schema x @35',
-      'look_up property_key vertex schema name @44',
-    ]);
-  });
-
-  it('fixes no labels from a predicate other than eq or within', () => {
-    expect(refs("g.V().hasLabel(neq('a')).has('name')")).toEqual([
-      'look_up label vertex schema a @20',
-      'look_up property_key vertex schema name @30',
-    ]);
-  });
-});
-
 describe('schema-name positions', () => {
   it('reads edge labels in out, in, both, outE, inE, bothE, toE and to(Direction)', () => {
     expect(
@@ -325,14 +272,14 @@ describe('schema-name positions', () => {
     ]);
   });
 
-  it('reads a key of the label given in has(l, k, v)', () => {
+  it('reads the label and the key of has(l, k, v)', () => {
     expect(refs("g.V().has('person', 'age', __.constant(1))")).toEqual([
       'look_up label vertex schema person @11',
-      'look_up property_key vertex schema age @21 labels=person',
+      'look_up property_key vertex schema age @21',
     ]);
     expect(refs("g.V().has('person','name',startingWith('m'))")).toEqual([
       'look_up label vertex schema person @11',
-      'look_up property_key vertex schema name @20 labels=person',
+      'look_up property_key vertex schema name @20',
     ]);
   });
 
@@ -470,8 +417,8 @@ describe('schema-name positions', () => {
       )
     ).toEqual([
       'look_up label edge schema knows @21',
-      'look_up property_key edge schema weight @49 labels=knows',
-      'new_name property_key edge schema since @86 labels=knows',
+      'look_up property_key edge schema weight @49',
+      'new_name property_key edge schema since @86',
       'look_up property_key vertex schema name @116',
     ]);
   });

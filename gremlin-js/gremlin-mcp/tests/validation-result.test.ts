@@ -151,11 +151,11 @@ describe('decision', () => {
       reason: 'no graph is configured',
     },
     'sampled key': {
-      what: "vertex property key 'k'",
-      as: 'vertex property key',
+      what: "property key 'k'",
+      as: 'property key',
       name: 'k',
       reason: 'not among the keys sampled',
-      confirm: "g.V().has('k').limit(1).count()",
+      confirm: "g.union(__.V().has('k').limit(1), __.E().has('k').limit(1)).limit(1).count()",
     },
     'meta-property key': {
       what: "meta-property key 'k'",
@@ -462,11 +462,11 @@ describe('validateQuery results', () => {
     graph.next = ORG_CHART;
     const serial = await graph.validate("g.V().hasLabel('employee').has('serialNumber')");
     expect(lines(serial)).toContain(
-      "Unverified: vertex property key 'serialNumber' is not among the sampled keys of employee; near match 'serial'. To check, run g.V().hasLabel('employee').has('serialNumber').limit(1).count()"
+      "Unverified: property key 'serialNumber' is not among the sampled keys of any label; near match 'serial'. To check, run g.union(__.V().has('serialNumber').limit(1), __.E().has('serialNumber').limit(1)).limit(1).count()"
     );
     const colour = await graph.validate("g.V().hasLabel('employee').has('colour')");
     expect(lines(colour)).toContain(
-      "Unverified: vertex property key 'colour' is not among the sampled keys of employee; no near match. To check, run g.V().hasLabel('employee').has('colour').limit(1).count()"
+      "Unverified: property key 'colour' is not among the sampled keys of any label; no near match. To check, run g.union(__.V().has('colour').limit(1), __.E().has('colour').limit(1)).limit(1).count()"
     );
   });
 
@@ -479,7 +479,7 @@ describe('validateQuery results', () => {
     expect(lines(result)).toEqual([
       'Problems found: 1 problem, 2 unverified. Fix the problems and validate again.',
       `Problem: no edge label 'manages' in the schema; available: reportsTo, worksIn. Fix the name and validate again; if the graph changed since ${GENERATED_AT}, call refresh_schema_cache first.`,
-      "Unverified: vertex property key 'serialNumber' is not among the sampled keys of employee; near match 'serial'. To check, run g.V().hasLabel('employee').has('serialNumber').limit(1).count()",
+      "Unverified: property key 'serialNumber' is not among the sampled keys of any label; near match 'serial'. To check, run g.union(__.V().has('serialNumber').limit(1), __.E().has('serialNumber').limit(1)).limit(1).count()",
       'Unverified: 1 value(s) are not checked against property or id types; the schema does not record TinkerPop types. Check that each value has the type of its property or id.',
       `Schema: checked against the schema generated at ${GENERATED_AT}. If the graph changed since, call refresh_schema_cache and validate again.`,
       'Read-only: yes.',
@@ -505,17 +505,17 @@ describe('validateQuery results', () => {
     ]);
     expect(result.unverified).toEqual([
       {
-        what: "vertex property key 'serialNumber'",
-        as: 'vertex property key',
+        what: "property key 'serialNumber'",
+        as: 'property key',
         name: 'serialNumber',
         line: 1,
         column: 32,
-        sampled_on: ['employee'],
         reason:
-          'not among the keys sampled from up to 100 elements of employee; it may exist on elements outside the sample',
+          'not among the keys sampled from up to 100 elements of each label; it may exist on elements outside the sample; the confirming query may scan every vertex and edge',
         suggestions: ['serial'],
-        available: ['hireDate', 'name', 'serial', 'title'],
-        confirm: "g.V().hasLabel('employee').has('serialNumber').limit(1).count()",
+        available: ['contact', 'hireDate', 'name', 'serial', 'since', 'title'],
+        confirm:
+          "g.union(__.V().has('serialNumber').limit(1), __.E().has('serialNumber').limit(1)).limit(1).count()",
       },
       {
         what: 'value types',

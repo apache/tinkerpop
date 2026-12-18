@@ -136,7 +136,7 @@ const QUERIES: readonly string[] = [
   "g.V().hasLabel('employee').properties('name').has('since')",
   "g.V().has('employee', 'name', 'Ann')",
   "g.V().hasLabel('employee').call('tinker.search')",
-  "g.V().as('a').outE().as('a').select('a').values('name')",
+  "g.V().as('a').outE().as('a').select('a').hasLabel('person')",
   "g.addV('employee').property('name', 'Ann')",
 ];
 

@@ -132,7 +132,6 @@ export function traversalsEntry(traversals: number): SchemaEntry {
 }
 
 const MAP_KEY_REASON = 'not a property key in the schema';
-const UNFIXED_LABELS_REASON = 'the confirming query may scan every';
 const SUMMARY_AVAILABLE = 10;
 
 /**
@@ -229,21 +228,12 @@ function problemLine(problem: Problem, schema: SchemaUse, refresh: boolean): str
 }
 
 function sampledKeyLine(entry: SchemaEntry): string {
-  const fixed = !entry.reason.includes(UNFIXED_LABELS_REASON);
-  const of = fixed
-    ? (entry.sampled_on ?? []).join(', ')
-    : entry.as === 'vertex property key'
-      ? 'any vertex label'
-      : entry.as === 'edge property key'
-        ? 'any edge label'
-        : 'any label';
-  let line = `Unverified: ${entry.as} '${entry.name}' is not among the sampled keys of ${of}`;
-  if (entry.elsewhere && entry.elsewhere.length > 0) {
-    line += `; sampled on ${entry.elsewhere.join(', ')}`;
-  }
   const first = entry.suggestions?.[0];
-  line += first !== undefined ? `; ${nearMatch(first)}` : '; no near match';
-  return `${line}. To check, run ${entry.confirm}`;
+  return (
+    `Unverified: property key '${entry.name}' is not among the sampled keys of any label` +
+    (first !== undefined ? `; ${nearMatch(first)}` : '; no near match') +
+    `. To check, run ${entry.confirm}`
+  );
 }
 
 function unverifiedLine(entry: SchemaEntry, schema: SchemaUse, refresh: boolean): string {
@@ -320,7 +310,7 @@ function readOnlyLine(sideEffects: SideEffectsReport): string {
 /** Drops the optional arrays of an entry that are empty. */
 function compactEntry(entry: SchemaEntry): SchemaEntry {
   const out: SchemaEntry = { ...entry };
-  for (const field of ['sampled_on', 'elsewhere', 'suggestions', 'available'] as const) {
+  for (const field of ['suggestions', 'available'] as const) {
     if (out[field]?.length === 0) {
       delete out[field];
     }

@@ -73,8 +73,6 @@ interface State {
   readonly kind: Kind;
   /** For kind `property` and `label`: the kind of the element they came from. */
   readonly parent: ElementKind;
-  /** Labels fixed by the chain, undefined when none are fixed. */
-  readonly labels?: readonly string[];
   /** True right after values(), kept by filter steps. */
   readonly fromValues?: boolean;
   /** The nearest earlier step that is not a by(), with its input. */
@@ -99,7 +97,7 @@ const VERTEX_STEPS = new Set([
 ]);
 const EDGE_STEPS = new Set(['E', 'outE', 'inE', 'bothE', 'addE', 'mergeE']);
 
-/** Steps that keep the labels fixed by the chain, and the element kind. */
+/** Steps that keep the element kind. */
 const FILTER_STEPS = new Set([
   'has',
   'hasLabel',
@@ -135,7 +133,7 @@ const FILTER_STEPS = new Set([
   'by',
 ]);
 
-/** Steps that keep the element kind but drop fixed labels. */
+/** Steps that keep the element kind but are not filters. */
 const KIND_ONLY_STEPS = new Set(['addLabel', 'dropLabel', 'dropLabels', 'emit', 'until', 'times']);
 
 /** Steps whose by('k') names a property key of their input kind. */
@@ -219,12 +217,6 @@ const NAME_PREDICATES = new Set([
   'TraversalPredicate_neqContext',
   'TraversalPredicate_withinContext',
   'TraversalPredicate_withoutContext',
-]);
-
-/** Predicates whose literals fix the labels of a chain. */
-const FIXING_PREDICATES = new Set([
-  'TraversalPredicate_eqContext',
-  'TraversalPredicate_withinContext',
 ]);
 
 const NESTED = new Set(['NestedTraversalContext', 'TerminatedTraversalContext']);
@@ -548,7 +540,7 @@ class Walker {
       return root ? this.walkRoot(root) : UNKNOWN;
     }
     const chain = chainOf(node);
-    const start: State = { kind: input.kind, parent: input.parent, labels: input.labels };
+    const start: State = { kind: input.kind, parent: input.parent };
     return chain ? this.walkChain(chain, start) : start;
   }
 
@@ -592,23 +584,13 @@ class Walker {
     }
 
     const filter = FILTER_STEPS.has(step);
-    const labels =
-      outcome.labels !== undefined
-        ? outcome.labels || undefined
-        : filter
-          ? input.labels
-          : undefined;
     const state: {
       kind: Kind;
       parent: ElementKind;
-      labels?: readonly string[];
       fromValues?: boolean;
       modulated?: State['modulated'];
       labelChoose?: State;
     } = { kind, parent };
-    if (labels) {
-      state.labels = labels;
-    }
     if (step === 'values' || (filter && input.fromValues)) {
       state.fromValues = true;
     }
@@ -664,10 +646,11 @@ class Walker {
       case 'TraversalMethod_hasLabel_String_StringContext': {
         const list = [a[0], ...(a[1] ? args(a[1]) : [])].filter((n): n is ParseNode => !!n);
         list.forEach(arg => this.label(arg, UnitClass.LOOK_UP, input, step));
-        return { labels: this.literalNames(list) };
+        return {};
       }
       case 'TraversalMethod_hasLabel_PContext':
-        return { labels: this.labelPredicate(a[0], input, step) };
+        this.labelPredicate(a[0], input, step);
+        return {};
       case 'TraversalMethod_hasLabel_TraversalContext':
         this.computed(a[0], 'label');
         return {};
@@ -696,14 +679,13 @@ class Walker {
       case 'TraversalMethod_has_String_String_PContext':
       case 'TraversalMethod_has_String_String_TraversalContext': {
         this.label(a[0], UnitClass.LOOK_UP, input, step);
-        const labels = this.literalNames(a[0] ? [a[0]] : []);
-        this.key(a[1], UnitClass.LOOK_UP, labels ? { ...input, labels } : input, step);
+        this.key(a[1], UnitClass.LOOK_UP, input, step);
         if (name === 'TraversalMethod_has_String_String_ObjectContext') {
           this.propertyValue(a[2]);
         } else if (name === 'TraversalMethod_has_String_String_PContext') {
           this.valuePredicate(a[2], true);
         }
-        return { labels };
+        return {};
       }
       case 'TraversalMethod_hasKey_String_StringContext': {
         const list = [a[0], ...(a[1] ? args(a[1]) : [])].filter((n): n is ParseNode => !!n);
@@ -785,7 +767,7 @@ class Walker {
         list.forEach(arg =>
           this.name(arg, UnitClass.NEW_NAME, { as: 'label', kind, rule: 'schema', step })
         );
-        return { labels: this.literalNames(list) };
+        return {};
       }
 
       // writes
@@ -805,7 +787,8 @@ class Walker {
       case 'TraversalMethod_mergeE_MapContext':
       case 'TraversalSourceSpawnMethod_mergeE_MapContext': {
         const kind: ElementKind = step === 'mergeV' ? 'vertex' : 'edge';
-        return { labels: this.map(a[0], UnitClass.LOOK_UP, { kind, parent: 'unknown' }, step) };
+        this.map(a[0], UnitClass.LOOK_UP, { kind, parent: 'unknown' }, step);
+        return {};
       }
       case 'TraversalMethod_option_Merge_MapContext':
       case 'TraversalMethod_option_Merge_Map_CardinalityContext': {
@@ -998,10 +981,9 @@ class Walker {
   private template(
     as: 'label' | 'property_key',
     kind: ElementKind,
-    step: string,
-    labels?: readonly string[]
+    step: string
   ): ReferenceTemplate {
-    return labels ? { as, kind, rule: 'schema', labels, step } : { as, kind, rule: 'schema', step };
+    return { as, kind, rule: 'schema', step };
   }
 
   /** A label of the current kind; after properties() a property key of the parent kind. */
@@ -1018,7 +1000,7 @@ class Walker {
     if (state.kind === 'property') {
       this.metaKey(node, state.parent, step);
     } else {
-      this.name(node, cls, this.template('property_key', elementOf(state), step, state.labels));
+      this.name(node, cls, this.template('property_key', elementOf(state), step));
     }
   }
 
@@ -1084,10 +1066,11 @@ class Walker {
         return {};
       }
       if (name === 'TraversalMethod_has_T_PContext') {
-        return { labels: this.labelPredicate(value, input, step) };
+        this.labelPredicate(value, input, step);
+        return {};
       }
       this.label(value, UnitClass.LOOK_UP, input, step);
-      return { labels: this.literalNames(value ? [value] : []) };
+      return {};
     }
     if (t === 'key') {
       if (name === 'TraversalMethod_has_T_TraversalContext' || nested) {
@@ -1106,19 +1089,6 @@ class Walker {
       this.propertyValue(value);
     }
     return {};
-  }
-
-  /** The decoded names of plain string arguments, or false when any argument is not one. */
-  private literalNames(nodes: readonly ParseNode[]): readonly string[] | false {
-    const names: string[] = [];
-    for (const node of nodes) {
-      const arg = classify(node);
-      if (arg.type !== 'string') {
-        return false;
-      }
-      names.push(decodeStringLiteral(arg.token.text));
-    }
-    return names.length > 0 ? names : false;
   }
 
   /** The specific predicates of a traversalPredicate, through and(), or() and negate(). */
@@ -1150,22 +1120,13 @@ class Walker {
     }
   }
 
-  /** A predicate over labels; returns the labels its eq and within literals fix. */
-  private labelPredicate(
-    node: ParseNode | undefined,
-    state: State,
-    step: string
-  ): readonly string[] | false {
+  /** A predicate over labels. */
+  private labelPredicate(node: ParseNode | undefined, state: State, step: string): void {
     const template =
       state.kind === 'property'
         ? this.template('property_key', state.parent, step)
         : this.template('label', elementOf(state), step);
     this.namePredicate(node, template);
-    const predicates = this.predicates(node);
-    if (predicates.length !== 1 || !FIXING_PREDICATES.has(predicates[0]!.className)) {
-      return false;
-    }
-    return this.literalNames(this.predicateArgs(predicates[0]!));
   }
 
   /** where(P) and where('a', P): declared names, else the map-key rule; other literals values. */
@@ -1218,7 +1179,7 @@ class Walker {
       const dedupLabels = modulated.step === 'dedup' && modulated.strings;
       const of = modulated.input;
       if (!dedupLabels && (of.kind === 'vertex' || of.kind === 'edge')) {
-        this.name(node, UnitClass.LOOK_UP, this.template('property_key', of.kind, step, of.labels));
+        this.name(node, UnitClass.LOOK_UP, this.template('property_key', of.kind, step));
         return;
       }
       if (!dedupLabels && of.kind === 'property') {
@@ -1277,7 +1238,7 @@ class Walker {
 
   /**
    * A map of property keys and values. Keys are look-ups or new names of the state's kind;
-   * the value of a T.label entry is a label. Returns the labels the T.label entries fix.
+   * the value of a T.label entry is a label.
    */
   private map(
     node: ParseNode | undefined,
@@ -1285,14 +1246,14 @@ class Walker {
     state: State,
     step: string,
     meta = false
-  ): readonly string[] | false {
+  ): void {
     if (!node) {
-      return false;
+      return;
     }
     const arg = classify(node);
     if (arg.type === 'variable') {
       this.unverified(node, step, this.variableReason(arg.name));
-      return false;
+      return;
     }
     let literal: ParseNode | null = node;
     while (literal && literal.className !== 'GenericMapLiteralContext') {
@@ -1300,12 +1261,10 @@ class Walker {
     }
     if (!literal) {
       this.value(node);
-      return false;
+      return;
     }
     const entries = args(literal).filter(n => n.className === 'MapEntryContext');
     const kind = elementOf(state);
-    const labels: string[] = [];
-    let fixed = true;
     const keyed = entries.map(entry => {
       const [key, value] = args(entry);
       return { key: key!, value, form: this.mapKeyForm(key!) };
@@ -1316,14 +1275,7 @@ class Walker {
       }
       this.marks.mark(key, UnitClass.VALUE);
       this.name(value, cls, this.template('label', kind, step));
-      const names = value ? this.literalNames([value]) : false;
-      if (names) {
-        labels.push(...names);
-      } else {
-        fixed = false;
-      }
     }
-    const keyLabels = fixed && labels.length > 0 ? labels : state.labels;
     for (const { key, value, form } of keyed) {
       if (form === 'label') {
         continue;
@@ -1332,7 +1284,7 @@ class Walker {
         if (meta) {
           this.metaKey(key, state.parent, step);
         } else {
-          this.name(key, cls, this.template('property_key', kind, step, keyLabels));
+          this.name(key, cls, this.template('property_key', kind, step));
         }
       } else if (form === 'value') {
         this.marks.mark(key, UnitClass.VALUE);
@@ -1344,7 +1296,6 @@ class Walker {
       }
       this.propertyValue(value);
     }
-    return fixed && labels.length > 0 ? labels : false;
   }
 
   /** How a map key is read. */
@@ -1457,8 +1408,6 @@ class Walker {
 interface StepOutcome {
   /** The kind after the step, when the step decides it itself. */
   kind?: State;
-  /** Labels the step fixes; false when it fixes none. */
-  labels?: readonly string[] | false;
   /** The input of the step's nested traversals, when not the step's own input. */
   nestedInput?: State;
   /** Set by choose(label()). */

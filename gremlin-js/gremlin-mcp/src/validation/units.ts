@@ -64,7 +64,6 @@ export interface NameReference {
   as: 'label' | 'property_key';
   kind: 'vertex' | 'edge' | 'property' | 'unknown';
   rule: 'schema' | 'map_key';
-  labels?: readonly string[];
   /** The decoded name. */
   name: string;
   /** 1-based start of the token. */
