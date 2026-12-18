@@ -86,6 +86,8 @@ public class KiroCliDriverTest {
             "  agent.permissions = { rules };\n" +
             "  if (edit === \"drop-tool\") agent.tools.pop();\n" +
             "  if (edit === \"drop-allowed\") agent.allowedTools.pop();\n" +
+            "  if (edit === \"add-tool\") agent.tools.push(\"@gremlin/translate_gremlin_query\");\n" +
+            "  if (edit === \"add-allowed\") agent.allowedTools.push(\"@gremlin/translate_gremlin_query\");\n" +
             "  if (edit === \"drop-match\") rules[0].match.pop();\n" +
             "  if (edit === \"add-match\") rules[0].match.push(\"gremlin/translate_gremlin_query\");\n" +
             "  if (edit === \"add-server\") agent.mcpServers[\"creds-agent\"] = { command: \"creds-agent\", args: [] };\n" +
@@ -293,6 +295,20 @@ public class KiroCliDriverTest {
         final Result r = run(passing(), "add-match", "--mcp-tools", "schema");
         assertFailedWithoutTools(r, "schema", "configured: mcp permissions [\"gremlin/get_graph_schema\"," +
                 "\"gremlin/refresh_schema_cache\",\"gremlin/translate_gremlin_query\"]");
+    }
+
+    @Test
+    public void shouldFailOnAToolNotSelectedAddedToTools() throws Exception {
+        final Result r = run(passing(), "add-tool", "--mcp-tools", "schema");
+        assertFailedWithoutTools(r, "schema", "configured: tools [\"@gremlin/get_graph_schema\"," +
+                "\"@gremlin/refresh_schema_cache\",\"@gremlin/translate_gremlin_query\"]");
+    }
+
+    @Test
+    public void shouldFailOnAToolNotSelectedAddedToAllowedTools() throws Exception {
+        final Result r = run(passing(), "add-allowed", "--mcp-tools", "schema");
+        assertFailedWithoutTools(r, "schema", "configured: allowedTools [\"@gremlin/get_graph_schema\"," +
+                "\"@gremlin/refresh_schema_cache\",\"@gremlin/translate_gremlin_query\"]");
     }
 
     @Test
