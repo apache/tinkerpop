@@ -190,9 +190,9 @@ async function findAssembly(buildWorktree) {
  * The caller (SKILL.md step 4) decides whether to run this at all, per the
  * playbooks' Verify gate. Skipped changes never pay the build cost.
  *
- * @param {string} workDir - the review work dir, e.g. `/tmp/pr-review-<pr>`
+ * @param {string} workDir - the review work dir, e.g. `/tmp/pr-review-<slug>`
  * @param {object} opts
- * @param {number} opts.pr - PR number (the branch is `pr-review/<pr>`)
+ * @param {string} opts.slug - the review target's slug (the branch is `pr-review/<slug>`)
  * @param {string} opts.repoPath - the git repo the worktree is added against
  * @param {number} [opts.port] - fixed port (default: an OS-assigned free port)
  * @param {number} [opts.buildTimeoutMs]
@@ -200,11 +200,11 @@ async function findAssembly(buildWorktree) {
  * @returns {Promise<FunctionalHandle>}
  */
 export async function buildAndStart(workDir, opts) {
-  const { pr, repoPath } = opts;
-  if (!pr) throw new Error("buildAndStart requires opts.pr");
+  const { slug, repoPath } = opts;
+  if (!slug) throw new Error("buildAndStart requires opts.slug");
   if (!repoPath) throw new Error("buildAndStart requires opts.repoPath");
 
-  const prBranch = `pr-review/${pr}`;
+  const prBranch = `pr-review/${slug}`;
   const buildWorktree = join(workDir, "build");
 
   // Add the build worktree (idempotent — remove a stale one first).

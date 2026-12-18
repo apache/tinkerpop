@@ -38,10 +38,10 @@ three or CI goes red.
 ## Invocation
 
 ```bash
-node scripts/enrichment/cli.js <command> --workDir /tmp/pr-review-<pr> [--key value ...]
+node scripts/enrichment/cli.js <command> --workDir /tmp/pr-review-<slug> [--key value ...]
 ```
 
-Every command connects using `/tmp/pr-review-<pr>/session.json`, prints a JSON
+Every command connects using `/tmp/pr-review-<slug>/session.json`, prints a JSON
 result to stdout, and disconnects. Edges you create default to `INFERRED`
 confidence unless the command says otherwise; pass `--confidence AMBIGUOUS` for
 a flagged guess or `EXTRACTED` when the source states the fact directly.
