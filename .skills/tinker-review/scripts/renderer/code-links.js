@@ -78,16 +78,27 @@ function findSymbol(entry, symbol) {
     || null;
 }
 
+// Where the head commit lives (a fork, for a compare of a fork's branch) and where
+// the target's diff view is: the PR's "Files changed", the compare page, or none
+// for a local ref that was never pushed.
+const headRepo = (ctx) => ctx.repoUrl || REPO;
+function diffViewUrl(ctx, path) {
+  if (ctx.compareUrl) return `${ctx.compareUrl}#${diffAnchor(path)}`;
+  if (ctx.pr) return `${REPO}/pull/${ctx.pr}/files#${diffAnchor(path)}`;
+  return null;
+}
+
 /**
  * Resolve a reference to a link. With the reviewed commit recorded, every reference
  * links to the file pinned at that commit, highlighting the symbol's lines (or the
  * whole file when there is no symbol or lines). The PR's "Files changed" view is not
  * used because GitHub loads most files there only after the page opens, so its line
- * anchors rarely land. Without a recorded commit, links fall back to that view: at the
- * first changed lines inside the range, else the file.
+ * anchors rarely land. Without a recorded commit, links fall back to that view (or the
+ * compare page, for a review of a compare): at the first changed lines inside the
+ * range, else the file.
  *
  * @param {CodeRef} ref
- * @param {{pr: number|string, headSha?: string|null, codeIndex?: object}} ctx
+ * @param {{pr?: number|string|null, compareUrl?: string|null, repoUrl?: string|null, headSha?: string|null, codeIndex?: object}} ctx
  * @returns {ResolvedRef}
  */
 export function resolveRef(ref, ctx) {
@@ -99,8 +110,8 @@ export function resolveRef(ref, ctx) {
   if (found.error) return fail(found.error);
   const path = found.path;
   const entry = ctx.codeIndex.files[path];
-  const filesUrl = `${REPO}/pull/${ctx.pr}/files#${diffAnchor(path)}`;
-  const blobUrl = ctx.headSha ? `${REPO}/blob/${ctx.headSha}/${path}` : null;
+  const filesUrl = diffViewUrl(ctx, path);
+  const blobUrl = ctx.headSha ? `${headRepo(ctx)}/blob/${ctx.headSha}/${path}` : null;
 
   let range = null;
   if (Array.isArray(ref.lines) && ref.lines.length === 2) {
@@ -110,6 +121,7 @@ export function resolveRef(ref, ctx) {
     if (!sym) return fail(`no symbol "${ref.symbol}" in ${path}`);
     range = [sym.start, sym.end];
   }
+  if (!blobUrl && !filesUrl) return fail("no commit recorded and no diff view to link");
   if (!range) return { label, url: blobUrl || filesUrl, title: path, target: "file" };
 
   const [start, end] = range;
@@ -137,19 +149,20 @@ export function resolveRef(ref, ctx) {
  * - any other file: the file at `ctx.headSha`, with the ref's lines when it has them.
  *
  * @param {CodeRef} ref
- * @param {{pr: number|string, headSha?: string|null, baseSha?: string|null, codeIndex?: object, base?: boolean}} ctx
+ * @param {{pr?: number|string|null, compareUrl?: string|null, repoUrl?: string|null, headSha?: string|null, baseSha?: string|null, codeIndex?: object, base?: boolean}} ctx
  * @returns {ResolvedRef}
  */
 export function resolveMapRef(ref, ctx) {
   const label = ref.label || ref.symbol || (ref.file || "").split("/").pop() || "code";
   const lines = Array.isArray(ref.lines) && ref.lines.length === 2 ? ref.lines : null;
-  const pinned = (sha, why) => {
+  // the merge-base is on apache/tinkerpop; the head may be on a fork
+  const pinned = (repo, sha, why) => {
     if (!sha || !ref.file) return { label, url: null, title: `unresolved: ${why}`, target: null };
     const anchor = lines ? `#L${lines[0]}-L${lines[1]}` : "";
     const where = lines ? `${ref.file}:${lines[0]}-${lines[1]}` : ref.file;
-    return { label, url: `${REPO}/blob/${sha}/${ref.file}${anchor}`, title: where, target: lines ? "blob" : "file" };
+    return { label, url: `${repo}/blob/${sha}/${ref.file}${anchor}`, title: where, target: lines ? "blob" : "file" };
   };
-  if (ctx.base) return pinned(ctx.baseSha, "no base commit recorded");
+  if (ctx.base) return pinned(REPO, ctx.baseSha, "no base commit recorded");
   const resolved = resolveRef(ref, ctx);
-  return resolved.url ? resolved : pinned(ctx.headSha, resolved.title.replace(/^unresolved: /, ""));
+  return resolved.url ? resolved : pinned(headRepo(ctx), ctx.headSha, resolved.title.replace(/^unresolved: /, ""));
 }

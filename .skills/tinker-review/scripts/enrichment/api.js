@@ -574,22 +574,24 @@ export async function mapCoverage(g, testName, filePath, stepName, confidence) {
 
 /**
  * INTERNAL (Phase 1). Create the root PR Discussion vertex that every other
- * discussion links back to via `addresses`. review.js calls this once while
+ * discussion links back to via `addresses`. A review of a compare rather than a
+ * PR still gets one, with `pr` null and `url` naming the compare. review.js calls this once while
  * building the graph; it's idempotent (a second call is a no-op). Exposed on the
  * CLI only for manual re-runs — reviewers don't call it during enrichment.
  *
  * @param {object} g - gremlin-js GraphTraversalSource (already connected)
- * @param {number|string} pr - PR number (forms the GitHub URL)
+ * @param {number|string|null} pr - PR number (forms the GitHub URL when `url` is absent)
  * @param {string} [title] - Defaults to "PR #<pr>"
  * @param {string} [body] - Optional description
+ * @param {string} [url] - The target's URL; defaults to the PR's
  * @returns {Promise<{created: boolean, pr?}>}
  */
-export async function createPrDiscussion(g, pr, title, body) {
+export async function createPrDiscussion(g, pr, title, body, url) {
   const exists = await g.V().hasLabel("Discussion").has("source", "pr").hasNext();
   if (exists) return { created: false };
 
   await g.addV("Discussion")
-    .property("url", `https://github.com/apache/tinkerpop/pull/${pr}`)
+    .property("url", url || `https://github.com/apache/tinkerpop/pull/${pr}`)
     .property("source", "pr")
     .property("title", title || `PR #${pr}`)
     .property("body", body || "")

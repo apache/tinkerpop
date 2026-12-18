@@ -36,7 +36,8 @@ async function submitBatch(batch) {
  * @param {object} g - gremlin-js GraphTraversalSource (already connected)
  * @param {object} discussions - Output from discoverDiscussions()
  * @param {object} context
- * @param {number} context.pr - PR number
+ * @param {number|null} context.pr - PR number; null for a compare
+ * @param {string} [context.url] - The target's URL; defaults to the PR's
  * @param {string} context.prTitle - PR title
  * @param {string[]} context.changedFiles - Files modified in the PR
  * @returns {Promise<{vertices: number, edges: number, breakdown: object}>}
@@ -48,7 +49,7 @@ export async function populateDiscussions(g, discussions, context) {
     breakdown: { discussions: 0, comments: 0, hasComment: 0, addresses: 0, proposedIn: 0, modifies: 0 },
   };
 
-  const prUrl = `https://github.com/apache/tinkerpop/pull/${context.pr}`;
+  const prUrl = context.url || `https://github.com/apache/tinkerpop/pull/${context.pr}`;
 
   // Create the PR itself as a Discussion vertex. Idempotent: review.js may have
   // already created it via createPrDiscussion(). A duplicate PR vertex would make
@@ -59,7 +60,7 @@ export async function populateDiscussions(g, discussions, context) {
     await g.addV("Discussion")
       .property("url", prUrl)
       .property("source", "pr")
-      .property("title", context.prTitle || `PR #${context.pr}`)
+      .property("title", context.prTitle || (context.pr ? `PR #${context.pr}` : prUrl))
       .property("body", "")
       .next();
     counts.vertices++;

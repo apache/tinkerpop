@@ -492,8 +492,9 @@ open Agent Skills standard:
 and development environment setup, along with a verification script in `scripts/`
 * `tinker-doc` covers documentation authoring and review, meaning the per-book voice, the executable Gremlin code-block
 pipeline, and AsciiDoc conventions
-* `tinker-review` covers review of a pull request by number, building a knowledge graph from the changed source and
-analyzing it against domain playbooks to produce an evidence report
+* `tinker-review` covers review of a pull request by number, or of any branch diffed against a release branch before a
+pull request exists, building a knowledge graph from the changed source and analyzing it against domain playbooks to
+produce an evidence report
 * `tinker-merge` covers merging a pull request, a feature branch or commits on a release branch forward through the
 release branches toward `master`, testing each branch locally and stopping before the push
 * `tinker-license` covers review of the LICENSE and NOTICE files against what the source and binary distributions
@@ -503,7 +504,9 @@ bundle, following the ASF licensing guide and the <<dependencies,Dependencies>> 
 Unlike the others, `tinker-review` depends on more than the repository. It requires Docker, Node.js 20 or newer, a
 remote that fetches from `apache/tinkerpop`, and a one-time `npm install --prefix .skills/tinker-review` to install its
 dependencies. A review runs against the branch the pull request targets rather than the branch that is checked out, so
-any checkout can review any pull request.
+any checkout can review any pull request. To review work that has no pull request yet, give the skill a GitHub compare
+URL, such as `https://github.com/apache/tinkerpop/compare/master...owner:tinkerpop:branch`, or a `base...head` spec
+whose head is `owner:branch` on a fork or a local branch that has not been pushed.
 
 Tools that support Agent Skills (Claude Code, GitHub Copilot, Cursor, OpenAI Codex, JetBrains Junie, Kiro, and others)
 will discover and activate a skill automatically when it is placed in the tool's expected directory. A setup script is

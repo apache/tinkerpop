@@ -58,7 +58,7 @@ with, not one per file.
 
 ## 2. Build the bundle
 
-Write everything the subagent may read into `/tmp/pr-review-<pr>/blind/`. It
+Write everything the subagent may read into `/tmp/pr-review-<slug>/blind/`. It
 reads only that directory.
 
 | File | Contents |
@@ -74,9 +74,9 @@ Gather the before contract and the release status with plain git, from the
 review worktree:
 
 ```bash
-git -C /tmp/pr-review-<pr>/src show <baseSha>:<path>                 # before contract
-git -C /tmp/pr-review-<pr>/src tag --list '<line>.*' --sort=-v:refname | head -1   # latest release tag
-git -C /tmp/pr-review-<pr>/src cat-file -e <tag>:<path> && echo shipped             # file present at that tag
+git -C /tmp/pr-review-<slug>/src show <baseSha>:<path>                 # before contract
+git -C /tmp/pr-review-<slug>/src tag --list '<line>.*' --sort=-v:refname | head -1   # latest release tag
+git -C /tmp/pr-review-<slug>/src cat-file -e <tag>:<path> && echo shipped             # file present at that tag
 ```
 
 When the revision and path come from shell variables, brace and quote them —

@@ -9,7 +9,8 @@ document is only the machinery and its extension points.
 The pipeline is two phases, split by what is mechanical and what needs judgment.
 
 **Phase 1 — deterministic** (`scripts/review.js`) builds the graph and writes
-`evidence.json`: beads gate and pull → fetch PR → worktree → start Gremlin
+`evidence.json`: beads gate and pull → fetch the target (a PR, a fork's branch
+or a local ref; `scripts/target.js`) → worktree → start Gremlin
 Server → tree-sitter extract → populate → discover discussions → discover beads
 → run the structural checks. It exits
 cleanly (a `PHASE1_COMPLETE` sentinel) so a caller can detect completion; the

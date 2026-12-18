@@ -35,7 +35,7 @@ share state.
 
 | Command | What it does |
 |---------|--------------|
-| `start --workDir <dir> [--port <n>]` | Reads `pr`/`repoPath` from `session.json`; adds a `build/` worktree on `pr-review/<pr>`; runs `mvn clean install -DskipTests` over the full reactor; locates the `*-standalone` assembly; writes a TinkerGraph config, an init script (binding `g` and `a`), and a server yaml; launches `bin/gremlin-server.sh` on a free port; polls until ready. Prints the handle as JSON and persists it to `functional.json`. |
+| `start --workDir <dir> [--port <n>]` | Reads the target and `repoPath` from `session.json`; adds a `build/` worktree on `pr-review/<slug>`; runs `mvn clean install -DskipTests` over the full reactor; locates the `*-standalone` assembly; writes a TinkerGraph config, an init script (binding `g` and `a`), and a server yaml; launches `bin/gremlin-server.sh` on a free port; polls until ready. Prints the handle as JSON and persists it to `functional.json`. |
 | `stop --workDir <dir>` | Reads `functional.json`, kills the server JVM, and removes the `build/` worktree. Also invoked automatically by `review.js` teardown. |
 
 The handle: `{ port, protocol, url, pid, buildWorktree, assemblyDir, logFile }`. `url` is
