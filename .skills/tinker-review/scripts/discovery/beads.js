@@ -152,12 +152,12 @@ const stripTrailing = (s) => s.replace(/[.,)\]>]+$/, "");
  * itself names are seeds — its own ref, its JIRAs, explicitly linked dev@
  * threads and explicitly referenced proposals. Keyword-searched dev@ threads and
  * keyword-matched proposals are guesses, and an EXTRACTED match can't rest on one.
- * @param {number} pr
+ * @param {number|null} pr - null when the review is of a compare, which no record can name
  * @param {object} discussions - Output of discoverDiscussions().
  * @returns {string[]}
  */
 export function beadSeeds(pr, discussions = {}) {
-  const seeds = [`apache/tinkerpop#${pr}`];
+  const seeds = pr ? [`apache/tinkerpop#${pr}`] : [];
   for (const j of discussions.jiras || []) seeds.push(j.id);
   for (const d of discussions.devList || []) if (d.found_in === "pr") seeds.push(stripTrailing(d.url));
   // A proposal record names its file, unique within docs/src/dev/future/ (PRIME.md section 6).

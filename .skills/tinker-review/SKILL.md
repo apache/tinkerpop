@@ -4,7 +4,8 @@ description: >
   Graph-based PR review for Apache TinkerPop. Builds a knowledge graph from
   PR source code, enriches it with semantic relationships guided by domain
   playbooks, runs structural analysis, and produces an HTML evidence package.
-  Use when asked to review a TinkerPop PR by number.
+  Use when asked to review a TinkerPop PR by number, or a branch before it has
+  a PR (a GitHub compare URL or a base...head spec).
 license: Apache-2.0
 compatibility: Requires Docker, Node.js 20+, git and beads (bd). Network access for fetching PR refs.
 metadata:
@@ -34,7 +35,29 @@ metadata:
 
 ## Execution Sequence
 
-When invoked with `/review <pr-number>`:
+When invoked with `/review <target>`, where the target is one of:
+
+| Target | Example | Head comes from |
+|--------|---------|-----------------|
+| PR number | `3448` | `pull/<n>/head` on the upstream remote |
+| Compare URL | `https://github.com/apache/tinkerpop/compare/master...owner:tinkerpop:branch` | the fork's branch (a bare head is an `apache/tinkerpop` branch) |
+| `base...owner:branch` | `master...owner:branch`, `3.7-dev...owner:repo:branch` | the fork's branch, fetched from GitHub |
+| `base...<local ref>` | `master...my-branch` | the local ref, not fetched, so unpushed work can be reviewed |
+
+A PR's base is the branch it targets; a compare's base is the branch before the
+`...`. A compare is not a PR, so it has no PR title, description or comments:
+its title is the oldest commit's subject and its commit messages stand in for
+the description, which still surfaces the JIRAs and dev@ threads they name.
+PR comments are skipped, and bead discovery finds the work only through those
+artifacts' records. Report code links pin to the head commit on the fork; for a
+local ref they resolve only once the commit is pushed. Commit, or put on a ref,
+whatever should be reviewed; uncommitted changes are not part of the diff.
+
+Each target has a **slug** naming its work dir `/tmp/pr-review-<slug>` and its
+review branch `pr-review/<slug>`: the PR number for a PR (so `/tmp/pr-review-3448`),
+`<base>--<owner>-<branch>` for a fork branch and `<base>--local-<ref>` for a
+local ref (`/` and other unsafe characters become `-`). `review.js` prints the
+work dir; use it wherever the steps below say `/tmp/pr-review-<slug>`.
 
 The run has two phases (see [DESIGN.md](DESIGN.md)). **Phase 1** (step 1) is
 deterministic and builds the graph. **Phase 2** (steps 3–5) is agent-driven —
@@ -48,10 +71,10 @@ Run the review script. This handles everything mechanical:
 
 ```bash
 npm install --prefix .skills/tinker-review  # only needed once
-node .skills/tinker-review/scripts/review.js <pr-number> <repo-path>
+node .skills/tinker-review/scripts/review.js <target> <repo-path>
 ```
 
-This performs: check for beads and pull it → fetch PR → create worktree → start
+This performs: check for beads and pull it → fetch the target's head → create worktree → start
 Gremlin Server → extract structure via Tree-sitter → populate knowledge graph →
 discover discussions (JIRA, dev list, proposals, PR comments) → discover the PR's
 beads (records naming the PR or those discussions, their roots and subtrees) →
@@ -59,12 +82,13 @@ run pattern checks (completeness,
 coverage gaps, centrality, blast radius, cluster analysis) → build the change map
 (`checks.changeMap`) → write evidence JSON.
 
-**Output:** `/tmp/pr-review-<pr>/evidence.json`
+**Output:** `/tmp/pr-review-<slug>/evidence.json`
 **Server:** remains running (the agent needs it for enrichment)
-**Worktree:** available at `/tmp/pr-review-<pr>/src/`
+**Worktree:** available at `/tmp/pr-review-<slug>/src/`
 
-If re-running, the script clears the earlier run first (container, functional
-server, worktrees, and the work dir with its old evidence and report).
+If re-running, the script clears the earlier run of the same target first
+(container, functional server, worktrees, and the work dir with its old evidence
+and report).
 
 ### 2. Choose the playbooks
 
@@ -120,10 +144,10 @@ code or import gremlin-js directly — the CLI handles connections for you. For
 what each command does and when to use it, see
 [references/enrichment-cli.md](references/enrichment-cli.md).
 
-Every command takes `--workDir /tmp/pr-review-<pr>`, connects using that dir's
+Every command takes `--workDir /tmp/pr-review-<slug>`, connects using that dir's
 `session.json`, prints its JSON result to stdout, and disconnects:
 ```bash
-node scripts/enrichment/cli.js <command> --workDir /tmp/pr-review-<pr> [--options...]
+node scripts/enrichment/cli.js <command> --workDir /tmp/pr-review-<slug> [--options...]
 ```
 
 The command catalog — what each does and when to reach for it — lives in
@@ -141,7 +165,7 @@ to promote or downgrade, then re-run `auditConfidence` and reflect anything stil
 `AMBIGUOUS` in `openQuestions`. It is defined once in `general.md`'s **Enrich**
 section and inherited by every playbook.
 
-**Read source files:** worktree at `/tmp/pr-review-<pr>/src/`
+**Read source files:** worktree at `/tmp/pr-review-<slug>/src/`
 
 Follow the playbook's Enrich section (graph writes) and its Inspect section (read
 the changed source, recording concerns as candidate findings for Interpret to
@@ -161,7 +185,7 @@ holds the mechanics:
   `appendixBlindDesign.skipped`.
 - **Bundle** — write each surface's contract after and before the change, its
   release status, the JIRA text and any named standards to
-  `/tmp/pr-review-<pr>/blind/`.
+  `/tmp/pr-review-<slug>/blind/`.
 - **Isolation** — the subagent reads only that directory. It does NOT get the
   beads, the PR description, PR or JIRA comment threads, the knowledge graph,
   `evidence.json`, your Inspect notes, the functional test or implementation
@@ -201,7 +225,7 @@ graph server). It reads `pr`/`repoPath` from `session.json` and writes the
 handle to `functional.json` so teardown can find it:
 
 ```bash
-node .skills/tinker-review/scripts/functional/cli.js start --workDir /tmp/pr-review-<pr>
+node .skills/tinker-review/scripts/functional/cli.js start --workDir /tmp/pr-review-<slug>
 ```
 
 This prints `{ url, port, pid, assemblyDir, logFile, ... }`. The build is slow
@@ -261,9 +285,9 @@ actually lists.
 
 Write the narrative JSON, then render.
 
-**Step A:** Read `/tmp/pr-review-<pr>/evidence.json`. Add narrative fields to
+**Step A:** Read `/tmp/pr-review-<slug>/evidence.json`. Add narrative fields to
 produce a complete evidence-with-narrative JSON file. Write it to
-`/tmp/pr-review-<pr>/report.json`. The narrative fields you must provide:
+`/tmp/pr-review-<slug>/report.json`. The narrative fields you must provide:
 
 - `summary` — HTML paragraph describing the PR
 - `clusters.assessment` — HTML prose about what the connected-component clusters mean
@@ -359,7 +383,7 @@ noted above are the exception. The renderer handles all layout, CSS, and structu
 **Step B:** Render the report:
 
 ```bash
-node .skills/tinker-review/scripts/renderer/render.js /tmp/pr-review-<pr>/report.json /tmp/pr-review-<pr>/report.html
+node .skills/tinker-review/scripts/renderer/render.js /tmp/pr-review-<slug>/report.json /tmp/pr-review-<slug>/report.html
 ```
 
 The renderer produces a complete HTML report with consistent structure.
@@ -369,23 +393,23 @@ Every section is always present — if you didn't provide a field, it shows
 ### 6. Teardown
 
 ```bash
-node -e "import { teardown } from './scripts/review.js'; await teardown('/tmp/pr-review-<pr>');"
+node -e "import { teardown } from './scripts/review.js'; await teardown('/tmp/pr-review-<slug>');"
 ```
 
 This stops the knowledge graph server, removes the `src/` worktree and deletes
-the `pr-review/<pr>` branch. If a functional test ran (step 4), teardown also
+the `pr-review/<slug>` branch. If a functional test ran (step 4), teardown also
 stops that server (via its `pid` in `functional.json`) and removes the `build/`
 worktree. Call this ONLY after all phases are complete.
 
-Teardown **keeps** `/tmp/pr-review-<pr>/`: it holds `report.html`, `report.json`
+Teardown **keeps** `/tmp/pr-review-<slug>/`: it holds `report.html`, `report.json`
 and `evidence.json`. Delete it yourself once the report is no longer needed
-(`rm -rf /tmp/pr-review-<pr>`). Re-running the review on the same PR clears it,
+(`rm -rf /tmp/pr-review-<slug>`). Re-running the review on the same PR clears it,
 along with anything the earlier run left running.
 
 ## Important Notes
 
 - NEVER push to the `upstream` remote. It is fetch-only.
-- ALL output goes to `/tmp/pr-review-<pr>/` — never write inside the git repo.
+- ALL output goes to `/tmp/pr-review-<slug>/` — never write inside the git repo.
 - The Gremlin Server stays alive until teardown. Don't kill it early.
 - If re-running, the script clears the earlier run first: its container, functional
   server, worktrees and the whole work dir, including any old report.

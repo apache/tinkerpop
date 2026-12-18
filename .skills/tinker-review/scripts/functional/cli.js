@@ -19,16 +19,17 @@
 
 // Thin CLI over functional/setup.js so SKILL.md step 4 can drive the mechanical
 // build+start from one command, the way enrichment/cli.js drives the graph.
-// Reads session.json from --workDir for the pr/repo, prints the server handle as
+// Reads session.json from --workDir for the target/repo, prints the server handle as
 // JSON, and persists it to functional.json so `stop` can find it later.
 //
-//   node scripts/functional/cli.js start --workDir /tmp/pr-review-<pr>
-//   node scripts/functional/cli.js stop  --workDir /tmp/pr-review-<pr>
+//   node scripts/functional/cli.js start --workDir /tmp/pr-review-<slug>
+//   node scripts/functional/cli.js stop  --workDir /tmp/pr-review-<slug>
 
 import { readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 
 import { buildAndStart, stop } from "./setup.js";
+import { savedTarget } from "../target.js";
 
 function parseArgs(argv) {
   // A leading `--flag` means no subcommand was given (e.g. `--help`).
@@ -70,7 +71,7 @@ async function main() {
     // if this process dies mid-build.
     await writeFile(handlePath, JSON.stringify({ buildWorktree: join(workDir, "build") }, null, 2));
     const handle = await buildAndStart(workDir, {
-      pr: session.pr,
+      slug: savedTarget(session).slug,
       repoPath: session.repoPath,
       port: opts.port ? Number(opts.port) : undefined,
     });

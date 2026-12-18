@@ -45,6 +45,7 @@ import { createPrDiscussion } from "./enrichment/api.js";
 import { discoverDiscussions } from "./discovery/discussions.js";
 import { requireBeads, syncBeads, bdRunner, beadSeeds, discoverBeads } from "./discovery/beads.js";
 import { populateBeads } from "./graph/populate-beads.js";
+import { parseTarget, savedTarget } from "./target.js";
 
 const exec = promisify(execFile);
 
@@ -388,8 +389,59 @@ async function detectBaseBranch(pr) {
   }
 }
 
+// Put the target's head on the review branch: a PR's head ref, a fork's branch,
+// or (for a local ref) the commit it names, with nothing fetched.
+async function fetchHead(repoPath, remote, target, prBranch) {
+  if (target.kind === "pr") {
+    await exec("git", ["fetch", remote, `pull/${target.pr}/head:${prBranch}`], { cwd: repoPath });
+  } else if (target.head) {
+    const { owner, repo, branch } = target.head;
+    const source = owner === "apache" && repo === "tinkerpop" ? remote : `https://github.com/${owner}/${repo}.git`;
+    await exec("git", ["fetch", source, `+refs/heads/${branch}:refs/heads/${prBranch}`], { cwd: repoPath });
+  } else {
+    const { stdout } = await exec("git", ["rev-parse", "--verify", "--end-of-options", `${target.ref}^{commit}`], { cwd: repoPath })
+      .catch(() => { throw new Error(`"${target.ref}" is not a commit in ${repoPath}`); });
+    await exec("git", ["branch", "--force", prBranch, stdout.trim()], { cwd: repoPath });
+  }
+}
+
+// A compare has no PR title or description, so its commits stand in: the oldest
+// subject is the title (the branch's first statement of intent), and every
+// message is the body, which keeps the JIRAs and dev@ links they name in reach of
+// discussion and bead discovery.
+async function describeCommits(repoPath, prBranch, remote, baseBranch) {
+  const range = `${remote}/${baseBranch}..${prBranch}`;
+  const [subjects, messages] = await Promise.all([
+    exec("git", ["log", "--reverse", "--format=%s", range], { cwd: repoPath }).then((r) => r.stdout).catch(() => ""),
+    exec("git", ["log", "--reverse", "--format=%B", range], { cwd: repoPath }).then((r) => r.stdout).catch(() => ""),
+  ]);
+  return { title: subjects.split("\n").find(Boolean) || "", body: messages.trim() };
+}
+
+// A PR's title and description from the GitHub API; offline, its head commit's
+// subject stands in for the title.
+async function describePr(pr, repoPath, prBranch) {
+  try {
+    const { get } = await import("node:https");
+    const prData = await new Promise((resolve, reject) => {
+      get(`https://api.github.com/repos/apache/tinkerpop/pulls/${pr}`, {
+        headers: { "User-Agent": "tinker-review", "Accept": "application/json" },
+      }, (res) => {
+        let data = "";
+        res.on("data", (chunk) => { data += chunk; });
+        res.on("end", () => resolve(JSON.parse(data)));
+      }).on("error", reject);
+    });
+    return { title: prData.title || "", body: prData.body || "" };
+  } catch {
+    const { stdout } = await exec("git", ["log", "-1", "--format=%s", prBranch], { cwd: repoPath }).catch(() => ({ stdout: "" }));
+    return { title: stdout.trim(), body: "" };
+  }
+}
+
 export async function setup(params) {
-  const { pr, repoPath, options = {} } = params;
+  const { repoPath, options = {} } = params;
+  const target = params.target || parseTarget(params.pr);
 
   // Beads is required: fail before fetching anything. Then pull the latest state;
   // a failed pull leaves the local database as it was, and the report says so.
@@ -398,17 +450,19 @@ export async function setup(params) {
   log(beadsSync.synced ? "Beads synced (bd dolt pull)" : `Beads sync failed — using local state: ${beadsSync.syncError}`);
 
   const remote = options.remote || await detectRemote(repoPath);
-  const baseBranch = options.baseBranch || await detectBaseBranch(pr);
-  const prBranch = `pr-review/${pr}`;
-  const workDir = `/tmp/pr-review-${pr}`;
+  const baseBranch = options.baseBranch || target.base || await detectBaseBranch(target.pr);
+  target.base = baseBranch;
+  const { pr, label } = target;
+  const prBranch = `pr-review/${target.slug}`;
+  const workDir = `/tmp/pr-review-${target.slug}`;
   const worktreePath = `${workDir}/src`;
 
   await cleanupPreviousRun(repoPath, workDir, worktreePath, prBranch);
   await mkdir(workDir, { recursive: true });
 
-  log(`PR #${pr} — targets ${baseBranch}, fetching...`);
+  log(`${label} — targets ${baseBranch}, fetching...`);
   await exec("git", ["fetch", remote, baseBranch], { cwd: repoPath }).catch(() => {});
-  await exec("git", ["fetch", remote, `pull/${pr}/head:${prBranch}`], { cwd: repoPath });
+  await fetchHead(repoPath, remote, target, prBranch);
   await exec("git", ["worktree", "add", worktreePath, prBranch], { cwd: repoPath });
 
   const changedFiles = await getChangedFiles(repoPath, prBranch, remote, baseBranch);
@@ -416,12 +470,14 @@ export async function setup(params) {
   // treats an empty change list as "parse the whole repo", so stop here instead.
   if (changedFiles.length === 0) {
     await cleanupWorktree(repoPath, worktreePath, prBranch);
-    throw new Error(`PR #${pr} has no changes against ${remote}/${baseBranch}; it has probably already been merged. tinker-review reviews open PRs.`);
+    throw new Error(target.kind === "pr"
+      ? `PR #${pr} has no changes against ${remote}/${baseBranch}; it has probably already been merged. tinker-review reviews open PRs.`
+      : `${label} has no changes against ${remote}/${baseBranch}; there is nothing to review.`);
   }
   const languages = detectLanguages(changedFiles);
   const language = languages[0];
   const domains = classifyDomains(changedFiles);
-  log(`PR #${pr} — classified as: ${domains.join(", ")} (${languages.join("+")}, ${changedFiles.length} files changed)`);
+  log(`${label} — classified as: ${domains.join(", ")} (${languages.join("+")}, ${changedFiles.length} files changed)`);
 
   log(`Starting Gremlin Server...`);
   const handle = await startServer({ port: options.port });
@@ -440,11 +496,13 @@ export async function setup(params) {
     workDir,
     repoPath,
     pr,
+    target,
     baseBranch,
   }, null, 2));
 
   return {
     pr,
+    target,
     repoPath,
     remote,
     baseBranch,
@@ -471,7 +529,9 @@ export async function setup(params) {
 // ============================================================
 
 export async function phase1(session) {
-  const { pr, repoPath, remote, baseBranch = "master", prBranch, workDir, worktreePath, changedFiles, language, domains, g, a } = session;
+  const { repoPath, remote, baseBranch = "master", prBranch, workDir, worktreePath, changedFiles, language, domains, g, a } = session;
+  const target = session.target || savedTarget(session);
+  const { pr } = target;
   const languages = session.languages || [language];
 
   log(`Phase 1: Extracting structure (${languages.join("+")})...`);
@@ -487,27 +547,14 @@ export async function phase1(session) {
   const graphStats = await populate(g, extraction, { changedFiles, worktreePath });
   log(`Graph populated: ${graphStats.vertices} vertices, ${graphStats.edges} edges`);
 
-  let prTitle = `PR #${pr}`;
-  let prBody = "";
-  try {
-    const { get } = await import("node:https");
-    const prData = await new Promise((resolve, reject) => {
-      get(`https://api.github.com/repos/apache/tinkerpop/pulls/${pr}`, {
-        headers: { "User-Agent": "tinker-review", "Accept": "application/json" },
-      }, (res) => {
-        let data = "";
-        res.on("data", (chunk) => { data += chunk; });
-        res.on("end", () => resolve(JSON.parse(data)));
-      }).on("error", reject);
-    });
-    prTitle = prData.title || prTitle;
-    prBody = (prData.body || "").slice(0, 2000);
-  } catch {
-    const { stdout } = await exec("git", ["log", "-1", "--format=%s", prBranch], { cwd: repoPath }).catch(() => ({ stdout: prTitle }));
-    prTitle = stdout.trim() || prTitle;
-  }
+  const described = target.kind === "compare"
+    ? await describeCommits(repoPath, prBranch, remote, baseBranch)
+    : await describePr(pr, repoPath, prBranch);
+  const prTitle = described.title || target.label;
+  const prBody = described.body.slice(0, target.kind === "compare" ? 8000 : 2000);
 
-  await createPrDiscussion(g, pr, prTitle.trim(), "");
+  const discussionUrl = target.url || `local:${target.ref}`;
+  await createPrDiscussion(g, pr, prTitle.trim(), "", discussionUrl);
 
   log(`Discovering discussions...`);
   const { stdout: diffText } = await exec(
@@ -526,15 +573,17 @@ export async function phase1(session) {
     repoPath,
   });
   log(`  jiras: ${discussions.jiras.length} found${discussions.jiraMissing ? " (none referenced)" : ""}`);
-  log(`  pr comments: ${discussions.prComments.issue.length} issue + ${discussions.prComments.review.length} review${discussions.prCommentsError ? ` (FETCH FAILED — ${discussions.prCommentsError})` : ""}`);
+  log(target.kind === "pr"
+    ? `  pr comments: ${discussions.prComments.issue.length} issue + ${discussions.prComments.review.length} review${discussions.prCommentsError ? ` (FETCH FAILED — ${discussions.prCommentsError})` : ""}`
+    : `  pr comments: skipped (${target.label} is not a PR)`);
   log(`  dev list: ${discussions.devList.length} found${discussions.devListSearchPerformed ? ` (searched: ${prKeywords.join(", ")})` : ""}`);
   log(`  proposals: ${discussions.proposals.length} found (strong: ${discussions.proposalKeywords.strong.slice(0, 8).join(", ") || "none"})`);
 
   log(`Loading discussions into graph...`);
-  await populateDiscussions(g, discussions, { pr, prTitle: prTitle.trim(), changedFiles });
+  await populateDiscussions(g, discussions, { pr, url: discussionUrl, prTitle: prTitle.trim(), changedFiles });
 
   log(`Discovering beads...`);
-  const prRef = `apache/tinkerpop#${pr}`;
+  const prRef = pr ? `apache/tinkerpop#${pr}` : null;
   const beads = await discoverBeads({ seeds: beadSeeds(pr, discussions), prRef, run: bdRunner(repoPath) });
   discussions.beads = { ...(session.beadsSync || { synced: false, syncError: null }), ...beads };
   log(`  beads: ${beads.matches.length} records matched, ${beads.roots.length} roots (${beads.roots.map((r) => `${r.id}:${r.role}`).join(", ") || "none"}), ${beads.beads.length} beads`);
@@ -589,6 +638,7 @@ export async function phase1(session) {
   const evidence = {
     meta: {
       pr,
+      target,
       baseBranch,
       headSha: headShaOut.trim() || null,
       baseSha: baseShaOut.trim() || null,
@@ -644,7 +694,7 @@ export async function teardown(sessionOrWorkDir) {
     repoPath = sessionData.repoPath;
     worktreePath = sessionData.worktreePath;
     containerId = sessionData.containerId;
-    prBranch = `pr-review/${sessionData.pr}`;
+    prBranch = `pr-review/${savedTarget(sessionData).slug}`;
   } else {
     // Called with a live session object
     const session = sessionOrWorkDir;
@@ -684,16 +734,24 @@ export async function teardown(sessionOrWorkDir) {
 // ============================================================
 
 if (process.argv[1] && basename(process.argv[1]) === "review.js") {
-  const pr = parseInt(process.argv[2], 10);
-  if (!pr || isNaN(pr)) {
-    console.error("Usage: node review.js <pr-number> [repo-path]");
+  let target;
+  try {
+    target = parseTarget(process.argv[2]);
+  } catch (err) {
+    if (process.argv[2]) console.error(err.message);
+    console.error("Usage: node review.js <target> [repo-path]");
+    console.error("  <target> is one of:");
+    console.error("    <pr-number>                     an open apache/tinkerpop PR");
+    console.error("    <github compare URL>            https://github.com/apache/tinkerpop/compare/master...owner:repo:branch");
+    console.error("    <base>...<owner>:[<repo>:]<branch>  a branch on a fork, fetched from GitHub");
+    console.error("    <base>...<local-ref>            a local branch or commit, not fetched (may be unpushed)");
     console.error("  Runs Phase 1 and outputs evidence JSON.");
     console.error("  Server stays running for enrichment. Call teardown when done.");
     process.exit(1);
   }
   const repoPath = process.argv[3] || process.cwd();
 
-  const session = await setup({ pr, repoPath }).catch((err) => {
+  const session = await setup({ target, repoPath }).catch((err) => {
     console.error(err.message);
     process.exit(1);
   });
@@ -711,7 +769,7 @@ if (process.argv[1] && basename(process.argv[1]) === "review.js") {
     // session.json, so nothing depends on this process lingering.
     await session.connection.close().catch(() => {});
     await session.aConnection.close().catch(() => {});
-    log(`PHASE1_COMPLETE pr=${pr} evidence=${jsonPath} port=${session.handle.port} container=${session.handle.containerId}`);
+    log(`PHASE1_COMPLETE target=${target.slug} evidence=${jsonPath} port=${session.handle.port} container=${session.handle.containerId}`);
     process.exit(0);
   } catch (err) {
     await teardown(session).catch(() => {});

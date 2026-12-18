@@ -175,3 +175,33 @@ test("a Type.field ref resolves to the field declaration", () => {
   assert.match(r.url, /#L42-L42$/);
   assert.match(resolveRef({ file: TX, symbol: "storageCommitLock" }, ctx).url, /#L42-L42$/, "bare field name");
 });
+
+test("a compare target links code on the fork at the head commit, and falls back to the compare page", () => {
+  const compare = "https://github.com/apache/tinkerpop/compare/master...spmallette:foo";
+  const fork = "https://github.com/spmallette/tinkerpop";
+  const pinned = resolveRef({ file: TX, symbol: "doCommit" }, { pr: null, compareUrl: compare, repoUrl: fork, headSha: "abc123", codeIndex });
+  assert.equal(pinned.url, `${fork}/blob/abc123/${TX}#L147-L245`);
+
+  const unpinned = resolveRef({ file: TX, symbol: "doCommit" }, { pr: null, compareUrl: compare, repoUrl: fork, headSha: null, codeIndex });
+  assert.equal(unpinned.url, `${compare}#${diffAnchor(TX)}R181-R220`);
+
+  const nowhere = resolveRef({ file: TX }, { pr: null, compareUrl: null, headSha: null, codeIndex });
+  assert.equal(nowhere.url, null);
+  assert.match(nowhere.title, /no diff view/);
+});
+
+test("the report header and footer name a compare target instead of a PR", () => {
+  const target = {
+    kind: "compare", pr: null, base: "master", head: { owner: "spmallette", repo: "tinkerpop", branch: "foo" }, ref: null,
+    slug: "master--spmallette-foo", label: "master...spmallette:foo",
+    url: "https://github.com/apache/tinkerpop/compare/master...spmallette:foo", repoUrl: "https://github.com/spmallette/tinkerpop",
+  };
+  const html = render({ meta: { pr: null, target, headSha: "abc123", title: "Validate queries", domains: [], timestamp: "now" }, codeIndex });
+  assert.match(html, /<h1><a href="https:\/\/github\.com\/apache\/tinkerpop\/compare\/master\.\.\.spmallette:foo">master\.\.\.spmallette:foo<\/a> &mdash; Validate queries<\/h1>/);
+  assert.match(html, /<footer>[^<]*master\.\.\.spmallette:foo/);
+  assert.doesNotMatch(html, /PR #/);
+
+  const local = render({ meta: { pr: null, target: { ...target, head: null, ref: "wip", url: null, label: "master...wip" }, title: "t", domains: [], timestamp: "now" }, codeIndex });
+  assert.match(local, /<h1>master\.\.\.wip &mdash; t<\/h1>/);
+  assert.match(local, /local ref, not on GitHub/);
+});

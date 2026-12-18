@@ -126,14 +126,16 @@ interface PopulationSummary {
 //   CodeIndex            scripts/extraction/code-index.js
 //   CodeRef              scripts/renderer/code-links.js
 //   BeadsDiscovery       scripts/discovery/beads.js   (with Bead, BeadRoot)
+//   ReviewTarget         scripts/target.js
 
 // === Evidence (evidence.json — what Phase 1 writes; the fields Interpret cites) ===
 
 interface Evidence {
   meta: {
-    pr: number;
-    baseBranch: string;          // the branch the PR targets (master, 3.8-dev, 3.7-dev)
-    headSha: string | null;      // PR head commit reviewed; pins report code links
+    pr: number | null;           // null when the target is a compare, not a PR
+    target: ReviewTarget;        // what was reviewed: a PR or a compare (scripts/target.js)
+    baseBranch: string;          // the branch the PR targets, or the compare's base (master, 3.8-dev, 3.7-dev)
+    headSha: string | null;      // head commit reviewed; pins report code links
     baseSha: string | null;      // merge-base the PR was graded against; pins links to removed code
     title: string;
     domains: string[];           // e.g. ["general", "glv", "driver-server"]
@@ -387,14 +389,15 @@ export function render(evidence, options = {}) {}
 ```javascript
 /**
  * Resolve a {file, symbol?, lines?, label?} reference against evidence.codeIndex to a
- * link: the file pinned at meta.headSha with the symbol's lines highlighted (the whole
- * file when no symbol or lines). Without headSha it falls back to the PR "Files changed"
- * anchor at the first changed lines, else the file in the diff. url is null (with
+ * link: the file pinned at meta.headSha on the head's repo (repoUrl, a fork for a
+ * compare) with the symbol's lines highlighted (the whole file when no symbol or lines).
+ * Without headSha it falls back to the PR "Files changed" anchor, or the compare page's
+ * (compareUrl), at the first changed lines, else the file in the diff. url is null (with
  * the reason in title) when the reference does not resolve.
  *
  * @returns {{label, url: string|null, title, target: "diff"|"blob"|"file"|null}}
  */
-export function resolveRef(ref, { pr, headSha, codeIndex }) {}
+export function resolveRef(ref, { pr, compareUrl, repoUrl, headSha, codeIndex }) {}
 ```
 
 ### extraction/code-index.js

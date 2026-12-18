@@ -81,7 +81,8 @@ function stripCodeWrapper(str) {
  * Output matches the structure of reference-report.html exactly.
  *
  * Input contract — data fields (from review.js):
- *   meta: { pr, title, domains: [], language, changedFileCount, timestamp }
+ *   meta: { pr, target?, title, domains: [], language, changedFileCount, timestamp }
+ *     (target is the ReviewTarget from scripts/target.js; absent in older evidence, where pr names the PR)
  *   graphStats: { vertices, edges, breakdown: { files, functions, types, tests, calls } }
  *   checks: { completeness, coverageGaps, centrality, blastRadius, clusters, confidence }
  *   discussions: { jiras, devList, secondary, prComments, devListSearchKeywords, ... }
@@ -116,8 +117,11 @@ export function render(evidence, options = {}) {
     guidedWalk, functionalTest, findings, openQuestions, appendixFunctional, appendixBlindDesign } = evidence;
 
   const beads = discussions?.beads;
+  const target = meta.target || null;
   const refCtx = {
     pr: meta.pr,
+    compareUrl: target?.kind === "compare" ? target.url : null,
+    repoUrl: target?.repoUrl || null,
     headSha: meta.headSha,
     baseSha: meta.baseSha || null,
     codeIndex: evidence.codeIndex,
@@ -161,18 +165,27 @@ export function render(evidence, options = {}) {
   parts.push(findings && findings.length > 0 ? renderFindings(findings, refCtx, warnings) : notProvided("findings", "Findings"));
   parts.push(openQuestions && openQuestions.length > 0 ? renderOpenQuestions(openQuestions, refCtx, warnings) : notProvided("open-questions", "Open Questions"));
   parts.push(renderAppendix({ checks, graphStats, communityNames, beads, appendixFunctional, appendixBlindDesign }));
-  parts.push(`<footer>Graph Review &mdash; Apache TinkerPop | PR #${esc(String(meta.pr))} | Generated ${esc(meta.timestamp)}</footer>`);
+  parts.push(`<footer>Graph Review &mdash; Apache TinkerPop | ${esc(targetLabel(meta))} | Generated ${esc(meta.timestamp)}</footer>`);
 
   return TEMPLATE.replace("{{content}}", parts.join("\n\n"));
 }
 
+// "PR #3448", or the compare reviewed, e.g. "master...spmallette:some-branch".
+function targetLabel(meta) {
+  return meta.target?.label || `PR #${meta.pr}`;
+}
+
 function renderHeader(meta) {
   const domains = (meta.domains || []).join(", ");
+  const label = esc(targetLabel(meta));
+  const url = meta.target?.url || (meta.pr ? `https://github.com/apache/tinkerpop/pull/${meta.pr}` : null);
+  const local = meta.target?.kind === "compare" && !meta.target.url
+    ? `\n    <span>local ref, not on GitHub: code links resolve only once ${esc(meta.target.ref)} is pushed</span>` : "";
   return `<header>
-  <h1>PR #${esc(String(meta.pr))} &mdash; ${esc(meta.title)}</h1>
+  <h1>${url && meta.target ? `<a href="${esc(url)}">${label}</a>` : label} &mdash; ${esc(meta.title)}</h1>
   <div class="meta">
     <span class="badge badge-domain">${esc(domains)}</span>
-    <span>${meta.changedFileCount} files changed</span>
+    <span>${meta.changedFileCount} files changed</span>${local}
   </div>
 </header>`;
 }
