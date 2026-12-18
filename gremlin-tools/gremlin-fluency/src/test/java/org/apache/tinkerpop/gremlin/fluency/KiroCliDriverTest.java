@@ -68,6 +68,7 @@ public class KiroCliDriverTest {
             "cat > /dev/null\n" +
             "agent=\"$KIRO_HOME/agents/fluency.json\"\n" +
             "cp \"$agent\" \"$STUB_DIR/written.json\"\n" +
+            "cp \"$KIRO_HOME/settings/cli.json\" \"$STUB_DIR/settings.json\"\n" +
             "[[ \"${STUB_CASE:-}\" == sleep ]] && exec sleep 60\n" +
             "node -e '\n" +
             "  const fs = require(\"fs\");\n" +
@@ -320,6 +321,14 @@ public class KiroCliDriverTest {
         assertThat(gremlin.get("env").get("GREMLIN_MCP_TOOLS").asText(), is("validate,query"));
         assertThat(gremlin.get("env").get("GREMLIN_MCP_ENDPOINT").asText(), is("localhost:1/g"));
         assertThat(agent.get("includeMcpJson").asBoolean(true), is(false));
+        assertThat(agent.get("resources").isArray(), is(true));
+        assertThat(agent.get("resources").size(), is(0));
+
+        final JsonNode settings = new ObjectMapper().readTree(stubDir.resolve("settings.json").toFile());
+        assertThat(settings.path("chat.disableInheritingDefaultResources").isBoolean(), is(true));
+        assertThat(settings.get("chat.disableInheritingDefaultResources").asBoolean(), is(true));
+        assertThat(settings.path("app.disableAutoupdates").isBoolean(), is(true));
+        assertThat(settings.get("app.disableAutoupdates").asBoolean(), is(true));
     }
 
     @Test
