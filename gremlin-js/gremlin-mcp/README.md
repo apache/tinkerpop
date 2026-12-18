@@ -126,6 +126,17 @@ version is offered to the assistant. For a host without internet access, install
 `format_gremlin_query`, `validate_gremlin_query` and the documentation tools remain fully available.
 `validate_gremlin_query` then checks syntax only.
 
+### How agents are guided
+
+The server sends MCP server instructions that describe one workflow for writing Gremlin: read the graph's schema with
+`get_graph_schema`, write a draft that uses only labels and property keys the graph has, check the draft with
+`validate_gremlin_query` and fix what it reports, look up unfamiliar steps with `search_gremlin_docs`, and test-run a
+draft with `run_gremlin_query` only when its check returned `no_problems_found` with `read_only` as "yes". The
+instructions also tell the agent never to run a query that writes data just to test it. When `GREMLIN_MCP_TOOLS`
+selects fewer tool groups, or no endpoint is set, the steps of the tools that are not registered are left out.
+MCP clients differ in whether they show the model the server instructions or the tool descriptions first, so each
+tool description also says when to use its tool.
+
 ## 🚀 Quick Setup
 
 ### Step 1: Install
@@ -418,7 +429,14 @@ GREMLIN_MCP_USERNAME="username"         # Authentication
 GREMLIN_MCP_PASSWORD="password"         # Authentication
 GREMLIN_MCP_IDLE_TIMEOUT="300"          # Connection timeout in seconds (default: 300)
 GREMLIN_MCP_LOG_LEVEL="info"                    # Logging level: error, warn, info, debug
+GREMLIN_MCP_TOOLS="query,schema,docs,translate,validate"   # Tool groups to register (default: all)
 ```
+
+`GREMLIN_MCP_TOOLS` is a comma-separated list of the tool groups to register: `query` (`run_gremlin_query`,
+`get_graph_status`), `schema` (`get_graph_schema`, `refresh_schema_cache`), `docs` (`search_gremlin_docs`,
+`get_gremlin_doc_page`), `translate` (`format_gremlin_query`, `translate_gremlin_query`) and `validate`
+(`validate_gremlin_query`). When it is not set, all groups are registered. An unknown group name stops the server at
+startup. The `query` and `schema` tools still need `GREMLIN_MCP_ENDPOINT`.
 
 ### Advanced Configuration
 
