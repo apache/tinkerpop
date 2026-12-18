@@ -118,15 +118,12 @@ public abstract class DedupTest extends AbstractGremlinProcessTest {
     @Test
     @LoadGraphWith(MODERN)
     public void g_V_out_asXxX_in_asXyX_selectXx_yX_byXnameX_fold_dedupXlocal_x_yX_unfold() {
-        final Traversal<Vertex, Map<String, String>> traversal = get_g_V_out_asXxX_in_asXyX_selectXx_yX_byXnameX_fold_dedupXlocal_x_yX_unfold();
-        printTraversalForm(traversal);
-        checkResults(makeMapList(2,
-                "x", "lop", "y", "marko",
-                "x", "lop", "y", "josh",
-                "x", "lop", "y", "peter",
-                "x", "vadas", "y", "marko",
-                "x", "josh", "y", "marko",
-                "x", "ripple", "y", "josh"), traversal);
+        try {
+            get_g_V_out_asXxX_in_asXyX_selectXx_yX_byXnameX_fold_dedupXlocal_x_yX_unfold();
+            fail("dedup(local) should not accept labels");
+        } catch (IllegalArgumentException iae) {
+            assertTrue(iae.getMessage().contains("dedup(local) does not support labels"));
+        }
     }
 
     @Test

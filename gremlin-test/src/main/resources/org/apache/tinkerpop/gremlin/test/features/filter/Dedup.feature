@@ -48,22 +48,6 @@ Feature: Step - dedup()
       | s[josh] |
       | s[marko] |
 
-  Scenario: g_V_out_asXxX_in_asXyX_selectXx_yX_byXnameX_fold_dedupXlocal_x_yX_unfold
-    Given the modern graph
-    And the traversal of
-      """
-      g.V().out().as("x").in().as("y").select("x", "y").by("name").fold().dedup(Scope.local, "x", "y").unfold()
-      """
-    When iterated to list
-    Then the result should be unordered
-      | result |
-      | m[{"x":"lop","y":"marko"}] |
-      | m[{"x":"lop","y":"josh"}] |
-      | m[{"x":"lop","y":"peter"}] |
-      | m[{"x":"vadas","y":"marko"}] |
-      | m[{"x":"josh","y":"marko"}] |
-      | m[{"x":"ripple","y":"josh"}] |
-
   Scenario: g_V_both_dedup_name
     Given the modern graph
     And the traversal of

@@ -2518,11 +2518,15 @@ public interface GraphTraversal<S, E> extends Traversal<S, E> {
      *
      * @param scope       whether the deduplication is on the stream (global) or the current object (local).
      * @param dedupLabels if labels are provided, then the scope labels determine de-duplication. No labels implies current object.
+     *                    Labels are only supported with {@link Scope#global}.
      * @return the traversal with an appended {@link DedupGlobalStep} or {@link DedupLocalStep} depending on {@code scope}
+     * @throws IllegalArgumentException if labels are provided with {@link Scope#local}
      * @see <a href="http://tinkerpop.apache.org/docs/${project.version}/reference/#dedup-step" target="_blank">Reference Documentation - Dedup Step</a>
      * @since 3.0.0-incubating
      */
     public default GraphTraversal<S, E> dedup(final Scope scope, final String... dedupLabels) {
+        if (scope == Scope.local && dedupLabels != null && dedupLabels.length > 0)
+            throw new IllegalArgumentException("dedup(local) does not support labels - labels may only be used with Scope.global");
         this.asAdmin().getBytecode().addStep(Symbols.dedup, scope, dedupLabels);
         return this.asAdmin().addStep(scope.equals(Scope.global) ? new DedupGlobalStep<>(this.asAdmin(), dedupLabels) : new DedupLocalStep(this.asAdmin()));
     }

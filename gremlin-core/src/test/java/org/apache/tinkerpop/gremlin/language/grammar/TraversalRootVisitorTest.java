@@ -383,7 +383,7 @@ public class TraversalRootVisitorTest {
 
     @Test
     public void shouldParseTraversalMethod_dedup_Scope_String() {
-        compare(g.V().map(__.dedup(Scope.local, "age")), eval("g.V().map(__.dedup(local, 'age'))"));
+        compare(g.V().map(__.dedup(Scope.global, "age")), eval("g.V().map(__.dedup(global, 'age'))"));
     }
 
     @Test

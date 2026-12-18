@@ -18,11 +18,13 @@
  */
 package org.apache.tinkerpop.gremlin.process.traversal.step.map;
 
+import org.apache.tinkerpop.gremlin.process.traversal.Order;
 import org.apache.tinkerpop.gremlin.process.traversal.Scope;
 import org.apache.tinkerpop.gremlin.process.traversal.Traversal;
 import org.apache.tinkerpop.gremlin.process.traversal.Traverser;
 import org.apache.tinkerpop.gremlin.process.traversal.dsl.graph.__;
 import org.apache.tinkerpop.gremlin.process.traversal.step.StepTest;
+import org.apache.tinkerpop.gremlin.structure.T;
 import org.apache.tinkerpop.gremlin.util.function.TraverserSetSupplier;
 import org.junit.Test;
 
@@ -59,6 +61,31 @@ public class DedupLocalStepTest extends StepTest {
     @Test
     public void shouldHandleSingleArray() {
         testDedupLocalStep(1, Collections.singletonList(1));
+    }
+
+    @Test(expected = IllegalArgumentException.class)
+    public void shouldNotAllowLabels() {
+        __.dedup(Scope.local, "a");
+    }
+
+    @Test(expected = IllegalStateException.class)
+    public void shouldNotAllowByKey() {
+        __.dedup(Scope.local).by("name");
+    }
+
+    @Test(expected = IllegalStateException.class)
+    public void shouldNotAllowByTraversal() {
+        __.dedup(Scope.local).by(__.values("name"));
+    }
+
+    @Test(expected = IllegalStateException.class)
+    public void shouldNotAllowByToken() {
+        __.dedup(Scope.local).by(T.id);
+    }
+
+    @Test(expected = IllegalStateException.class)
+    public void shouldNotAllowByOrder() {
+        __.dedup(Scope.local).by(Order.asc);
     }
 
     private void testDedupLocalStep(final Object input, final List expectedResult) {
