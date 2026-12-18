@@ -72,8 +72,10 @@ reports syntax errors with their line and column. It then checks the vertex labe
 query names against the graph schema, and suggests near matches for names the schema does not have. Labels are
 checked against the full label list, which schema discovery reads with a full scan. Property keys are checked against
 the keys found on a sample of up to 100 elements per label, so a key missing from the sample is reported as
-unverified rather than wrong, together with a read-only query that confirms whether the key exists. Anything else the
-tool cannot check, such as value types, is listed as unverified with the reason.
+unverified rather than wrong, together with a read-only query that confirms whether the key exists. A key missing
+from the sample is reported as a problem only when the schema includes per-label counts
+(`GREMLIN_MCP_SCHEMA_INCLUDE_COUNTS=true`; the default is `false`) and they show the sample covered every element of
+the label. Anything else the tool cannot check, such as value types, is listed as unverified with the reason.
 
 The `result` field takes one of three values:
 
