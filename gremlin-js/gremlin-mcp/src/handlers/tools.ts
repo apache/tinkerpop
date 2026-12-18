@@ -205,9 +205,9 @@ function validationToolDescription(endpoint: boolean, registered: ReadonlySet<st
       'and reports syntax errors. No graph is configured, so labels, property keys and value types are unverified.';
   const definitions =
     'The result is problems_found when the query has a syntax error or names a label or key the schema proves ' +
-    'wrong; unverified when no problem was found but something could not be checked, as the unverified list ' +
-    'says; no_problems_found when the syntax and every label and key were checked and nothing is unverified. ' +
-    'Line and column are 1-based.';
+    'wrong. It is unverified when no problem was found but something could not be checked, as the unverified ' +
+    'list says. It is no_problems_found when the syntax and every label and key were checked and nothing is ' +
+    'unverified. Line and column are 1-based.';
   const schemaClause = !endpoint
     ? undefined
     : registered.has(TOOL_NAMES.GET_GRAPH_SCHEMA)
