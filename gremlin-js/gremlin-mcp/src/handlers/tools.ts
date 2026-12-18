@@ -169,8 +169,8 @@ const withOperationConnectivityTracking = <A, E, R>(effect: Effect.Effect<A, E, 
 /**
  * Registers MCP tool handlers with the server.
  *
- * Graph tools (status, schema, query) are only registered when a Gremlin endpoint is configured. Utility tools
- * (translate, format) and the validation tool are always registered.
+ * A tool is registered only when it is in `registered`, the set registeredTools builds from the selected tool
+ * groups, the endpoint and the docs.
  *
  * @param server - MCP server instance
  * @param runtime - Effect runtime with Gremlin service
@@ -183,11 +183,11 @@ export function registerEffectToolHandlers(
   config: AppConfigType,
   registered: ReadonlySet<string>
 ): void {
-  if (Option.isSome(config.gremlin.endpoint)) {
-    registerGraphTools(server, runtime);
+  registerGraphTools(server, runtime, registered);
+  registerUtilityTools(server, runtime, registered);
+  if (registered.has(TOOL_NAMES.VALIDATE_GREMLIN_QUERY)) {
+    registerValidationTool(server, runtime, config, registered);
   }
-  registerUtilityTools(server, runtime);
-  registerValidationTool(server, runtime, config, registered);
 }
 
 /**
@@ -290,10 +290,13 @@ function registerValidationTool(
 }
 
 /**
- * Registers graph-connectivity tools (status, schema, query).
- * Only called when a Gremlin endpoint is configured.
+ * Registers the graph-connectivity tools (status, schema, query) that are in `registered`.
  */
-function registerGraphTools(server: McpServer, runtime: Runtime.Runtime<GremlinService>): void {
+function registerGraphTools(
+  server: McpServer,
+  runtime: Runtime.Runtime<GremlinService>,
+  registered: ReadonlySet<string>
+): void {
   const getTrackedStatus = pipe(
     GremlinService,
     Effect.andThen(service => service.getStatus),
@@ -310,228 +313,248 @@ function registerGraphTools(server: McpServer, runtime: Runtime.Runtime<GremlinS
   );
 
   // Get Graph Status
-  server.registerTool(
-    TOOL_NAMES.GET_GRAPH_STATUS,
-    {
-      title: 'Get Graph Status',
-      description: 'Get the connection status of the Gremlin graph database',
-      inputSchema: emptyInputSchema.shape,
-    },
-    () =>
-      Effect.runPromise(
-        pipe(
-          createStringToolEffect(getTrackedStatus, 'Connection status check failed'),
-          Effect.provide(runtime)
+  if (registered.has(TOOL_NAMES.GET_GRAPH_STATUS)) {
+    server.registerTool(
+      TOOL_NAMES.GET_GRAPH_STATUS,
+      {
+        title: 'Get Graph Status',
+        description: 'Get the connection status of the Gremlin graph database',
+        inputSchema: emptyInputSchema.shape,
+      },
+      () =>
+        Effect.runPromise(
+          pipe(
+            createStringToolEffect(getTrackedStatus, 'Connection status check failed'),
+            Effect.provide(runtime)
+          )
         )
-      )
-  );
+    );
+  }
 
   // Get Graph Schema
-  server.registerTool(
-    TOOL_NAMES.GET_GRAPH_SCHEMA,
-    {
-      title: 'Get Graph Schema',
-      description:
-        'Get the complete schema of the graph including vertex labels, edge labels, and relationship patterns',
-      inputSchema: emptyInputSchema.shape,
-    },
-    () =>
-      Effect.runPromise(
-        pipe(
-          createToolEffect(
-            withOperationConnectivityTracking(
-              Effect.andThen(GremlinService, service => service.getSchema)
+  if (registered.has(TOOL_NAMES.GET_GRAPH_SCHEMA)) {
+    server.registerTool(
+      TOOL_NAMES.GET_GRAPH_SCHEMA,
+      {
+        title: 'Get Graph Schema',
+        description:
+          'Get the complete schema of the graph including vertex labels, edge labels, and relationship patterns',
+        inputSchema: emptyInputSchema.shape,
+      },
+      () =>
+        Effect.runPromise(
+          pipe(
+            createToolEffect(
+              withOperationConnectivityTracking(
+                Effect.andThen(GremlinService, service => service.getSchema)
+              ),
+              'Schema retrieval failed'
             ),
-            'Schema retrieval failed'
-          ),
-          Effect.provide(runtime)
+            Effect.provide(runtime)
+          )
         )
-      )
-  );
+    );
+  }
 
   // Refresh Schema Cache
-  server.registerTool(
-    TOOL_NAMES.REFRESH_SCHEMA_CACHE,
-    {
-      title: 'Refresh Schema Cache',
-      description: 'Force an immediate refresh of the graph schema cache',
-      inputSchema: emptyInputSchema.shape,
-    },
-    () =>
-      Effect.runPromise(
-        pipe(
-          createStringToolEffect(
-            withOperationConnectivityTracking(
-              Effect.andThen(GremlinService, service =>
-                Effect.map(service.refreshSchemaCache, () => 'Schema cache refreshed successfully.')
-              )
+  if (registered.has(TOOL_NAMES.REFRESH_SCHEMA_CACHE)) {
+    server.registerTool(
+      TOOL_NAMES.REFRESH_SCHEMA_CACHE,
+      {
+        title: 'Refresh Schema Cache',
+        description: 'Force an immediate refresh of the graph schema cache',
+        inputSchema: emptyInputSchema.shape,
+      },
+      () =>
+        Effect.runPromise(
+          pipe(
+            createStringToolEffect(
+              withOperationConnectivityTracking(
+                Effect.andThen(GremlinService, service =>
+                  Effect.map(
+                    service.refreshSchemaCache,
+                    () => 'Schema cache refreshed successfully.'
+                  )
+                )
+              ),
+              'Failed to refresh schema'
             ),
-            'Failed to refresh schema'
-          ),
-          Effect.provide(runtime)
+            Effect.provide(runtime)
+          )
         )
-      )
-  );
+    );
+  }
 
   // Run Gremlin Query
-  server.registerTool(
-    TOOL_NAMES.RUN_GREMLIN_QUERY,
-    {
-      title: 'Run Gremlin Query',
-      description: 'Execute a Gremlin traversal query against the graph database',
-      inputSchema: runQueryInputSchema.shape,
-    },
-    (args: unknown) => {
-      const { query } = runQueryInputSchema.parse(args);
-      return Effect.runPromise(
-        pipe(
-          GremlinService,
-          Effect.andThen(service => withOperationConnectivityTracking(service.executeQuery(query))),
-          Effect.map(createSuccessResponse),
-          Effect.catchAll(error => {
-            const errorResponse = {
-              results: [],
-              message: error.message,
-            };
-            return Effect.succeed(createSuccessResponse(errorResponse));
-          }),
-          Effect.provide(runtime)
-        )
-      );
-    }
-  );
+  if (registered.has(TOOL_NAMES.RUN_GREMLIN_QUERY)) {
+    server.registerTool(
+      TOOL_NAMES.RUN_GREMLIN_QUERY,
+      {
+        title: 'Run Gremlin Query',
+        description: 'Execute a Gremlin traversal query against the graph database',
+        inputSchema: runQueryInputSchema.shape,
+      },
+      (args: unknown) => {
+        const { query } = runQueryInputSchema.parse(args);
+        return Effect.runPromise(
+          pipe(
+            GremlinService,
+            Effect.andThen(service =>
+              withOperationConnectivityTracking(service.executeQuery(query))
+            ),
+            Effect.map(createSuccessResponse),
+            Effect.catchAll(error => {
+              const errorResponse = {
+                results: [],
+                message: error.message,
+              };
+              return Effect.succeed(createSuccessResponse(errorResponse));
+            }),
+            Effect.provide(runtime)
+          )
+        );
+      }
+    );
+  }
 }
 
 /**
- * Registers utility tools (translate, format) that do not require a Gremlin server.
- * Always registered regardless of endpoint configuration.
+ * Registers the utility tools (translate, format) that are in `registered`; they do not require a Gremlin server.
  */
-function registerUtilityTools(server: McpServer, runtime: Runtime.Runtime<GremlinService>): void {
+function registerUtilityTools(
+  server: McpServer,
+  runtime: Runtime.Runtime<GremlinService>,
+  registered: ReadonlySet<string>
+): void {
   // Translate Gremlin Query
-  server.registerTool(
-    TOOL_NAMES.TRANSLATE_GREMLIN_QUERY,
-    {
-      title: 'Translate Gremlin Query',
-      description:
-        'Translate a Gremlin query into another language variant. By default, automatically normalizes the input via LLM before translating. Set source to "canonical" to skip normalization if the input is already in canonical Gremlin ANTLR grammar format.',
-      inputSchema: translateQueryInputSchema.shape,
-    },
-    (args: unknown) => {
-      const { gremlin, target, source, traversalSource } = translateQueryInputSchema.parse(args);
-      const translatorKey = TARGET_TO_TRANSLATOR_KEY[target];
-      const tsource = traversalSource ?? 'g';
+  if (registered.has(TOOL_NAMES.TRANSLATE_GREMLIN_QUERY)) {
+    server.registerTool(
+      TOOL_NAMES.TRANSLATE_GREMLIN_QUERY,
+      {
+        title: 'Translate Gremlin Query',
+        description:
+          'Translate a Gremlin query into another language variant. By default, automatically normalizes the input via LLM before translating. Set source to "canonical" to skip normalization if the input is already in canonical Gremlin ANTLR grammar format.',
+        inputSchema: translateQueryInputSchema.shape,
+      },
+      (args: unknown) => {
+        const { gremlin, target, source, traversalSource } = translateQueryInputSchema.parse(args);
+        const translatorKey = TARGET_TO_TRANSLATOR_KEY[target];
+        const tsource = traversalSource ?? 'g';
 
-      if (source === 'canonical') {
-        // Approach 1: direct translation, canonical input assumed
-        try {
-          const result = GremlinTranslator.translate(
-            gremlin,
-            tsource,
-            translatorKey as Parameters<typeof GremlinTranslator.translate>[2]
-          );
-          return Promise.resolve(
-            createSuccessResponse({
-              success: true,
-              original: result.getOriginal(),
-              translated: result.getTranslated(),
-              target,
-            })
-          );
-        } catch (error) {
-          return Promise.resolve(
-            createSuccessResponse({
-              success: false,
-              error: error instanceof Error ? error.message : String(error),
-              target,
-            })
-          );
-        }
-      }
-
-      // Approach 2+5: mechanical normalization then LLM normalization via MCP sampling
-      return Effect.runPromise(
-        pipe(
-          Effect.tryPromise(() =>
-            normalizeAndTranslate(gremlin, translatorKey, tsource, server.server)
-          ),
-          Effect.map(result =>
-            createSuccessResponse({
-              success: true,
-              original: result.original,
-              normalized: result.normalized,
-              translated: result.translated,
-              target,
-              ...(result.llmNormalizationSkipped && {
-                warning:
-                  'LLM normalization unavailable; result is based on mechanical normalization only and may be less accurate.',
-              }),
-            })
-          ),
-          Effect.catchAll(error =>
-            Effect.succeed(
+        if (source === 'canonical') {
+          // Approach 1: direct translation, canonical input assumed
+          try {
+            const result = GremlinTranslator.translate(
+              gremlin,
+              tsource,
+              translatorKey as Parameters<typeof GremlinTranslator.translate>[2]
+            );
+            return Promise.resolve(
+              createSuccessResponse({
+                success: true,
+                original: result.getOriginal(),
+                translated: result.getTranslated(),
+                target,
+              })
+            );
+          } catch (error) {
+            return Promise.resolve(
               createSuccessResponse({
                 success: false,
                 error: error instanceof Error ? error.message : String(error),
                 target,
               })
+            );
+          }
+        }
+
+        // Approach 2+5: mechanical normalization then LLM normalization via MCP sampling
+        return Effect.runPromise(
+          pipe(
+            Effect.tryPromise(() =>
+              normalizeAndTranslate(gremlin, translatorKey, tsource, server.server)
+            ),
+            Effect.map(result =>
+              createSuccessResponse({
+                success: true,
+                original: result.original,
+                normalized: result.normalized,
+                translated: result.translated,
+                target,
+                ...(result.llmNormalizationSkipped && {
+                  warning:
+                    'LLM normalization unavailable; result is based on mechanical normalization only and may be less accurate.',
+                }),
+              })
+            ),
+            Effect.catchAll(error =>
+              Effect.succeed(
+                createSuccessResponse({
+                  success: false,
+                  error: error instanceof Error ? error.message : String(error),
+                  target,
+                })
+              )
             )
           )
-        )
-      );
-    }
-  );
+        );
+      }
+    );
+  }
 
   // Format Gremlin Query (uses local gremlint)
-  server.registerTool(
-    TOOL_NAMES.FORMAT_GREMLIN_QUERY,
-    {
-      title: 'Format Gremlin Query',
-      description: 'Format a Gremlin query using Gremlint and return a structured result',
-      inputSchema: formatQueryInputSchema.shape,
-    },
-    (args: unknown) => {
-      const parsed = formatQueryInputSchema.parse(args);
-      const { query, indentation, maxLineLength, shouldPlaceDotsAfterLineBreaks } = parsed;
+  if (registered.has(TOOL_NAMES.FORMAT_GREMLIN_QUERY)) {
+    server.registerTool(
+      TOOL_NAMES.FORMAT_GREMLIN_QUERY,
+      {
+        title: 'Format Gremlin Query',
+        description: 'Format a Gremlin query using Gremlint and return a structured result',
+        inputSchema: formatQueryInputSchema.shape,
+      },
+      (args: unknown) => {
+        const parsed = formatQueryInputSchema.parse(args);
+        const { query, indentation, maxLineLength, shouldPlaceDotsAfterLineBreaks } = parsed;
 
-      // Build options only with fields provided (undefineds will be ignored by gremlint defaults)
-      const options =
-        indentation !== undefined ||
-        maxLineLength !== undefined ||
-        shouldPlaceDotsAfterLineBreaks !== undefined
-          ? { indentation, maxLineLength, shouldPlaceDotsAfterLineBreaks }
-          : undefined;
+        // Build options only with fields provided (undefineds will be ignored by gremlint defaults)
+        const options =
+          indentation !== undefined ||
+          maxLineLength !== undefined ||
+          shouldPlaceDotsAfterLineBreaks !== undefined
+            ? { indentation, maxLineLength, shouldPlaceDotsAfterLineBreaks }
+            : undefined;
 
-      const effect = Effect.try(() => formatQuery(query, options));
+        const effect = Effect.try(() => formatQuery(query, options));
 
-      // Map success to structured JSON and errors to structured error object (still returned as success response)
-      const responseEffect = pipe(
-        effect,
-        Effect.map(formatted =>
-          createSuccessResponse({ success: true, formattedQuery: formatted })
-        ),
-        Effect.catchAll(error =>
-          Effect.succeed(
-            createSuccessResponse({
-              success: false,
-              error: {
-                message: String(error),
-                // include common error fields when present to make it structured
-                name:
-                  toUnknownRecord(error) && typeof toUnknownRecord(error)?.['name'] === 'string'
-                    ? (toUnknownRecord(error)?.['name'] as string)
-                    : undefined,
-                stack:
-                  toUnknownRecord(error) && typeof toUnknownRecord(error)?.['stack'] === 'string'
-                    ? (toUnknownRecord(error)?.['stack'] as string)
-                    : undefined,
-                details: toUnknownRecord(error)?.['details'],
-              },
-            })
+        // Map success to structured JSON and errors to structured error object (still returned as success response)
+        const responseEffect = pipe(
+          effect,
+          Effect.map(formatted =>
+            createSuccessResponse({ success: true, formattedQuery: formatted })
+          ),
+          Effect.catchAll(error =>
+            Effect.succeed(
+              createSuccessResponse({
+                success: false,
+                error: {
+                  message: String(error),
+                  // include common error fields when present to make it structured
+                  name:
+                    toUnknownRecord(error) && typeof toUnknownRecord(error)?.['name'] === 'string'
+                      ? (toUnknownRecord(error)?.['name'] as string)
+                      : undefined,
+                  stack:
+                    toUnknownRecord(error) && typeof toUnknownRecord(error)?.['stack'] === 'string'
+                      ? (toUnknownRecord(error)?.['stack'] as string)
+                      : undefined,
+                  details: toUnknownRecord(error)?.['details'],
+                },
+              })
+            )
           )
-        )
-      );
+        );
 
-      return Effect.runPromise(pipe(responseEffect, Effect.provide(runtime)));
-    }
-  );
+        return Effect.runPromise(pipe(responseEffect, Effect.provide(runtime)));
+      }
+    );
+  }
 }
