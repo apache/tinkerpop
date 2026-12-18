@@ -433,15 +433,20 @@ describe('validateQuery results', () => {
     expectWellFormed(result);
   });
 
-  it('a query with no traversal is problems_found', async () => {
-    const result = await graph.validate("''");
-    expect(result.result).toBe('problems_found');
-    expect(result.problems).toEqual([{ problem: 'no_traversal', message: 'No traversal found.' }]);
-    expect(lines(result)[1]).toBe(
-      'Problem: no traversal found. Write a traversal that starts with g.'
-    );
-    expectWellFormed(result);
-  });
+  it.each(["''", 'g', 'g.withBulk(false)'])(
+    '%s holds no traversal and is problems_found',
+    async query => {
+      const result = await graph.validate(query);
+      expect(result.result).toBe('problems_found');
+      expect(result.problems).toEqual([
+        { problem: 'no_traversal', message: 'No traversal found.' },
+      ]);
+      expect(lines(result)[1]).toBe(
+        'Problem: no traversal found. Write a traversal that starts with g.'
+      );
+      expectWellFormed(result);
+    }
+  );
 
   it('has one line per problem and per entry', async () => {
     const result = await graph.validate(

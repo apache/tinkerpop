@@ -434,14 +434,22 @@ function collectDeclarations(tree: ParseNode): Declarations {
   return { sources, loops };
 }
 
-/** Top-level queries holding a rootTraversal, following `query.toString()` inward. */
+/**
+ * Top-level queries holding a rootTraversal or a transaction part, following `query.toString()`
+ * inward. A bare source and an empty query hold no traversal.
+ */
 function countTraversals(tree: ParseNode): number {
   let count = 0;
   for (const child of children(tree)) {
     let query: ParseNode | undefined = child;
     while (query && query.className === 'QueryContext') {
       const kids = args(query);
-      if (kids.some(kid => kid.className === 'RootTraversalContext')) {
+      if (
+        kids.some(
+          kid =>
+            kid.className === 'RootTraversalContext' || kid.className === 'TransactionPartContext'
+        )
+      ) {
         count++;
         break;
       }
