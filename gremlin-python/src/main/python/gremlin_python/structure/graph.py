@@ -281,15 +281,9 @@ class PDTRegistry(object):
 
         Each entry point should be a callable that accepts a registry and registers adapters.
         """
-        import sys
+        from importlib.metadata import entry_points
         registry = cls()
-        if sys.version_info >= (3, 10):
-            from importlib.metadata import entry_points
-            eps = entry_points(group='tinkerpop.pdt')
-        else:
-            from importlib.metadata import entry_points
-            all_eps = entry_points()
-            eps = all_eps.get('tinkerpop.pdt', [])
+        eps = entry_points(group='tinkerpop.pdt')
 
         for ep in eps:
             try:

@@ -54,7 +54,7 @@ services:
 
   gremlin-js-integration-tests:
     container_name: gremlin-js-integration-tests
-    image: node:${NODE_VERSION:-22}
+    image: node:${NODE_VERSION:-24}
     user: "${HOST_UID:-1000}:${HOST_GID:-1000}"
     volumes:
       - ../../gremlin-test/src/main/resources/org/apache/tinkerpop/gremlin/test/features:/gremlin-test

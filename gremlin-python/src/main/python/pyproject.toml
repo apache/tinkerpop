@@ -26,23 +26,20 @@ description = "Gremlin-Python for Apache TinkerPop"
 readme = {file = "README.rst", content-type = "text/x-rst"}
 license = {text = "Apache 2"}
 maintainers = [{name = "Apache TinkerPop", email = "dev@tinkerpop.apache.org"}]
-requires-python = ">=3.10,<3.16"
+requires-python = ">=3.12,<3.16"
 dependencies = [
     "nest-asyncio2>=1.7.3,<2.0.0",
     "aiohttp>=3.11.0,<4.0.0",
     "aenum>=1.4.5,<4.0.0",
     "isodate>=0.6.0,<1.0.0",
     "boto3",
-    "botocore",
-    "async-timeout>=4.0.3,<5.0; python_version < \"3.11\""
+    "botocore"
 ]
 classifiers = [
     "Intended Audience :: Developers",
     "License :: OSI Approved :: Apache Software License",
     "Natural Language :: English",
     "Programming Language :: Python :: 3",
-    "Programming Language :: Python :: 3.10",
-    "Programming Language :: Python :: 3.11",
     "Programming Language :: Python :: 3.12",
     "Programming Language :: Python :: 3.13",
     "Programming Language :: Python :: 3.14",

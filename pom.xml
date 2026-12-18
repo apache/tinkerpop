@@ -233,8 +233,8 @@ limitations under the License.
         </jdk17JvmArgs>
 
         <runtime.npm.version>10.9.4</runtime.npm.version>
-        <runtime.node.version>v22.22.1</runtime.node.version>
-        <node.test.version>22</node.test.version>
+        <runtime.node.version>v24.15.0</runtime.node.version>
+        <node.test.version>24</node.test.version>
     </properties>
     <build>
         <directory>${basedir}/target</directory>

@@ -19,14 +19,8 @@
 import aiohttp
 import asyncio
 import socket
-import sys
 
 from gremlin_python.driver.exceptions import ReadTimeoutError
-
-if sys.version_info >= (3, 11):
-    import asyncio as async_timeout
-else:
-    import async_timeout
 
 __author__ = 'Lyndon Bauto (lyndonb@bitquilltech.com)'
 
@@ -294,7 +288,7 @@ class AiohttpHTTPTransport:
                 post_kwargs['proxy'] = self._proxy
             if skip_auto_headers is not None:
                 post_kwargs['skip_auto_headers'] = skip_auto_headers
-            async with async_timeout.timeout(self._write_timeout):
+            async with asyncio.timeout(self._write_timeout):
                 self._http_req_resp = await self._client_session.post(url=self._url,
                                                                       data=message['payload'],
                                                                       headers=headers,

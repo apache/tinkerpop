@@ -33,6 +33,13 @@ complete list of all the modifications that are part of this release.
 
 === Upgrading for Users
 
+==== GLV Runtime Requirements
+
+TinkerPop 4.0.0 raises the minimum supported runtimes for the Gremlin language variants. Gremlin JavaScript, Gremlint,
+and Gremlin MCP require Node.js 24 or later. Gremlin.Net targets .NET 10. Gremlin-Python supports Python 3.12 through
+3.15, and Gremlin-Go requires Go 1.27 or later. Applications using an earlier runtime need to upgrade it before
+adopting the corresponding 4.0.0 package.
+
 === Upgrading for Providers
 
 ==== Graph System Providers
