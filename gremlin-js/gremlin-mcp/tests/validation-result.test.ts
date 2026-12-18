@@ -144,7 +144,7 @@ describe('decision', () => {
       what: 'value types',
       count: 1,
       first: { line: 1, column: 1 },
-      reason: 'values are not checked against property types',
+      reason: 'values are not checked against property or id types',
     },
     'labels and property keys': {
       what: 'labels and property keys',
@@ -480,7 +480,7 @@ describe('validateQuery results', () => {
       'Problems found: 1 problem, 2 unverified. Fix the problems and validate again.',
       `Problem: no edge label 'manages' in the schema; available: reportsTo, worksIn. Fix the name and validate again; if the graph changed since ${GENERATED_AT}, call refresh_schema_cache first.`,
       "Unverified: vertex property key 'serialNumber' is not among the sampled keys of employee; near match 'serial'. To check, run g.V().hasLabel('employee').has('serialNumber').limit(1).count()",
-      "Unverified: 1 value(s) are not checked against property types; the schema does not record TinkerPop types. Check that each value has the property's type.",
+      'Unverified: 1 value(s) are not checked against property or id types; the schema does not record TinkerPop types. Check that each value has the type of its property or id.',
       `Schema: checked against the schema generated at ${GENERATED_AT}. If the graph changed since, call refresh_schema_cache and validate again.`,
       'Read-only: yes.',
     ]);
@@ -522,7 +522,7 @@ describe('validateQuery results', () => {
         count: 1,
         first: { line: 1, column: 48 },
         reason:
-          'values are not checked against property types; the schema does not record TinkerPop types',
+          'values are not checked against property or id types; the schema does not record TinkerPop types',
       },
     ]);
     expect(result.new_names).toBeUndefined();

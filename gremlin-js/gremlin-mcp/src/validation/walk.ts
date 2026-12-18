@@ -59,7 +59,7 @@ export interface WalkResult {
   traversals: number;
   /** Set when more than one traversal was found. */
   note?: string;
-  /** The number of values in property positions. */
+  /** The number of values in property or id positions. */
   valueCount: number;
   /** The 1-based position of the first such value. */
   firstValue?: { line: number; column: number };
@@ -1405,7 +1405,7 @@ class Walker {
     }
   }
 
-  /** A value in a property position: marked and counted for the value-types entry. */
+  /** A value in a property or id position: marked and counted for the value-types entry. */
   private propertyValue(node: ParseNode | undefined): void {
     if (!node) {
       return;
