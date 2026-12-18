@@ -403,6 +403,12 @@ function registerGraphTools(
 
   // Run Gremlin Query
   if (registered.has(TOOL_NAMES.RUN_GREMLIN_QUERY)) {
+    // A failed query points at the docs search when it is registered
+    const failureHint = registered.has(TOOL_NAMES.SEARCH_GREMLIN_DOCS)
+      ? {
+          hint: `If a step or its arguments may be wrong, look it up with ${TOOL_NAMES.SEARCH_GREMLIN_DOCS}.`,
+        }
+      : {};
     server.registerTool(
       TOOL_NAMES.RUN_GREMLIN_QUERY,
       {
@@ -423,6 +429,7 @@ function registerGraphTools(
               const errorResponse = {
                 results: [],
                 message: error.message,
+                ...failureHint,
               };
               return Effect.succeed(createSuccessResponse(errorResponse));
             }),
