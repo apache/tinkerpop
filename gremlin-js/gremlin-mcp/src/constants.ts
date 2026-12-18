@@ -48,6 +48,7 @@ export const TOOL_NAMES = {
   TRANSLATE_GREMLIN_QUERY: 'translate_gremlin_query',
   SEARCH_GREMLIN_DOCS: 'search_gremlin_docs',
   GET_GREMLIN_DOC_PAGE: 'get_gremlin_doc_page',
+  VALIDATE_GREMLIN_QUERY: 'validate_gremlin_query',
 } as const;
 
 // Default Configuration Values
