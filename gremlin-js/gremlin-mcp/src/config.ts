@@ -265,10 +265,11 @@ const GremlinMcpToolsConfig = pipe(
 );
 
 /**
- * ToolsConfig: the tool groups the server registers.
+ * ToolsConfig: the tool groups the server registers, and whether GREMLIN_MCP_TOOLS selected them.
  */
 const ToolsConfig = Config.all({
   groups: GremlinMcpToolsConfig,
+  selected: pipe(Config.option(Config.string('GREMLIN_MCP_TOOLS')), Config.map(Option.isSome)),
 });
 
 /**

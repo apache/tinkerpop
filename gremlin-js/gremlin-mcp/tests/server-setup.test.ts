@@ -23,7 +23,7 @@ import type { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { AppConfig } from '../src/config.js';
 import { TOOL_GROUPS, type ToolGroup } from '../src/constants.js';
 import type { DocsStore } from '../src/docs/store.js';
-import { createMcpServer } from '../src/server-setup.js';
+import { createMcpServer, registrationNotices } from '../src/server-setup.js';
 import {
   connectClient,
   emptyDocsStore,
@@ -148,5 +148,78 @@ describe('createMcpServer', () => {
     } finally {
       process.env = originalEnv;
     }
+  });
+});
+
+describe('registrationNotices', () => {
+  const notices = (
+    options: { endpoint: boolean; groups?: ToolGroup[] },
+    docsVersions: string[] = []
+  ) => {
+    const config = testConfig(options);
+    const { registered } = createMcpServer(
+      config,
+      stubRuntime(),
+      docsVersions.length > 0 ? fixtureDocs : emptyDocsStore
+    );
+    return registrationNotices(config, registered, docsVersions);
+  };
+
+  let fixtureDocs: DocsStore;
+  let cleanup: () => Promise<void>;
+
+  beforeAll(async () => {
+    ({ store: fixtureDocs, cleanup } = await fixtureDocsStore());
+  });
+
+  afterAll(async () => {
+    await cleanup();
+  });
+
+  it('warns when GREMLIN_MCP_TOOLS selects graph groups without an endpoint', () => {
+    expect(notices({ endpoint: false, groups: ['query', 'schema', 'validate'] })).toEqual([
+      {
+        level: 'warning',
+        message:
+          'GREMLIN_MCP_TOOLS selects query and schema, but GREMLIN_MCP_ENDPOINT is not set, so ' +
+          'run_gremlin_query, get_graph_status, get_graph_schema, refresh_schema_cache are not registered',
+      },
+      {
+        level: 'info',
+        message: 'Docs tools not registered: the docs group is not selected in GREMLIN_MCP_TOOLS',
+      },
+      { level: 'info', message: 'Tools registered: validate_gremlin_query' },
+    ]);
+  });
+
+  it('warns when no tool is registered', () => {
+    const found = notices({ endpoint: false, groups: ['query'] });
+    expect(found[0]!.level).toBe('warning');
+    expect(found[found.length - 1]).toEqual({
+      level: 'warning',
+      message:
+        'No tools are registered; check GREMLIN_MCP_TOOLS, GREMLIN_MCP_ENDPOINT and the installed docs',
+    });
+  });
+
+  it('only informs about the graph tools when GREMLIN_MCP_TOOLS is unset and no endpoint is set', () => {
+    expect(notices({ endpoint: false })[0]).toEqual({
+      level: 'info',
+      message:
+        'GREMLIN_MCP_ENDPOINT is not set, so run_gremlin_query, get_graph_status, get_graph_schema, ' +
+        'refresh_schema_cache are not registered',
+    });
+  });
+
+  it('says nothing about the graph tools with an endpoint', () => {
+    const found = notices({ endpoint: true, groups: ['query', 'docs'] }, ['4.0.0']);
+    expect(found).toEqual([
+      { level: 'info', message: '📚 Docs tools registered: 4.0.0' },
+      {
+        level: 'info',
+        message:
+          'Tools registered: run_gremlin_query, get_graph_status, search_gremlin_docs, get_gremlin_doc_page',
+      },
+    ]);
   });
 });

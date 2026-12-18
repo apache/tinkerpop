@@ -50,8 +50,7 @@ import { SchemaServiceLive } from './gremlin/schema.js';
 import { Errors } from './errors.js';
 import { loadDocsStore } from './docs/store.js';
 import { defaultDocsLocations } from './docs/locations.js';
-import { createMcpServer } from './server-setup.js';
-import { TOOL_NAMES } from './constants.js';
+import { createMcpServer, registrationNotices } from './server-setup.js';
 
 /**
  * Service tag for the MCP server instance using Effect 3.x Context.Tag pattern.
@@ -99,21 +98,9 @@ const makeMcpServerService = Effect.gen(function* () {
     version: config.server.version,
   });
 
-  if (registered.has(TOOL_NAMES.SEARCH_GREMLIN_DOCS)) {
-    yield* Effect.logInfo('📚 Docs tools registered', {
-      service: config.server.name,
-      versions: [...docs.versions.keys()],
-    });
-  } else if (config.tools.groups.has('docs')) {
-    yield* Effect.logWarning(
-      'No TinkerPop docs available; docs tools are not registered. Add a version with: gremlin-mcp docs install <version>',
-      { service: config.server.name }
-    );
-  } else {
-    yield* Effect.logInfo(
-      'Docs tools not registered: the docs group is not selected in GREMLIN_MCP_TOOLS',
-      { service: config.server.name }
-    );
+  for (const notice of registrationNotices(config, registered, [...docs.versions.keys()])) {
+    const log = notice.level === 'warning' ? Effect.logWarning : Effect.logInfo;
+    yield* log(notice.message, { service: config.server.name });
   }
 
   yield* Effect.logInfo('✅ Handlers registered successfully', {

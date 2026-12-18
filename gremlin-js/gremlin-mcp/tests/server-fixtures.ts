@@ -40,7 +40,7 @@ export type GremlinServiceShape = GremlinService['Type'];
 
 /**
  * A configuration as AppConfig would load it, with or without the endpoint localhost:8182/g, and with the given
- * tool groups (every group by default).
+ * tool groups (every group by default). Giving groups stands for setting GREMLIN_MCP_TOOLS.
  */
 export const testConfig = (options: {
   endpoint: boolean;
@@ -66,6 +66,7 @@ export const testConfig = (options: {
     },
     tools: {
       groups: new Set(options.groups ?? (Object.keys(TOOL_GROUPS) as ToolGroup[])),
+      selected: options.groups !== undefined,
     },
     server: {
       name: 'gremlin-mcp',
