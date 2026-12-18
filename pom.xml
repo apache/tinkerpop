@@ -577,6 +577,7 @@ limitations under the License.
                         <exclude>**/yarn.lock</exclude>
                         <exclude>**/node/**</exclude>
                         <exclude>**/node_modules/**</exclude>
+                        <exclude>**/.dart_tool/**</exclude>
                         <exclude>**/npm-debug.log</exclude>
                         <exclude>**/dist/**</exclude>
                         <exclude>**/build/**</exclude>

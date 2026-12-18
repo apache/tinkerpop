@@ -41,23 +41,55 @@ services:
       retries: 30
       start_period: 30s
 
+  gremlin-socket-server-test-dart:
+    container_name: gremlin-socket-server-test-dart
+    image: tinkerpop/gremlin-socket-server:${GREMLIN_SERVER}
+    build:
+      context: ../../
+      dockerfile: gremlin-tools/gremlin-socket-server/Dockerfile
+      args:
+        - SOCKET_SERVER_DIR=gremlin-tools/gremlin-socket-server/target/
+        - SOCKET_SERVER_VERSION=${GREMLIN_SERVER}
+    ports:
+      - "45943:45943"
+      - "45944:45944"
+
   gremlin-dart-integration-tests:
     container_name: gremlin-dart-integration-tests
-    image: dart:stable
+    image: dart:${DART_VERSION:-3.14}
+    # Unlike the other GLVs' compose files, docker/gremlin-test-server is not mounted here: nothing in
+    # gremlin-dart reads it, and the mount would leave a root-owned empty directory in the source tree.
     volumes:
       - .:/dart_app
       - ../../gremlin-test/src/main/resources/org/apache/tinkerpop/gremlin/test/features:/gremlin-test
-      - ../../docker/gremlin-test-server:/dart_app/gremlin-test-server
+      - ../../gremlin-test/src/main/resources/org/apache/tinkerpop/gremlin/structure/io/graphbinary:/gremlin-test-graphbinary
     environment:
       - GREMLIN_SERVER_URL=http://gremlin-server-test-dart:45940/gremlin
+      - GREMLIN_SERVER_BASIC_AUTH_URL=https://gremlin-server-test-dart:45941/gremlin
+      - GREMLIN_SOCKET_SERVER_URL=http://gremlin-socket-server-test-dart:45943/gremlin
+      - GREMLIN_SOCKET_SERVER_PROXY_URL=http://gremlin-socket-server-test-dart:45944
+      - CUCUMBER_FEATURE_FOLDER=/gremlin-test
+      - GREMLIN_TEST_GRAPHBINARY=/gremlin-test-graphbinary
     working_dir: /dart_app
+    # The unit tests gate the run on their own; the coverage pass after them only reports, so a failure to collect
+    # coverage cannot fail or hang the build. The timeouts make the container exit, and fail, if a step hangs.
     command: >
-      bash -c "dart pub get
-      && dart test test/unit/
+      timeout -k 30s 25m bash -c "dart pub get --enforce-lockfile
+      && dart format --output=none --set-exit-if-changed lib test example tool
+      && dart analyze --fatal-infos
+      && timeout -k 30s 10m dart test test/unit
+      && rm -rf .dart_tool/coverage
+      && { timeout -k 30s 10m dart run coverage:test_with_coverage --out .dart_tool/coverage -- test/unit --reporter=failures-only
+      && dart run tool/coverage_summary.dart .dart_tool/coverage/lcov.info
+      || echo 'No unit-test coverage report: collecting coverage failed, see above. The unit tests passed.'; }
+      && dart test test/integration/
       && dart test test/feature/ --timeout=120s
+      && PARAMETERIZE=true dart test test/feature/ --timeout=120s
       && echo 'Running examples...'
       && dart run example/basic.dart
       && echo 'All examples completed successfully'"
     depends_on:
       gremlin-server-test-dart:
         condition: service_healthy
+      gremlin-socket-server-test-dart:
+        condition: service_started

@@ -43,7 +43,7 @@ void main() {
     test('serialises list', () {
       final gl = GremlinLang();
       gl.addStep('hasLabel', [
-        ['person', 'software']
+        ['person', 'software'],
       ]);
       expect(gl.getGremlin(), contains("['person','software']"));
     });
@@ -54,9 +54,9 @@ void main() {
       expect(gl.getGremlin(), contains('null'));
     });
 
-    test('serialises EnumValue', () {
+    test('serialises a token', () {
       final gl = GremlinLang();
-      gl.addStep('order', [order.asc]);
+      gl.addStep('order', [Order.asc]);
       expect(gl.getGremlin(), contains('Order.asc'));
     });
 
@@ -64,7 +64,7 @@ void main() {
       final gl = GremlinLang();
       gl.addStep('has', [
         'age',
-        P.within([1, 2, 3])
+        P.within([1, 2, 3]),
       ]);
       expect(gl.getGremlin(), contains("within([1,2,3])"));
     });
@@ -75,24 +75,31 @@ void main() {
     test('neq', () => expect(P.neq(1).toString(), "neq(1)"));
     test('gt', () => expect(P.gt(5).toString(), "gt(5)"));
     test(
-        'between', () => expect(P.between(1, 10).toString(), "between(1, 10)"));
-    test('within list',
-        () => expect(P.within([1, 2]).toString(), contains('within')));
+      'between',
+      () => expect(P.between(1, 10).toString(), "between(1, 10)"),
+    );
+    test(
+      'within list',
+      () => expect(P.within([1, 2]).toString(), contains('within')),
+    );
   });
 
   group('TextP predicates', () {
-    test('containing',
-        () => expect(TextP.containing('foo').toString(), "containing('foo')"));
     test(
-        'startingWith',
-        () => expect(
-            TextP.startingWith('bar').toString(), "startingWith('bar')"));
+      'containing',
+      () => expect(TextP.containing('foo').toString(), "containing('foo')"),
+    );
+    test(
+      'startingWith',
+      () => expect(TextP.startingWith('bar').toString(), "startingWith('bar')"),
+    );
   });
 
   group('RequestMessage', () {
     test('build creates message with gremlin field', () {
-      final msg =
-          RequestMessage.build('g.V()').addG('g').addBulkResults(true).create();
+      final msg = RequestMessage.build(
+        'g.V()',
+      ).addG('g').addBulkResults(true).create();
       expect(msg.gremlin, 'g.V()');
       expect(msg.g, 'g');
       expect(msg.bulkResults, true);
@@ -100,15 +107,13 @@ void main() {
     });
 
     test('toJson includes all set fields', () {
-      final msg = RequestMessage.build('g.V()')
-          .addG('g')
-          .addTimeoutMillis(3000)
-          .addBatchSize(64)
-          .create();
+      final msg = RequestMessage.build(
+        'g.V()',
+      ).addG('g').addTimeoutMillis(3000).addBatchSize(64).create();
       final json = msg.toJson();
       expect(json['gremlin'], 'g.V()');
       expect(json['g'], 'g');
-      expect(json['timeoutMs'], 3000);
+      expect(json['timeoutMillis'], 3000);
       expect(json['batchSize'], 64);
     });
   });
@@ -189,16 +194,135 @@ void main() {
     });
   });
 
-  group('BasicAuth', () {
-    test('headerValue encodes username:password as Base64 Basic', () {
-      final auth = BasicAuth(username: 'alice', password: 'secret');
-      // 'alice:secret' → base64 → YWxpY2U6c2VjcmV0
-      expect(auth.headerValue, 'Basic YWxpY2U6c2VjcmV0');
+  group('GDecimal', () {
+    String render(GDecimal d) => GremlinLang.valueToGremlinLiteral(d);
+
+    test('renders with the scale it was given', () {
+      expect(render(GDecimal(2, BigInt.from(5))), '0.05M');
+      expect(render(GDecimal(2, BigInt.from(-5))), '-0.05M');
+      expect(render(GDecimal(2, BigInt.zero)), '0.00M');
+      expect(render(GDecimal(0, BigInt.from(123))), '123M');
+      expect(render(GDecimal(-2, BigInt.from(12))), '12E2M');
+      expect(render(GDecimal(-2, BigInt.from(-12))), '-12E2M');
     });
 
-    test('headerValue starts with Basic for any credentials', () {
-      final auth = BasicAuth(username: 'user@example.com', password: 'p@ss!');
-      expect(auth.headerValue, startsWith('Basic '));
+    test('parse round-trips each decimal literal', () {
+      for (final literal in [
+        '123.45',
+        '0.05',
+        '-0.05',
+        '0',
+        '0.00',
+        '123',
+        '12E2',
+        '-12E2',
+      ]) {
+        expect(render(GDecimal.parse(literal)), '${literal}M');
+      }
+    });
+
+    test('parse sets scale and unscaled as Java BigDecimal does', () {
+      final d = GDecimal.parse('1e-3');
+      expect(d.scale, 3);
+      expect(d.unscaled, BigInt.one);
+      expect(render(d), '0.001M');
+      expect(GDecimal.parse('+.5').scale, 1);
+      expect(GDecimal.parse('1.').scale, 0);
+    });
+
+    test('parse throws FormatException for a malformed decimal', () {
+      for (final source in ['', '1.2.3', '1e', 'abc']) {
+        expect(
+          () => GDecimal.parse(source),
+          throwsFormatException,
+          reason: source,
+        );
+      }
+    });
+  });
+
+  group('GChar', () {
+    String render(int codePoint) =>
+        GremlinLang.valueToGremlinLiteral(GChar(codePoint));
+
+    test('renders a char literal with Java escapes', () {
+      expect(render(0x61), "'a'c");
+      expect(render(0x27), r"'\''c");
+      expect(render(0x5C), r"'\\'c");
+      expect(render(0x0A), r"'\n'c");
+      expect(render(0x0D), r"'\r'c");
+      expect(render(0x09), r"'\t'c");
+      expect(render(0x01), r"'\u0001'c");
+      expect(render(0x7F), r"'\u007f'c");
+      expect(render(0xE9), r"'\u00e9'c");
+      expect(render(0xFFFF), r"'\uffff'c");
+    });
+
+    test('throws for a code point that is not one Java char', () {
+      for (final codePoint in [0xD800, 0xDFFF, 0x1F600, -1, 0x10000]) {
+        expect(() => render(codePoint), throwsArgumentError);
+      }
+    });
+
+    test('a step with an invalid char leaves the traversal unchanged', () {
+      final g = GraphTraversalSource(Graph(), TraversalStrategies());
+      final t = g.inject(1);
+      expect(() => t.is_(GChar(0x1F600)), throwsArgumentError);
+      expect(t.toString(), 'g.inject(1)');
+    });
+  });
+
+  group('Duration', () {
+    String render(Duration d) => GremlinLang.valueToGremlinLiteral(d);
+
+    test('renders seconds and nanos, with false when negative', () {
+      expect(render(Duration.zero), 'Duration(0,0)');
+      expect(render(Duration(seconds: 5)), 'Duration(5,0)');
+      expect(render(Duration(microseconds: 1)), 'Duration(0,1000)');
+      expect(
+        render(Duration(milliseconds: -500)),
+        'Duration(0,500000000,false)',
+      );
+      expect(
+        render(Duration(milliseconds: -1500)),
+        'Duration(1,500000000,false)',
+      );
+    });
+  });
+
+  group('Binary in a predicate', () {
+    test('renders as Binary, not as a list of bytes', () {
+      final bytes = Uint8List.fromList([1, 2, 3]);
+      final g = GraphTraversalSource(Graph(), TraversalStrategies());
+      expect(
+        g.inject(bytes).is_(P.eq(bytes)).toString(),
+        'g.inject(Binary("AQID")).is(eq(Binary("AQID")))',
+      );
+    });
+  });
+
+  group('Auth.basic', () {
+    HttpRequest request() =>
+        HttpRequest('POST', Uri.parse('http://h/gremlin'), {}, Uint8List(0));
+
+    test('sets authorization to Basic base64(username:password)', () {
+      final r = request();
+      Auth.basic('alice', 'secret')(r);
+      // 'alice:secret' → base64 → YWxpY2U6c2VjcmV0
+      expect(r.headers['Authorization'], 'Basic YWxpY2U6c2VjcmV0');
+    });
+
+    test('a password may contain a colon', () {
+      final r = request();
+      Auth.basic('user@example.com', 'p:ss!')(r);
+      expect(r.headers['authorization'], startsWith('Basic '));
+    });
+
+    test('a username containing a colon is an ArgumentError', () {
+      expect(
+        () => Auth.basic('a:b', 'p'),
+        throwsA(isA<ArgumentError>().having((e) => e.name, 'name', 'username')),
+      );
     });
   });
 }

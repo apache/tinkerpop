@@ -9,17 +9,40 @@
 //   http://www.apache.org/licenses/LICENSE-2.0
 
 import 'dart:convert';
+import 'dart:io';
 import 'dart:typed_data';
 
-import 'package:gremlin_dart/driver/request_message.dart';
-import 'package:gremlin_dart/process/traversal.dart';
-import 'package:gremlin_dart/structure/graph.dart';
-import 'package:gremlin_dart/driver/response_error.dart';
-import 'package:gremlin_dart/structure/io/graph_binary/data_type.dart';
-import 'package:gremlin_dart/structure/io/graph_binary/graph_binary_reader.dart';
-import 'package:gremlin_dart/structure/io/graph_binary/graph_binary_writer.dart';
+import 'package:gremlin_dart/src/driver/client.dart';
+import 'package:gremlin_dart/src/driver/request_message.dart';
+import 'package:gremlin_dart/src/process/gremlin_lang.dart';
+import 'package:gremlin_dart/src/process/traversal.dart';
+import 'package:gremlin_dart/src/structure/graph.dart';
+import 'package:gremlin_dart/src/driver/response_error.dart';
+import 'package:gremlin_dart/src/structure/io/graph_binary/data_type.dart';
+import 'package:gremlin_dart/src/structure/io/graph_binary/graph_binary_reader.dart';
+import 'package:gremlin_dart/src/structure/io/graph_binary/graph_binary_writer.dart';
 import 'package:test/test.dart';
 import 'package:uuid/uuid_value.dart';
+
+// gremlin-test's GraphBinary fixture files: IO_TEST_DIRECTORY when set, as in
+// the official GLVs' model tests, then GREMLIN_TEST_GRAPHBINARY (docker compose
+// mounts them there), else the path within the source tree.
+Directory _graphBinaryFixtureDir() {
+  final dir = Directory(
+    Platform.environment['IO_TEST_DIRECTORY'] ??
+        Platform.environment['GREMLIN_TEST_GRAPHBINARY'] ??
+        '../../gremlin-test/src/main/resources/org/apache/tinkerpop/gremlin/'
+            'structure/io/graphbinary',
+  );
+  if (!dir.existsSync()) {
+    fail(
+      'gremlin-test GraphBinary fixtures not found at ${dir.path}; run from '
+      'tinkubator/gremlin-dart in the TinkerPop tree or set '
+      'IO_TEST_DIRECTORY',
+    );
+  }
+  return dir;
+}
 
 void main() {
   group('GraphBinary v4', () {
@@ -46,24 +69,25 @@ void main() {
       expect(fields['language'], 'gremlin-lang');
       expect(fields['g'], 'g');
       expect(fields['transactionId'], 'tx-123');
-      expect(fields['evaluationTimeout'], 1234);
+      expect(fields['timeoutMillis'], 1234);
+      expect(fields.containsKey('evaluationTimeout'), isFalse);
       expect(fields['batchSize'], 64);
       expect(fields['bulkResults'], false);
       expect(fields['materializeProperties'], 'tokens');
     });
 
-    test('writer encodes bindings as a Gremlin map literal string', () {
-      final message = RequestMessage.build('g.inject(x)')
-          .addBinding('x', 1)
-          .addBinding('name', 'marko')
-          .create();
+    test('writer encodes parameters as a Gremlin map literal string', () {
+      final message = RequestMessage.build(
+        'g.inject(x)',
+      ).addParameter('x', 1).addParameter('name', 'marko').create();
 
       final bytes = GraphBinaryWriter().writeRequest(message);
       final reader = _TestReader(bytes);
       reader.readUint8();
       final fields = reader.readBareMap();
 
-      expect(fields['bindings'], "['x':1,'name':'marko']");
+      expect(fields['parameters'], "['x':1,'name':'marko']");
+      expect(fields.containsKey('bindings'), isFalse);
     });
 
     test('writer encodes typed GraphBinary map values', () {
@@ -91,31 +115,33 @@ void main() {
       expect(bindings['bytes'], Uint8List.fromList([1, 2, 3]));
     });
 
-    test('reader decodes primitive and collection values from a response',
-        () async {
-      final response = _response([
-        _string('marko'),
-        _int32(29),
-        _int64(3000000000),
-        _double(3.14),
-        _boolean(true),
-        _nullValue(),
-        _list([_string('a'), _int32(1)]),
-        _map({_string('name'): _string('lop'), _string('age'): _int32(5)}),
-      ]);
+    test(
+      'reader decodes primitive and collection values from a response',
+      () async {
+        final response = _response([
+          _string('marko'),
+          _int32(29),
+          _int64(3000000000),
+          _double(3.14),
+          _boolean(true),
+          _nullValue(),
+          _list([_string('a'), _int32(1)]),
+          _map({_string('name'): _string('lop'), _string('age'): _int32(5)}),
+        ]);
 
-      final decoded = await GraphBinaryReader().readResponse(response);
-      final data = decoded['result']['data'] as List;
+        final decoded = await GraphBinaryReader().readResponse(response);
+        final data = decoded['result']['data'] as List;
 
-      expect(data[0], 'marko');
-      expect(data[1], 29);
-      expect(data[2], 3000000000);
-      expect(data[3], closeTo(3.14, 0.0000001));
-      expect(data[4], true);
-      expect(data[5], isNull);
-      expect(data[6], ['a', 1]);
-      expect(data[7], {'name': 'lop', 'age': 5});
-    });
+        expect(data[0], 'marko');
+        expect(data[1], 29);
+        expect(data[2], 3000000000);
+        expect(data[3], closeTo(3.14, 0.0000001));
+        expect(data[4], true);
+        expect(data[5], isNull);
+        expect(data[6], ['a', 1]);
+        expect(data[7], {'name': 'lop', 'age': 5});
+      },
+    );
 
     test('reader decodes ordered map value flag', () async {
       final response = _response([
@@ -129,15 +155,13 @@ void main() {
     });
 
     test('reader decodes vertex values from a response', () async {
-      final response = _response([
-        _vertex(1, 'person'),
-      ]);
+      final response = _response([_vertex(1, 'person')]);
 
       final decoded = await GraphBinaryReader().readResponse(response);
       final vertex = (decoded['result']['data'] as List).single as Vertex;
 
       expect(vertex.id, 1);
-      expect(vertex.label, 'person');
+      expect(vertex.labels, {'person'});
     });
 
     test('reader decodes extended scalar GraphBinary values', () async {
@@ -165,23 +189,34 @@ void main() {
       expect(data[5], timestamp);
     });
 
-    test('streamed response surfaces an error status sent after HTTP 200',
-        () async {
-      // Errors raised while a traversal is iterated arrive in the trailing
-      // status of an otherwise successful response; they must not be dropped.
-      final response = _response([_string('marko')],
+    test(
+      'streamed response surfaces an error status sent after HTTP 200',
+      () async {
+        // Errors raised while a traversal is iterated arrive in the trailing
+        // status of an otherwise successful response; they must not be dropped.
+        final response = _response(
+          [_string('marko')],
           statusCode: 500,
           statusMessage: 'Not a legal range: [2, 1]',
-          exception: 'ServerErrorException');
+          exception: 'ServerErrorException',
+        );
 
-      await expectLater(
-        GraphBinaryReader().readResponseStream(Stream.value(response)).toList(),
-        throwsA(isA<ResponseError>()
-            .having((e) => e.statusCode, 'statusCode', 500)
-            .having((e) => e.serverMessage, 'serverMessage',
-                'Not a legal range: [2, 1]')),
-      );
-    });
+        await expectLater(
+          GraphBinaryReader()
+              .readResponseStream(Stream.value(response))
+              .toList(),
+          throwsA(
+            isA<ResponseException>()
+                .having((e) => e.statusCode, 'statusCode', 500)
+                .having(
+                  (e) => e.serverMessage,
+                  'serverMessage',
+                  'Not a legal range: [2, 1]',
+                ),
+          ),
+        );
+      },
+    );
 
     test('reader decodes bulked responses into traversers', () async {
       final response = _response([
@@ -203,40 +238,46 @@ void main() {
       expect((decoded[1] as Traverser).bulk, 3);
     });
 
-    test('writer and reader round-trip recursive Tree values', () {
+    test('writer and reader round-trip recursive Tree values', () async {
       final tree = Tree({
         'marko': Tree({
-          'josh': Tree({
-            'lop': Tree(),
-          }),
+          'josh': Tree({'lop': Tree()}),
         }),
       });
 
       final bytes = GraphBinaryWriter().encodeValue(tree);
       expect(bytes[0], DataType.tree.code);
 
-      final decoded = GraphBinaryReader().decodeValue(bytes) as Tree;
+      final decoded = await GraphBinaryReader().decodeValue(bytes) as Tree;
       expect(decoded['marko'], isA<Tree>());
       expect(decoded['marko']!['josh']!['lop'], isA<Tree>());
       expect(decoded['marko']!['josh']!['lop'], isEmpty);
     });
 
-    test('writer and reader round-trip Graph values', () {
-      final marko = Vertex(1, 'person', [
-        VertexProperty(11, 'name', 'marko'),
-      ]);
-      final vadas = Vertex(2, 'person');
-      final graph = Graph([
-        marko,
-        vadas
-      ], [
-        Edge(7, marko, 'knows', vadas, [const Property('weight', 0.5)]),
-      ]);
+    test('writer and reader round-trip Graph values', () async {
+      final marko = Vertex(
+        1,
+        labels: ['person'],
+        properties: [VertexProperty(11, 'name', 'marko')],
+      );
+      final vadas = Vertex(2, labels: ['person']);
+      final graph = Graph(
+        [marko, vadas],
+        [
+          Edge(
+            7,
+            marko,
+            vadas,
+            labels: ['knows'],
+            properties: [const Property('weight', 0.5)],
+          ),
+        ],
+      );
 
       final bytes = GraphBinaryWriter().encodeValue(graph);
       expect(bytes[0], DataType.graph.code);
 
-      final decoded = GraphBinaryReader().decodeValue(bytes) as Graph;
+      final decoded = await GraphBinaryReader().decodeValue(bytes) as Graph;
       expect(decoded.vertices, hasLength(2));
       expect(decoded.vertices.first.properties.single, isA<VertexProperty>());
       expect(decoded.edges, hasLength(1));
@@ -245,21 +286,54 @@ void main() {
       expect(decoded.edges.single.properties, [const Property('weight', 0.5)]);
     });
 
-    test('writer and reader round-trip GType enum values', () {
-      final bytes =
-          GraphBinaryWriter().encodeValue(const EnumValue('GType', 'VERTEX'));
-      expect(bytes.sublist(0, 2), [DataType.gType.code, 0x00]);
+    test('writer and reader round-trip token enum values', () async {
+      final tokens = <GremlinEnum, DataType>{
+        T.id: DataType.t,
+        Direction.out: DataType.direction,
+        Merge.onCreate: DataType.merge,
+        GType.int: DataType.gType,
+      };
+      for (final MapEntry(key: token, value: type) in tokens.entries) {
+        final bytes = GraphBinaryWriter().encodeValue(token);
+        expect(bytes.sublist(0, 2), [type.code, 0x00], reason: '$token');
+        final decoded = await GraphBinaryReader().decodeValue(bytes);
+        expect(decoded == token, isTrue, reason: '$token');
+        expect(identical(decoded, token), isTrue, reason: '$token');
+      }
+    });
 
+    test('writer sends a Direction alias as the constant it names', () async {
       expect(
-        GraphBinaryReader().decodeValue(bytes),
-        const EnumValue('GType', 'VERTEX'),
+        GraphBinaryWriter().encodeValue(Direction.from),
+        GraphBinaryWriter().encodeValue(Direction.out),
+      );
+      expect(
+        await GraphBinaryReader().decodeValue(
+          GraphBinaryWriter().encodeValue(Direction.to),
+        ),
+        same(Direction.in_),
+      );
+    });
+
+    test('reader rejects an unknown enum name', () {
+      // A Direction named 'UP'.
+      final unknown = Uint8List.fromList([
+        DataType.direction.code, 0x00, //
+        DataType.string.code, 0x00, 0x00, 0x00, 0x00, 0x02, 0x55, 0x50,
+      ]);
+      expect(
+        () => GraphBinaryReader().decodeValue(unknown),
+        throwsFormatException,
       );
     });
 
     test('reader decodes a full response envelope', () async {
-      final response = _response([
-        _string('ok'),
-      ], statusCode: 206, statusMessage: 'partial', exception: 'x');
+      final response = _response(
+        [_string('ok')],
+        statusCode: 206,
+        statusMessage: 'partial',
+        exception: 'x',
+      );
 
       final decoded = await GraphBinaryReader().readResponse(response);
 
@@ -293,10 +367,10 @@ void main() {
       );
     });
 
-    test('decodeValue returns null when value flag is 0x01', () {
+    test('decodeValue returns null when value flag is 0x01', () async {
       // type = string (0x03), value flag = 0x01 (null)
       final bytes = Uint8List.fromList([0x03, 0x01]);
-      expect(reader.decodeValue(bytes), isNull);
+      expect(await reader.decodeValue(bytes), isNull);
     });
 
     test('decodeValue throws FormatException for unknown type code', () {
@@ -307,31 +381,520 @@ void main() {
   });
 
   // -------------------------------------------------------------------------
-  // GraphBinary char error handling
+  // Element labels
   // -------------------------------------------------------------------------
-  group('GraphBinary char error handling', () {
+  group('Element labels', () {
     final reader = GraphBinaryReader();
+    final writer = GraphBinaryWriter();
 
-    test('decodeValue throws FormatException for code point above U+10FFFF',
-        () {
-      // type=char (0x80), flag=0x00, code_point=0x00200000 (> U+10FFFF)
-      final bytes = Uint8List.fromList([0x80, 0x00, 0x00, 0x20, 0x00, 0x00]);
-      expect(() => reader.decodeValue(bytes), throwsA(isA<FormatException>()));
+    // The bytes of the shared *-v4.gbin fixtures in gremlin-test
+    // (structure/io/graphbinary/) and the labels each vertex holds.
+    final fixtures = <String, (List<int>, Set<String>)>{
+      'multi-label-vertex': (
+        [
+          ...[0x11, 0x00, 0x01, 0x00, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00],
+          ...[0x00, 0x02, 0x03, 0x00, 0x00, 0x00, 0x00, 0x06, 0x70, 0x65],
+          ...[0x72, 0x73, 0x6F, 0x6E, 0x03, 0x00, 0x00, 0x00, 0x00, 0x08],
+          ...[0x65, 0x6D, 0x70, 0x6C, 0x6F, 0x79, 0x65, 0x65, 0x09, 0x00],
+          ...[0x00, 0x00, 0x00, 0x00],
+        ],
+        {'person', 'employee'},
+      ),
+      'empty-label-vertex': (
+        [
+          ...[0x11, 0x00, 0x01, 0x00, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00],
+          ...[0x00, 0x00, 0x09, 0x00, 0x00, 0x00, 0x00, 0x00],
+        ],
+        <String>{},
+      ),
+    };
+
+    fixtures.forEach((name, fixture) {
+      final (bytes, labels) = fixture;
+      test('$name keeps its labels and re-encodes byte for byte', () async {
+        final decoded = await reader.decodeValue(Uint8List.fromList(bytes));
+        expect(decoded, isA<Vertex>());
+        expect((decoded as Vertex).id, 1);
+        expect(decoded.labels.toList(), labels.toList());
+        expect(writer.encodeValue(decoded), bytes);
+      });
     });
 
-    test('decodeValue throws FormatException for negative code point', () {
-      // type=char (0x80), flag=0x00, code_point=0xFFFFFFFF (signed int32 -1)
-      final bytes = Uint8List.fromList([0x80, 0x00, 0xFF, 0xFF, 0xFF, 0xFF]);
-      expect(() => reader.decodeValue(bytes), throwsA(isA<FormatException>()));
+    test('the fixture bytes match the files in gremlin-test', () {
+      final dir = _graphBinaryFixtureDir();
+      fixtures.forEach((name, fixture) {
+        expect(
+          File('${dir.path}/$name-v4.gbin').readAsBytesSync(),
+          fixture.$1,
+          reason: name,
+        );
+      });
     });
+
+    test('an edge keeps every label of the edge and its vertices', () async {
+      final edge = Edge(
+        7,
+        Vertex(1, labels: ['person', 'employee']),
+        Vertex(2, labels: const []),
+        labels: ['knows', 'likes'],
+      );
+      final decoded =
+          await reader.decodeValue(writer.encodeValue(edge)) as Edge;
+      expect(decoded.labels.toList(), ['knows', 'likes']);
+      expect(decoded.outV.labels.toList(), ['person', 'employee']);
+      expect(decoded.inV.labels, isEmpty);
+    });
+
+    test('a Graph keeps every vertex and edge label', () async {
+      final a = Vertex(1, labels: ['person', 'employee']);
+      final b = Vertex(2, labels: const []);
+      final graph = Graph(
+        [a, b],
+        [
+          Edge(7, a, b, labels: ['knows', 'likes']),
+        ],
+      );
+      final decoded =
+          await reader.decodeValue(writer.encodeValue(graph)) as Graph;
+      expect(decoded.vertices[0].labels.toList(), ['person', 'employee']);
+      expect(decoded.vertices[1].labels, isEmpty);
+      expect(decoded.edges.single.labels.toList(), ['knows', 'likes']);
+    });
+
+    test('a vertex property with no label is a FormatException', () {
+      final bytes = [
+        ...[0x12, 0x00, 0x01, 0x00, 0x00, 0x00, 0x00, 0x05], // id 5
+        ...[0x00, 0x00, 0x00, 0x00], // no labels
+        ...[0x03, 0x00, 0x00, 0x00, 0x00, 0x01, 0x76], // value 'v'
+        ...[0xFE, 0x01], // parent: null
+        ...[0x09, 0x00, 0x00, 0x00, 0x00, 0x00], // no properties
+      ];
+      expect(
+        () => reader.decodeValue(Uint8List.fromList(bytes)),
+        throwsFormatException,
+      );
+    });
+
+    test('a vertex property reads the first label as its key', () async {
+      final bytes = [
+        ...[0x12, 0x00, 0x01, 0x00, 0x00, 0x00, 0x00, 0x05], // id 5
+        ...[0x00, 0x00, 0x00, 0x02], // two labels
+        ...[0x03, 0x00, 0x00, 0x00, 0x00, 0x01, 0x6B], // 'k'
+        ...[0x03, 0x00, 0x00, 0x00, 0x00, 0x01, 0x6A], // 'j'
+        ...[0x03, 0x00, 0x00, 0x00, 0x00, 0x01, 0x76], // value 'v'
+        ...[0xFE, 0x01], // parent: null
+        ...[0x09, 0x00, 0x00, 0x00, 0x00, 0x00], // no properties
+      ];
+      final decoded =
+          await reader.decodeValue(Uint8List.fromList(bytes)) as VertexProperty;
+      expect(decoded.key, 'k');
+      expect(decoded.labels, {'k'});
+      expect(decoded.value, 'v');
+    });
+
+    test('labels are a copy of the constructor argument', () {
+      final input = ['a', 'b'];
+      final vertex = Vertex(1, labels: input);
+      input
+        ..add('c')
+        ..remove('a');
+      expect(vertex.labels.toList(), ['a', 'b']);
+    });
+
+    test('labels cannot be modified', () {
+      final vertex = Vertex(1, labels: ['a']);
+      expect(() => vertex.labels.add('x'), throwsUnsupportedError);
+      expect(() => vertex.labels.remove('a'), throwsUnsupportedError);
+      final edge = Edge(2, vertex, vertex, labels: ['e']);
+      expect(() => edge.labels.add('x'), throwsUnsupportedError);
+      final property = VertexProperty(3, 'k', 'v');
+      expect(() => property.labels.add('x'), throwsUnsupportedError);
+    });
+
+    test('label is the first label in constructor order, or empty', () {
+      // ignore: deprecated_member_use_from_same_package
+      expect(Vertex(1, labels: ['b', 'a']).label, 'b');
+      // ignore: deprecated_member_use_from_same_package
+      expect(Vertex(1, labels: const []).label, '');
+      expect(Vertex(1, labels: ['b', 'a', 'b']).labels.toList(), ['b', 'a']);
+      final property = VertexProperty(3, 'k', 'v');
+      expect(property.labels, {'k'});
+      expect(property.key, 'k');
+    });
+
+    test('the old constructor shapes are compile errors', () async {
+      const fixture = 'test/fixtures/removed_api_element_labels.dart';
+      final lines = File(fixture).readAsLinesSync();
+      final expected = <int>[
+        for (var i = 0; i < lines.length; i++)
+          if (lines[i].endsWith('// removed')) i + 1,
+      ];
+      expect(expected, hasLength(3));
+
+      final result = await Process.run(Platform.resolvedExecutable, [
+        'analyze',
+        '--format=machine',
+        fixture,
+      ]);
+      // An old call can draw more than one diagnostic (a missing `labels`
+      // and an extra positional argument), so this compares the lines that
+      // have errors: each old shape, and no new one.
+      final errorLines = {
+        for (final line in '${result.stdout}${result.stderr}'.split('\n'))
+          if (line.startsWith('ERROR|')) int.parse(line.split('|')[4]),
+      }.toList()..sort();
+      expect(errorLines, expected, reason: '${result.stdout}${result.stderr}');
+    }, timeout: const Timeout(Duration(minutes: 5)));
+  });
+
+  // -------------------------------------------------------------------------
+  // Char, Duration and DateTime fidelity
+  // -------------------------------------------------------------------------
+  group('Char, Duration and DateTime', () {
+    final reader = GraphBinaryReader();
+    final writer = GraphBinaryWriter();
+
+    // The bytes of the shared *-v4.gbin fixtures in gremlin-test
+    // (structure/io/graphbinary/) and the exact value each holds.
+    final fixtures = <String, (List<int>, Object)>{
+      'single-byte-char': ([0x80, 0x00, 0x61], const GChar(0x61)),
+      'two-byte-char': ([0x80, 0x00, 0xCE, 0xA9], const GChar(0x03A9)),
+      'three-byte-char': ([0x80, 0x00, 0xE2, 0x82, 0xAC], const GChar(0x20AC)),
+      'four-byte-char': (
+        [0x80, 0x00, 0xF0, 0x9F, 0x98, 0x80],
+        const GChar(0x1F600),
+      ),
+      'nanos-duration': (
+        [0x81, 0x00, 0, 0, 0, 0, 0, 0, 0, 0x7B, 0x00, 0x06, 0xF8, 0x55],
+        GDuration(123, 456789),
+      ),
+      'forever-duration': (
+        [
+          ...[0x81, 0x00, 0x7F, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF],
+          ...[0x3B, 0x9A, 0xC9, 0xFF],
+        ],
+        GDuration(9223372036854775807, 999999999),
+      ),
+      'max-offsetdatetime': (
+        [
+          ...[0x04, 0x00, 0x3B, 0x9A, 0xC9, 0xFF, 0x0C, 0x1F],
+          ...[0x00, 0x00, 0x4E, 0x94, 0x91, 0x4E, 0xFF, 0xFF],
+          ...[0xFF, 0xFF, 0x02, 0xE0],
+        ],
+        GDateTime(999999999, 12, 31, 86399999999999, -64800),
+      ),
+      'min-offsetdatetime': (
+        [
+          ...[0x04, 0x00, 0xC4, 0x65, 0x36, 0x01, 0x01, 0x01],
+          ...[0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00],
+          ...[0x00, 0x00, 0xFD, 0x20],
+        ],
+        GDateTime(-999999999, 1, 1, 0, 64800),
+      ),
+    };
+
+    fixtures.forEach((name, fixture) {
+      final (bytes, value) = fixture;
+      test('$name decodes exactly and re-encodes byte for byte', () async {
+        final decoded = await reader.decodeValue(Uint8List.fromList(bytes));
+        expect(decoded, value);
+        expect(writer.encodeValue(decoded), bytes);
+      });
+    });
+
+    test('the fixture bytes match the files in gremlin-test', () {
+      final dir = _graphBinaryFixtureDir();
+      fixtures.forEach((name, fixture) {
+        expect(
+          File('${dir.path}/$name-v4.gbin').readAsBytesSync(),
+          fixture.$1,
+          reason: name,
+        );
+      });
+    });
+
+    test('an invalid UTF-8 char is a FormatException', () {
+      for (final bytes in [
+        [0x80, 0x00, 0x80], // continuation byte as the lead
+        [0x80, 0x00, 0xFF], // not a lead byte
+        [0x80, 0x00, 0xC3, 0x41], // bad continuation byte
+        [0x80, 0x00, 0xC0, 0x80], // overlong NUL
+        [0x80, 0x00, 0xED, 0xA0, 0x80], // a surrogate
+        [0x80, 0x00, 0xF4, 0x90, 0x80, 0x80], // above U+10FFFF
+      ]) {
+        expect(
+          () => reader.decodeValue(Uint8List.fromList(bytes)),
+          throwsFormatException,
+          reason: '$bytes',
+        );
+      }
+    });
+
+    test('the writer rejects a GChar that is not a scalar value', () {
+      for (final codePoint in [-1, 0xD800, 0x110000]) {
+        expect(
+          () => writer.encodeValue(GChar(codePoint)),
+          throwsArgumentError,
+          reason: '$codePoint',
+        );
+      }
+    });
+
+    Uint8List duration(int seconds, int nanos) {
+      final b = _Bytes()..header(DataType.duration);
+      b.i64Big(BigInt.from(seconds));
+      b.i32(nanos);
+      return b.done();
+    }
+
+    Uint8List dateTime(int y, int m, int d, int nanoOfDay, int offset) {
+      final b = _Bytes()..header(DataType.dateTime);
+      b.i32(y);
+      b.u8(m);
+      b.u8(d);
+      b.i64Big(BigInt.from(nanoOfDay));
+      b.i32(offset);
+      return b.done();
+    }
+
+    test('an exact duration decodes to a Duration', () async {
+      expect(
+        await reader.decodeValue(duration(5, 123456000)),
+        const Duration(seconds: 5, microseconds: 123456),
+      );
+      expect(
+        await reader.decodeValue(duration(-2, 500000000)),
+        const Duration(milliseconds: -1500),
+      );
+      // The largest Duration: 2^63 - 1 microseconds.
+      expect(
+        await reader.decodeValue(duration(9223372036854, 775807000)),
+        const Duration(microseconds: 9223372036854775807),
+      );
+    });
+
+    test('a duration Dart cannot hold decodes to a GDuration', () async {
+      expect(
+        await reader.decodeValue(duration(5, 123456789)),
+        GDuration(5, 123456789),
+      );
+      expect(
+        await reader.decodeValue(duration(9223372036854, 775808000)),
+        GDuration(9223372036854, 775808000),
+      );
+      expect(
+        await reader.decodeValue(duration(-9223372036855, 0)),
+        GDuration(-9223372036855, 0),
+      );
+    });
+
+    test('a duration with nanos out of range is a FormatException', () {
+      expect(() => reader.decodeValue(duration(0, -1)), throwsFormatException);
+      expect(
+        () => reader.decodeValue(duration(0, 1000000000)),
+        throwsFormatException,
+      );
+    });
+
+    test(
+      'an offset datetime decodes to the UTC DateTime of its instant',
+      () async {
+        // 2024-01-01T10:00:00.000001+02:00
+        final decoded = await reader.decodeValue(
+          dateTime(2024, 1, 1, 36000000001000, 7200),
+        );
+        expect(decoded, DateTime.utc(2024, 1, 1, 8, 0, 0, 0, 1));
+        expect((decoded as DateTime).isUtc, isTrue);
+        // -18:00 moves the instant into the next year.
+        expect(
+          await reader.decodeValue(
+            dateTime(2023, 12, 31, 82800000000000, -64800),
+          ),
+          DateTime.utc(2024, 1, 1, 17),
+        );
+      },
+    );
+
+    test('a datetime DateTime cannot hold decodes to a GDateTime', () async {
+      expect(
+        await reader.decodeValue(dateTime(2024, 1, 1, 1, 3600)),
+        GDateTime(2024, 1, 1, 1, 3600),
+      );
+      // DateTime ends at +275760-09-13T00:00:00Z.
+      expect(
+        await reader.decodeValue(dateTime(275760, 9, 13, 0, 0)),
+        DateTime.utc(275760, 9, 13),
+      );
+      expect(
+        await reader.decodeValue(dateTime(275760, 9, 13, 1000, 0)),
+        GDateTime(275760, 9, 13, 1000, 0),
+      );
+      expect(
+        await reader.decodeValue(dateTime(-271821, 4, 20, 0, 0)),
+        DateTime.utc(-271821, 4, 20),
+      );
+      expect(
+        await reader.decodeValue(dateTime(-271821, 4, 20, 0, 1)),
+        GDateTime(-271821, 4, 20, 0, 1),
+      );
+    });
+
+    test('a datetime with a field out of range is a FormatException', () {
+      for (final bytes in [
+        dateTime(1000000000, 1, 1, 0, 0),
+        dateTime(2024, 13, 1, 0, 0),
+        dateTime(2023, 2, 29, 0, 0),
+        dateTime(2024, 1, 1, 86400000000000, 0),
+        dateTime(2024, 1, 1, 0, 64801),
+      ]) {
+        expect(() => reader.decodeValue(bytes), throwsFormatException);
+      }
+    });
+
+    test('the writer writes a GDateTime with its offset', () {
+      expect(
+        writer.encodeValue(GDateTime(2024, 1, 1, 36000000001234, 7200)),
+        dateTime(2024, 1, 1, 36000000001234, 7200),
+      );
+    });
+
+    test('the writer still writes Duration and DateTime', () {
+      expect(
+        writer.encodeValue(const Duration(milliseconds: -1500)),
+        duration(-2, 500000000),
+      );
+      expect(
+        writer.encodeValue(DateTime.utc(2024, 1, 1, 8, 0, 0, 0, 1)),
+        dateTime(2024, 1, 1, 28800000001000, 0),
+      );
+    });
+
+    Matcher rejects(String field) =>
+        throwsA(isA<ArgumentError>().having((e) => e.name, 'name', field));
+
+    test('GDuration accepts each nanos limit and rejects one past it', () {
+      expect(GDuration(-9223372036854775808, 0).nanos, 0);
+      expect(GDuration(9223372036854775807, 999999999).nanos, 999999999);
+      expect(() => GDuration(0, -1), rejects('nanos'));
+      expect(() => GDuration(0, 1000000000), rejects('nanos'));
+    });
+
+    test('GDateTime accepts each limit and rejects one past it', () {
+      expect(GDateTime(999999999, 1, 1, 0, 0).year, 999999999);
+      expect(GDateTime(-999999999, 1, 1, 0, 0).year, -999999999);
+      expect(() => GDateTime(1000000000, 1, 1, 0, 0), rejects('year'));
+      expect(() => GDateTime(-1000000000, 1, 1, 0, 0), rejects('year'));
+      expect(GDateTime(2024, 1, 1, 0, 0).month, 1);
+      expect(GDateTime(2024, 12, 1, 0, 0).month, 12);
+      expect(() => GDateTime(2024, 0, 1, 0, 0), rejects('month'));
+      expect(() => GDateTime(2024, 13, 1, 0, 0), rejects('month'));
+      expect(GDateTime(2024, 2, 29, 0, 0).day, 29);
+      expect(() => GDateTime(2023, 2, 29, 0, 0), rejects('day'));
+      expect(() => GDateTime(1900, 2, 29, 0, 0), rejects('day'));
+      expect(GDateTime(2000, 2, 29, 0, 0).day, 29);
+      expect(() => GDateTime(2024, 4, 31, 0, 0), rejects('day'));
+      expect(() => GDateTime(2024, 1, 0, 0, 0), rejects('day'));
+      expect(
+        GDateTime(2024, 1, 1, 86399999999999, 0).nanoOfDay,
+        86399999999999,
+      );
+      expect(
+        () => GDateTime(2024, 1, 1, 86400000000000, 0),
+        rejects('nanoOfDay'),
+      );
+      expect(() => GDateTime(2024, 1, 1, -1, 0), rejects('nanoOfDay'));
+      expect(GDateTime(2024, 1, 1, 0, 64800).offsetSeconds, 64800);
+      expect(GDateTime(2024, 1, 1, 0, -64800).offsetSeconds, -64800);
+      expect(() => GDateTime(2024, 1, 1, 0, 64801), rejects('offsetSeconds'));
+      expect(() => GDateTime(2024, 1, 1, 0, -64801), rejects('offsetSeconds'));
+    });
+
+    test('GDuration and GDateTime are equal by fields', () {
+      expect(GDuration(1, 2), GDuration(1, 2));
+      expect(GDuration(1, 2).hashCode, GDuration(1, 2).hashCode);
+      expect(GDuration(1, 2), isNot(GDuration(1, 3)));
+      expect(GDateTime(2024, 1, 1, 0, 0), GDateTime(2024, 1, 1, 0, 0));
+      expect(
+        GDateTime(2024, 1, 1, 0, 0).hashCode,
+        GDateTime(2024, 1, 1, 0, 0).hashCode,
+      );
+      expect(GDateTime(2024, 1, 1, 0, 0), isNot(GDateTime(2024, 1, 1, 0, 1)));
+    });
+
+    test('GremlinLang renders GDuration and GDateTime', () {
+      String render(Object value) => GremlinLang.valueToGremlinLiteral(value);
+      expect(render(GDuration(5, 123456789)), 'Duration(5,123456789)');
+      expect(render(GDuration(-2, 500000000)), 'Duration(1,500000000,false)');
+      expect(render(GDuration(-1, 0)), 'Duration(1,0,false)');
+      expect(
+        render(GDateTime(999999999, 12, 31, 86399999999999, -64800)),
+        'datetime("+999999999-12-31T23:59:59.999999999-18:00")',
+      );
+      expect(
+        render(GDateTime(-999999999, 1, 1, 0, 64800)),
+        'datetime("-999999999-01-01T00:00:00+18:00")',
+      );
+      expect(
+        render(GDateTime(2024, 2, 29, 3723000000120, 19810)),
+        'datetime("2024-02-29T01:02:03.00000012+05:30:10")',
+      );
+      expect(
+        render(GDateTime(-1, 1, 1, 500000000, 0)),
+        'datetime("-0001-01-01T00:00:00.5Z")',
+      );
+    });
+  });
+
+  // -------------------------------------------------------------------------
+  // Request parameters and option names
+  // -------------------------------------------------------------------------
+  group('Request parameters', () {
+    test('parameters argument wins over RequestOptions.parameters', () {
+      final message = buildRequestMessage(
+        'g.V(x)',
+        'g',
+        parameters: {'x': 3},
+        requestOptions: const RequestOptions(parameters: {'x': 1, 'y': 2}),
+      );
+
+      final bytes = GraphBinaryWriter().writeRequest(message);
+      final text = utf8.decode(bytes, allowMalformed: true);
+      expect(text, contains("['x':3,'y':2]"));
+      final reader = _TestReader(bytes);
+      reader.readUint8();
+      expect(reader.readBareMap()['parameters'], "['x':3,'y':2]");
+    });
+
+    test('each removed request name is an analyzer error', () async {
+      const fixture = 'test/fixtures/removed_api_request_bindings.dart';
+      final lines = File(fixture).readAsLinesSync();
+      final expected = <int>[
+        for (var i = 0; i < lines.length; i++)
+          if (lines[i].endsWith('// removed')) i + 1,
+      ];
+      expect(expected, hasLength(8));
+
+      final result = await Process.run(Platform.resolvedExecutable, [
+        'analyze',
+        '--format=machine',
+        fixture,
+      ]);
+      final errorLines = [
+        for (final line in '${result.stdout}${result.stderr}'.split('\n'))
+          if (line.startsWith('ERROR|')) int.parse(line.split('|')[4]),
+      ]..sort();
+      expect(errorLines, expected, reason: '${result.stdout}${result.stderr}');
+    }, timeout: const Timeout(Duration(minutes: 5)));
   });
 }
 
-Uint8List _response(List<Uint8List> values,
-    {int statusCode = 200,
-    String? statusMessage = 'OK',
-    String? exception,
-    bool bulked = false}) {
+Uint8List _response(
+  List<Uint8List> values, {
+  int statusCode = 200,
+  String? statusMessage = 'OK',
+  String? exception,
+  bool bulked = false,
+}) {
   final b = _Bytes();
   b.u8(0x84);
   b.u8(bulked ? 0x01 : 0x00);
@@ -425,7 +988,8 @@ Uint8List _duration(Duration value) {
 Uint8List _dateTime(DateTime value) {
   final b = _Bytes()..header(DataType.dateTime);
   final utc = value.toUtc();
-  final nanos = BigInt.from(utc.hour * 3600 + utc.minute * 60 + utc.second) *
+  final nanos =
+      BigInt.from(utc.hour * 3600 + utc.minute * 60 + utc.second) *
           BigInt.from(1000000000) +
       BigInt.from(utc.millisecond * 1000000 + utc.microsecond * 1000);
   b.i32(utc.year);
@@ -644,9 +1208,16 @@ class _TestReader {
         final millisecond = (remaining ~/ BigInt.from(1000000)).toInt();
         remaining = remaining.remainder(BigInt.from(1000000));
         final microsecond = (remaining ~/ BigInt.from(1000)).toInt();
-        return DateTime.utc(year, month, day, hour, minute, second, millisecond,
-                microsecond)
-            .subtract(Duration(seconds: offsetSeconds));
+        return DateTime.utc(
+          year,
+          month,
+          day,
+          hour,
+          minute,
+          second,
+          millisecond,
+          microsecond,
+        ).subtract(Duration(seconds: offsetSeconds));
       case DataType.map:
         return readBareMap();
       default:

@@ -20,6 +20,8 @@
 import org.apache.tinkerpop.gremlin.language.corpus.FeatureReader
 import org.apache.tinkerpop.gremlin.language.translator.DartTranslateVisitor
 import org.apache.tinkerpop.gremlin.language.translator.GremlinTranslator
+import org.apache.tinkerpop.gremlin.language.translator.Translator
+import org.apache.tinkerpop.gremlin.language.translator.TranslatorException
 
 import java.nio.file.Files
 import java.nio.file.Paths
@@ -60,41 +62,50 @@ temporaryDartGremlinFile.toFile().withWriter('UTF-8') { Writer writer ->
             '// Unless required by applicable law or agreed to in writing, software distributed under the License is distributed\n' +
             '// on an "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.  See the License\n' +
             '// for the specific language governing permissions and limitations under the License.\n' +
-            '// ignore_for_file: non_constant_identifier_names\n' +
-            '// AUTO-GENERATED - do not edit. Run build/generate.groovy to regenerate.\n')
+            '// ignore_for_file: non_constant_identifier_names, deprecated_member_use_from_same_package\n' +
+            '// AUTO-GENERATED - do not edit. Run build/generate.groovy to regenerate.\n' +
+            // dart format would rewrap the generated code, so the committed file could no longer match a fresh run
+            '// dart format off\n')
     writer.writeLine("import 'dart:convert';")
-    writer.writeLine("import 'package:gremlin_dart/process/anonymous_traversal.dart';")
-    writer.writeLine("import 'package:gremlin_dart/process/graph_traversal.dart';")
-    writer.writeLine("import 'package:gremlin_dart/process/traversal.dart';")
-    writer.writeLine("import 'package:gremlin_dart/process/traversal_strategy.dart';\n")
+    writer.writeLine("import 'package:gremlin_dart/gremlin_dart.dart';\n")
     writer.writeLine("import 'package:uuid/uuid.dart';\n")
 
     // Each entry is a function of (GraphTraversalSource g, {named parameters}). Parameters are the variables
     // a scenario declares with "using the parameter"; the feature runner supplies them by name.
     writer.writeLine('\nfinal Map<String, List<Function>> generatedTraversals = <String, List<Function>>{')
     final Map<String, Set<String>> generatedParameters = new LinkedHashMap<String, Set<String>>()
+    final Map<String, TranslatorException> placeholders = new LinkedHashMap<String, TranslatorException>()
     gremlins.each { String scenarioKey, List<String> scripts ->
+        final Set<String> parameters = new LinkedHashSet<String>()
+        List<String> translatedScripts
         try {
-            final Set<String> parameters = new LinkedHashSet<String>()
-            final List<String> translatedScripts = scripts.collect { String script ->
+            translatedScripts = scripts.collect { String script ->
                 final def translation = GremlinTranslator.translate(script, new DartTranslateVisitor())
-                final String translated = translation.getTranslated()
                 parameters.addAll(translation.getParameters())
-                return translated
+                return translation.getTranslated()
             }
-
-            // Every function in a scenario declares the same named parameters so the runner can pass them all.
-            final String signature = parameters.isEmpty() ? '' :
-                    ', {' + parameters.collect { "dynamic ${it}" }.join(', ') + '}'
-            writer.writeLine("  ${dartLiteral(scenarioKey)}: <Function>[")
-            translatedScripts.each { String translated ->
-                writer.writeLine("    (GraphTraversalSource g${signature}) => " + translated + ',')
-            }
-            writer.writeLine('  ],')
-            generatedParameters.put(scenarioKey, parameters)
+        } catch (TranslatorException error) {
+            // A construct on DartTranslateVisitor's unsupported list: every traversal of the scenario becomes a
+            // placeholder that throws UnsupportedError when the runner calls it. The parameters come from the
+            // canonical translation, so each placeholder keeps the scenario's named-parameter signature.
+            parameters.clear()
+            scripts.each { String script -> parameters.addAll(GremlinTranslator.translate(script, Translator.CANONICAL).getParameters()) }
+            final String message = dartLiteral("${scenarioKey}: not translatable to Dart: ${error.message}")
+            translatedScripts = scripts.collect { "throw UnsupportedError(${message})" }
+            placeholders.put(scenarioKey, error)
         } catch (Exception error) {
             throw new IllegalStateException("Cannot translate feature scenario: ${scenarioKey}", error)
         }
+
+        // Every function in a scenario declares the same named parameters so the runner can pass them all.
+        final String signature = parameters.isEmpty() ? '' :
+                ', {' + parameters.collect { "dynamic ${it}" }.join(', ') + '}'
+        writer.writeLine("  ${dartLiteral(scenarioKey)}: <Function>[")
+        translatedScripts.each { String translated ->
+            writer.writeLine("    (GraphTraversalSource g${signature}) => " + translated + ',')
+        }
+        writer.writeLine('  ],')
+        generatedParameters.put(scenarioKey, parameters)
     }
 
     writer.writeLine('};')
@@ -105,7 +116,19 @@ temporaryDartGremlinFile.toFile().withWriter('UTF-8') { Writer writer ->
     }
     writer.writeLine('};')
 
-    println "gremlin-dart: generated ${generatedParameters.size()} grouped scenarios"
+    // The scenarios whose traversals are placeholders, with the reason and the JIRA issue whose work makes them
+    // translatable (null when none does). test/unit/placeholders_test.dart reads this map.
+    writer.writeLine('\nfinal Map<String, ({String reason, String? owner})> generatedPlaceholders =')
+    writer.writeLine('    <String, ({String reason, String? owner})>{')
+    placeholders.each { String scenarioKey, TranslatorException error ->
+        final String owner = error instanceof DartTranslateVisitor.UnsupportedException ?
+                error.construct.owner : null
+        writer.writeLine("  ${dartLiteral(scenarioKey)}: (reason: ${dartLiteral(error.message)}, owner: " +
+                (owner == null ? 'null' : dartLiteral(owner)) + '),')
+    }
+    writer.writeLine('};')
+
+    println "gremlin-dart: generated ${generatedParameters.size()} grouped scenarios, ${placeholders.size()} of them placeholders"
 }
     Files.move(temporaryDartGremlinFile, dartGremlinFile.toPath(), StandardCopyOption.REPLACE_EXISTING)
 } finally {

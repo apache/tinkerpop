@@ -59,6 +59,7 @@ always list every module you touched.
 | Go GLV | `mvn verify -pl :gremlin-go` |
 | `gremlint` | `mvn verify -pl :gremlint` |
 | `gremlin-mcp` | `mvn verify -pl :gremlin-mcp` |
+| gremlin-dart (master only, under `tinkubator/`) | `mvn verify -f tinkubator/gremlin-dart/pom.xml` |
 | Other single JVM module (e.g. `tinkergraph-gremlin`, `gremlin-console`) | `mvn verify -pl <module> -DskipIntegrationTests=false` |
 
 **Shared modules** — depended on by others, so changing them means validating the consumers too.

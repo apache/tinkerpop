@@ -63,9 +63,13 @@ class ValueParser {
     }
 
     if (_matches(value, 'str')) return _inner(value, 'str');
+    if (_matches(value, 'char')) {
+      return GChar(_inner(value, 'char').runes.single);
+    }
     if (_matches(value, 'dt')) return DateTime.parse(_inner(value, 'dt'));
-    if (_matches(value, 'uuid'))
+    if (_matches(value, 'uuid')) {
       return UuidValue.fromString(_inner(value, 'uuid'));
+    }
     if (_matches(value, 'dur')) return _duration(_inner(value, 'dur'));
     if (_matches(value, 'bin')) return base64.decode(_inner(value, 'bin'));
     if (_matches(value, 'l')) return _list(_inner(value, 'l'));
@@ -74,9 +78,15 @@ class ValueParser {
     if (_matches(value, 'p')) {
       return Path(<List<String>>[<String>[]], _list(_inner(value, 'p')));
     }
-    if (_matches(value, 't')) return EnumValue('T', _inner(value, 't'));
-    if (_matches(value, 'D')) return EnumValue('Direction', _inner(value, 'D'));
-    if (_matches(value, 'M')) return EnumValue('Merge', _inner(value, 'M'));
+    if (_matches(value, 't')) return _token(T.values, _inner(value, 't'));
+    if (_matches(value, 'D')) {
+      return switch (_inner(value, 'D')) {
+        'from' => Direction.from,
+        'to' => Direction.to,
+        final name => _token(Direction.values, name),
+      };
+    }
+    if (_matches(value, 'M')) return _token(Merge.values, _inner(value, 'M'));
     if (_matches(value, 'prop')) {
       final parts = splitTopLevel(_inner(value, 'prop'));
       return Property(parts.first, parse(parts.sublist(1).join(',')));
@@ -86,15 +96,17 @@ class ValueParser {
     final vertexId = RegExp(r'^v\[(.+)\]\.id$').firstMatch(value);
     if (vertexId != null) return _vertex(vertexId.group(1)!).id;
     final vertexStringId = RegExp(r'^v\[(.+)\]\.sid$').firstMatch(value);
-    if (vertexStringId != null)
+    if (vertexStringId != null) {
       return _vertex(vertexStringId.group(1)!).id.toString();
+    }
     if (_matches(value, 'v')) return _vertex(_inner(value, 'v'));
 
     final edgeId = RegExp(r'^e\[(.+)\]\.id$').firstMatch(value);
     if (edgeId != null) return _edge(edgeId.group(1)!).id;
     final edgeStringId = RegExp(r'^e\[(.+)\]\.sid$').firstMatch(value);
-    if (edgeStringId != null)
+    if (edgeStringId != null) {
       return _edge(edgeStringId.group(1)!).id.toString();
+    }
     if (_matches(value, 'e')) return _edge(_inner(value, 'e'));
 
     return value;
@@ -122,6 +134,10 @@ class ValueParser {
     if (current.isNotEmpty) result.add(current.toString().trim());
     return result;
   }
+
+  // The token of [values] with the Gremlin name [name].
+  GremlinEnum _token(List<GremlinEnum> values, String name) =>
+      values.firstWhere((token) => token.gremlinName == name);
 
   bool _matches(String value, String prefix) =>
       value.startsWith('$prefix[') && value.endsWith(']');
@@ -154,7 +170,7 @@ class ValueParser {
 
   Vertex _vertex(String name) {
     final graph = world.graphDataMap[world.graphName];
-    return graph?.vertices[name] ?? Vertex(name, 'vertex');
+    return graph?.vertices[name] ?? Vertex(name, labels: const ['vertex']);
   }
 
   Edge _edge(String name) {
