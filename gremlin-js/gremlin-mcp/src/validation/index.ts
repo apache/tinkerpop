@@ -34,12 +34,7 @@ import {
   type SyntaxReport,
   type ValidationResult,
 } from './result.js';
-import {
-  checkReferences,
-  valueTypesEntry,
-  type SchemaCheckResult,
-  type SchemaEntry,
-} from './schema-check.js';
+import { checkReferences, type SchemaCheckResult, type SchemaEntry } from './schema-check.js';
 import type { SchemaAccessResult } from './schema-access.js';
 import { classifySideEffects, type SideEffectTable } from './side-effects.js';
 import { walkQuery } from './walk.js';
@@ -144,10 +139,6 @@ export function validateQuery<R>(
       unverified.push({ what: LABELS_AND_KEYS, reason: schema.reason });
     }
     unverified.push(...[...walk.unverified, ...check.unverified].sort(byPosition));
-    const valueTypes = valueTypesEntry(walk.valueCount, walk.firstValue);
-    if (valueTypes) {
-      unverified.push(valueTypes);
-    }
     if (unknownEffects.length > 0) {
       unverified.push(sideEffectsEntry(unknownEffects));
     }

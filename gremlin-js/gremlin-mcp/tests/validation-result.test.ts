@@ -140,12 +140,6 @@ function expectWellFormed(result: ValidationResult): void {
 
 describe('decision', () => {
   const entries: Record<string, SchemaEntry> = {
-    'value types': {
-      what: 'value types',
-      count: 1,
-      first: { line: 1, column: 1 },
-      reason: 'values are not checked against property or id types',
-    },
     'labels and property keys': {
       what: 'labels and property keys',
       reason: 'no graph is configured',
@@ -156,12 +150,6 @@ describe('decision', () => {
       name: 'k',
       reason: 'not among the keys sampled',
       confirm: "g.union(__.V().has('k').limit(1), __.E().has('k').limit(1)).limit(1).count()",
-    },
-    'meta-property key': {
-      what: "meta-property key 'k'",
-      as: 'meta-property key',
-      name: 'k',
-      reason: 'the schema does not list meta-properties',
     },
     variable: { what: 'argument of has()', reason: "variable 'x': not checked" },
     'element kind': { what: 'element kind', reason: 'checked against both' },
@@ -227,9 +215,7 @@ describe('decision', () => {
       expect(result).not.toBe('no_problems_found');
     }
     expect(checks.syntax).toBe(input.syntax.valid ? 'passed' : 'failed');
-    const namesUnverified = input.unverified.some(
-      e => e.what !== 'value types' && e.what !== 'labels and property keys'
-    );
+    const namesUnverified = input.unverified.some(e => e.what !== 'labels and property keys');
     let expected: string;
     if (input.problems.some(p => p.problem !== 'no_traversal')) expected = 'failed';
     else if (!input.syntax.valid || (!input.schema.used && input.schema.cause !== 'no_references'))
@@ -238,11 +224,7 @@ describe('decision', () => {
     else if (namesUnverified) expected = 'partly_verified';
     else expected = 'passed';
     expect(checks.labels_and_keys).toBe(expected);
-    expect(checks.value_types).toBe(
-      !input.syntax.valid || input.unverified.some(e => e.what === 'value types')
-        ? 'unverified'
-        : 'none_used'
-    );
+    expect(checks).not.toHaveProperty('value_types');
   });
 });
 
@@ -253,7 +235,6 @@ describe('validateQuery results', () => {
     expect(result.checks).toEqual({
       syntax: 'passed',
       labels_and_keys: 'none_used',
-      value_types: 'none_used',
     });
     expect(result.schema).toEqual({
       used: false,
@@ -279,7 +260,6 @@ describe('validateQuery results', () => {
     expect(result.checks).toEqual({
       syntax: 'passed',
       labels_and_keys: 'partly_verified',
-      value_types: 'none_used',
     });
     expect(result.unverified).toHaveLength(1);
     expect(result.problems).toBeUndefined();
@@ -292,14 +272,11 @@ describe('validateQuery results', () => {
     expectWellFormed(result);
   });
 
-  it('a value alone is unverified, never no_problems_found', async () => {
+  it('a value is not checked, so it leaves the result no_problems_found', async () => {
     const result = await graph.validate("g.V().hasLabel('person').has('name', 'marko')");
-    expect(result.result).toBe('unverified');
-    expect(result.checks).toEqual({
-      syntax: 'passed',
-      labels_and_keys: 'passed',
-      value_types: 'unverified',
-    });
+    expect(result.result).toBe('no_problems_found');
+    expect(result.checks).toEqual({ syntax: 'passed', labels_and_keys: 'passed' });
+    expect(result.unverified).toBeUndefined();
     expectWellFormed(result);
   });
 
@@ -309,7 +286,6 @@ describe('validateQuery results', () => {
     expect(result.checks).toEqual({
       syntax: 'passed',
       labels_and_keys: 'passed',
-      value_types: 'none_used',
     });
     expect(result.schema).toEqual({ used: true, generated_at: GENERATED_AT });
     expect(lines(result)).toEqual([
@@ -421,7 +397,6 @@ describe('validateQuery results', () => {
     expect(result.checks).toEqual({
       syntax: 'failed',
       labels_and_keys: 'unverified',
-      value_types: 'unverified',
     });
     expect(result.schema).toEqual({ used: false, reason: 'the query does not parse' });
     expect(result.syntax.valid).toBe(false);
@@ -450,7 +425,7 @@ describe('validateQuery results', () => {
 
   it('has one line per problem and per entry', async () => {
     const result = await graph.validate(
-      "g.V().hasLabel('persn').out('knws').has('nmae', 'x').valueMap().select('agee')"
+      "g.V().hasLabel('persn').out('knws').has('nmae', 'x').values('agee').out(xx1)"
     );
     expect(result.result).toBe('problems_found');
     expect(result.problems!.length).toBeGreaterThan(1);
@@ -477,17 +452,15 @@ describe('validateQuery results', () => {
     );
     expect(result.result).toBe('problems_found');
     expect(lines(result)).toEqual([
-      'Problems found: 1 problem, 2 unverified. Fix the problems and validate again.',
+      'Problems found: 1 problem, 1 unverified. Fix the problems and validate again.',
       `Problem: no edge label 'manages' in the schema; available: reportsTo, worksIn. Fix the name and validate again; if the graph changed since ${GENERATED_AT}, call refresh_schema_cache first.`,
       "Unverified: property key 'serialNumber' is not among the sampled keys of any label; near match 'serial'. To check, run g.union(__.V().has('serialNumber').limit(1), __.E().has('serialNumber').limit(1)).limit(1).count()",
-      'Unverified: 1 value(s) are not checked against property or id types; the schema does not record TinkerPop types. Check that each value has the type of its property or id.',
       `Schema: checked against the schema generated at ${GENERATED_AT}. If the graph changed since, call refresh_schema_cache and validate again.`,
       'Read-only: yes.',
     ]);
     expect(result.checks).toEqual({
       syntax: 'passed',
       labels_and_keys: 'failed',
-      value_types: 'unverified',
     });
     expect(result.syntax).toEqual({ valid: true, traversals: 1 });
     expect(result.schema).toEqual({ used: true, generated_at: GENERATED_AT });
@@ -516,13 +489,6 @@ describe('validateQuery results', () => {
         available: ['contact', 'hireDate', 'name', 'serial', 'since', 'title'],
         confirm:
           "g.union(__.V().has('serialNumber').limit(1), __.E().has('serialNumber').limit(1)).limit(1).count()",
-      },
-      {
-        what: 'value types',
-        count: 1,
-        first: { line: 1, column: 48 },
-        reason:
-          'values are not checked against property or id types; the schema does not record TinkerPop types',
       },
     ]);
     expect(result.new_names).toBeUndefined();

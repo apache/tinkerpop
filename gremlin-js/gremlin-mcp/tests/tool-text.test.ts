@@ -378,12 +378,6 @@ const SUMMARY_LINE_FORMS: readonly [string, RegExp][] = [
     /^Unverified: .* is not among the sampled keys of .*; no near match\./,
   ],
   [
-    'map-key entry',
-    /^Unverified: '.*' is not a property key in the schema; fine if it names a map key/,
-  ],
-  ['meta-property entry', /^Unverified: meta-property key '.*' is not checked; /],
-  ['value types', /^Unverified: \d+ value\(s\) are not checked against property or id types; /],
-  [
     'labels and keys, no endpoint',
     /^Unverified: labels and property keys were not checked: .* yourself\.$/,
   ],

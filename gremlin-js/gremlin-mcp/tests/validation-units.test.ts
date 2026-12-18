@@ -61,7 +61,6 @@ function units(query: string): string[] {
 const vertexLabel: ReferenceTemplate = {
   as: 'label',
   kind: 'vertex',
-  rule: 'schema',
   step: 'hasLabel',
 };
 
@@ -135,7 +134,6 @@ describe('marking', () => {
         cls: 'look_up',
         as: 'label',
         kind: 'vertex',
-        rule: 'schema',
         step: 'hasLabel',
         name: 'person',
         line: 1,
@@ -152,7 +150,6 @@ describe('marking', () => {
     marks.mark(find(query.tree, 'MapKeyContext'), UnitClass.NEW_NAME, {
       as: 'property_key',
       kind: 'vertex',
-      rule: 'schema',
       step: 'property',
     });
     expect(marks.references).toEqual([

@@ -39,11 +39,8 @@ import {
 } from './units.js';
 import { TOOL_NAMES } from '../constants.js';
 
-/** An unverified entry; a meta-property key entry also carries `as` and `name`. */
-export interface WalkEntry extends UnverifiedEntry {
-  as?: 'meta-property key';
-  name?: string;
-}
+/** An unverified entry of the walk. */
+export type WalkEntry = UnverifiedEntry;
 
 export interface WalkOptions {
   /** The names of the registered tools; texts name run_gremlin_query only when it is among them. */
@@ -59,10 +56,6 @@ export interface WalkResult {
   traversals: number;
   /** Set when more than one traversal was found. */
   note?: string;
-  /** The number of values in property or id positions. */
-  valueCount: number;
-  /** The 1-based position of the first such value. */
-  firstValue?: { line: number; column: number };
 }
 
 type ElementKind = 'vertex' | 'edge' | 'unknown';
@@ -225,7 +218,6 @@ const STEP_RULE = /^traversal(?:Method|SourceSpawnMethod|SourceSelfMethod)_([a-z
 
 const NOT_A_STRING_KEY = 'key is not a string literal';
 const NULL_NAME = 'null in place of a name; the schema has no null names';
-const COMPUTED = 'computed by a traversal at run time';
 const NOT_A_PROPERTY = 'key() test on something that is not a property';
 const STATIC_PREDICATE = 'predicate cannot be matched against the schema statically';
 
@@ -465,8 +457,6 @@ class Walker {
   readonly entries: WalkEntry[] = [];
   /** The kinds seen at each as('a'), used to type select('a'). */
   readonly asKinds = new Map<string, State[]>();
-  valueCount = 0;
-  firstValue: ParseToken | undefined;
 
   private readonly walked = new Set<ParseNode>();
 
@@ -638,7 +628,7 @@ class Walker {
         for (const arg of a
           .filter(n => n.className === 'StringNullableArgumentVarargsContext')
           .flatMap(args)) {
-          this.name(arg, UnitClass.LOOK_UP, { as: 'label', kind: 'edge', rule: 'schema', step });
+          this.name(arg, UnitClass.LOOK_UP, { as: 'label', kind: 'edge', step });
         }
         return {};
 
@@ -652,7 +642,6 @@ class Walker {
         this.labelPredicate(a[0], input, step);
         return {};
       case 'TraversalMethod_hasLabel_TraversalContext':
-        this.computed(a[0], 'label');
         return {};
       case 'TraversalMethod_has_T_ObjectContext':
       case 'TraversalMethod_has_T_PContext':
@@ -666,11 +655,11 @@ class Walker {
         return {};
       case 'TraversalMethod_has_String_ObjectContext':
         this.key(a[0], UnitClass.LOOK_UP, input, step);
-        this.propertyValue(a[1]);
+        this.value(a[1]);
         return {};
       case 'TraversalMethod_has_String_PContext':
         this.key(a[0], UnitClass.LOOK_UP, input, step);
-        this.valuePredicate(a[1], true);
+        this.value(a[1]);
         return {};
       case 'TraversalMethod_has_String_TraversalContext':
         this.key(a[0], UnitClass.LOOK_UP, input, step);
@@ -681,9 +670,9 @@ class Walker {
         this.label(a[0], UnitClass.LOOK_UP, input, step);
         this.key(a[1], UnitClass.LOOK_UP, input, step);
         if (name === 'TraversalMethod_has_String_String_ObjectContext') {
-          this.propertyValue(a[2]);
+          this.value(a[2]);
         } else if (name === 'TraversalMethod_has_String_String_PContext') {
-          this.valuePredicate(a[2], true);
+          this.value(a[2]);
         }
         return {};
       }
@@ -696,7 +685,6 @@ class Walker {
         this.keyTestPredicate(a[0], input, step);
         return {};
       case 'TraversalMethod_hasKey_TraversalContext':
-        this.computed(a[0], 'property key');
         return {};
       case 'TraversalMethod_valuesContext':
       case 'TraversalMethod_propertiesContext':
@@ -721,18 +709,18 @@ class Walker {
         for (const arg of a.flatMap(n =>
           n.className === 'GenericArgumentVarargsContext' ? args(n) : [n]
         )) {
-          this.propertyValue(arg);
+          this.value(arg);
         }
         return {};
       case 'TraversalMethod_hasId_PContext':
       case 'TraversalMethod_hasValue_PContext':
-        this.valuePredicate(a[0], true);
+        this.value(a[0]);
         return {};
       case 'TraversalMethod_is_ObjectContext':
         if (input.kind === 'label') {
           this.label(a[0], UnitClass.LOOK_UP, { kind: input.parent, parent: 'unknown' }, step);
         } else if (input.fromValues) {
-          this.propertyValue(a[0]);
+          this.value(a[0]);
         } else {
           this.value(a[0]);
         }
@@ -741,7 +729,7 @@ class Walker {
         if (input.kind === 'label') {
           this.labelPredicate(a[0], { kind: input.parent, parent: 'unknown' }, step);
         } else {
-          this.valuePredicate(a[0], !!input.fromValues);
+          this.value(a[0]);
         }
         return {};
 
@@ -754,7 +742,6 @@ class Walker {
       }
       case 'TraversalMethod_addLabel_TraversalContext':
       case 'TraversalMethod_dropLabel_TraversalContext':
-        a.forEach(arg => this.computed(arg, 'label'));
         return {};
       case 'TraversalMethod_addV_StringContext':
       case 'TraversalSourceSpawnMethod_addV_StringContext':
@@ -764,9 +751,7 @@ class Walker {
         const list = a.flatMap(n =>
           n.className === 'StringArgumentVarargsContext' ? args(n) : [n]
         );
-        list.forEach(arg =>
-          this.name(arg, UnitClass.NEW_NAME, { as: 'label', kind, rule: 'schema', step })
-        );
+        list.forEach(arg => this.name(arg, UnitClass.NEW_NAME, { as: 'label', kind, step }));
         return {};
       }
 
@@ -867,7 +852,7 @@ class Walker {
         const keys = a
           .filter(n => n.className !== 'TraversalPopContext')
           .flatMap(n => (n.className === 'StringNullableLiteralVarargsContext' ? args(n) : [n]));
-        keys.forEach(arg => this.use(arg, step));
+        keys.forEach(arg => this.use(arg));
         const only = keys.length === 1 ? classify(keys[0]!) : undefined;
         return only?.type === 'string'
           ? { kind: this.selectKind(decodeStringLiteral(only.token.text)) }
@@ -882,14 +867,14 @@ class Walker {
             : n.className === 'TraversalScopeContext'
               ? []
               : [n]
-        ).forEach(arg => this.use(arg, step));
+        ).forEach(arg => this.use(arg));
         return {};
       case 'TraversalMethod_where_String_PContext':
-        this.use(a[0], step);
-        this.wherePredicate(a[1], step);
+        this.use(a[0]);
+        this.wherePredicate(a[1]);
         return {};
       case 'TraversalMethod_where_PContext':
-        this.wherePredicate(a[0], step);
+        this.wherePredicate(a[0]);
         return {};
       case 'TraversalMethod_from_StringContext':
       case 'TraversalMethod_to_StringContext': {
@@ -955,12 +940,6 @@ class Walker {
     this.entries.push({ what, reason, ...(at ? { line: at.line, column: at.column } : {}) });
   }
 
-  private computed(node: ParseNode | undefined, what: string): void {
-    if (node) {
-      this.entryAt(node, what, COMPUTED);
-    }
-  }
-
   /** A schema name in a look-up or new-name position. */
   private name(node: ParseNode | undefined, cls: 1 | 2, template: ReferenceTemplate): void {
     if (!node) {
@@ -983,7 +962,7 @@ class Walker {
     kind: ElementKind,
     step: string
   ): ReferenceTemplate {
-    return { as, kind, rule: 'schema', step };
+    return { as, kind, step };
   }
 
   /** A label of the current kind; after properties() a property key of the parent kind. */
@@ -998,45 +977,27 @@ class Walker {
   /** A property key of the current kind; after properties() a meta-property key. */
   private key(node: ParseNode | undefined, cls: 1 | 2, state: State, step: string): void {
     if (state.kind === 'property') {
-      this.metaKey(node, state.parent, step);
+      this.metaKey(node);
     } else {
       this.name(node, cls, this.template('property_key', elementOf(state), step));
     }
   }
 
-  /** A key under the map-key rule: it may name a key of an earlier step's map. */
-  private mapKey(node: ParseNode | undefined, step: string): void {
-    this.name(node, UnitClass.LOOK_UP, {
-      as: 'property_key',
-      kind: 'unknown',
-      rule: 'map_key',
-      step,
-    });
+  /** A name that may be a key of an earlier step's map rather than a property key: not checked. */
+  private mapKey(node: ParseNode | undefined): void {
+    this.unchecked(node);
   }
 
-  /** A meta-property key: one entry per string token. */
-  private metaKey(node: ParseNode | undefined, parent: ElementKind, step: string): void {
-    if (!node) {
-      return;
+  /** A meta-property key: marked, not checked, since the schema does not list meta-properties. */
+  private metaKey(node: ParseNode | undefined): void {
+    this.unchecked(node);
+  }
+
+  /** A name the validator does not check: marked so that it is classified, with no reference or entry. */
+  private unchecked(node: ParseNode | undefined): void {
+    if (node && classify(node).type !== 'nested') {
+      this.marks.mark(node, UnitClass.LOOK_UP);
     }
-    const arg = classify(node);
-    if (arg.type !== 'string') {
-      this.name(node, UnitClass.LOOK_UP, this.template('property_key', parent, step));
-      return;
-    }
-    this.marks.mark(node, UnitClass.UNVERIFIED);
-    const key = decodeStringLiteral(arg.token.text);
-    this.entries.push({
-      what: `meta-property key '${key}'`,
-      as: 'meta-property key',
-      name: key,
-      line: arg.token.line,
-      column: arg.token.column,
-      reason:
-        parent === 'edge'
-          ? 'edge properties have no meta-properties; the schema cannot check it'
-          : 'the schema does not list meta-properties',
-    });
   }
 
   /** hasKey('k') and has(T.key, 'k'): keys of the parent kind after properties(). */
@@ -1062,7 +1023,6 @@ class Walker {
     const nested = value ? classify(value).type === 'nested' : false;
     if (t === 'label') {
       if (name === 'TraversalMethod_has_T_TraversalContext' || nested) {
-        this.computed(value, 'label');
         return {};
       }
       if (name === 'TraversalMethod_has_T_PContext') {
@@ -1074,7 +1034,7 @@ class Walker {
     }
     if (t === 'key') {
       if (name === 'TraversalMethod_has_T_TraversalContext' || nested) {
-        this.computed(value, 'property key');
+        // a key computed by a traversal is not checked
       } else if (name === 'TraversalMethod_has_T_PContext') {
         this.keyTestPredicate(value, input, step);
       } else {
@@ -1084,9 +1044,9 @@ class Walker {
     }
     // T.id and T.value: values
     if (name === 'TraversalMethod_has_T_PContext') {
-      this.valuePredicate(value, true);
+      this.value(value);
     } else if (name === 'TraversalMethod_has_T_ObjectContext') {
-      this.propertyValue(value);
+      this.value(value);
     }
     return {};
   }
@@ -1129,12 +1089,12 @@ class Walker {
     this.namePredicate(node, template);
   }
 
-  /** where(P) and where('a', P): declared names, else the map-key rule; other literals values. */
-  private wherePredicate(node: ParseNode | undefined, step: string): void {
+  /** where(P) and where('a', P): declared names, else possible map keys; other literals values. */
+  private wherePredicate(node: ParseNode | undefined): void {
     for (const predicate of this.predicates(node)) {
       for (const arg of this.predicateArgs(predicate)) {
         if (classify(arg).type === 'string') {
-          this.use(arg, step);
+          this.use(arg);
         } else {
           this.value(arg);
         }
@@ -1142,8 +1102,8 @@ class Walker {
     }
   }
 
-  /** A use of a declared name: class 3 when declared, else the map-key rule. */
-  private use(node: ParseNode | undefined, step: string): void {
+  /** A use of a declared name: class 3 when declared, else a possible map key, which is not checked. */
+  private use(node: ParseNode | undefined): void {
     if (!node) {
       return;
     }
@@ -1151,7 +1111,7 @@ class Walker {
     if (arg.type === 'string' && this.declared(decodeStringLiteral(arg.token.text))) {
       this.marks.mark(node, UnitClass.DECLARED);
     } else {
-      this.mapKey(node, step);
+      this.mapKey(node);
     }
   }
 
@@ -1183,11 +1143,11 @@ class Walker {
         return;
       }
       if (!dedupLabels && of.kind === 'property') {
-        this.metaKey(node, of.parent, step);
+        this.metaKey(node);
         return;
       }
     }
-    this.mapKey(node, step);
+    this.mapKey(node);
   }
 
   private repeat(body: ParseNode | undefined, input: State): StepOutcome {
@@ -1217,17 +1177,16 @@ class Walker {
       }
     }
     if (value) {
-      this.propertyValue(value);
+      this.value(value);
     }
-    const parent = input.kind === 'property' ? input.parent : elementOf(input);
     (varargs ? args(varargs) : []).forEach((arg, index) => {
       if (index % 2 === 1) {
-        this.propertyValue(arg);
+        this.value(arg);
         return;
       }
       const meta = classify(arg);
       if (meta.type === 'string') {
-        this.metaKey(arg, parent, step);
+        this.metaKey(arg);
       } else if (meta.type === 'variable') {
         this.unverified(arg, step, this.variableReason(meta.name));
       } else {
@@ -1282,7 +1241,7 @@ class Walker {
       }
       if (form === 'name') {
         if (meta) {
-          this.metaKey(key, state.parent, step);
+          this.metaKey(key);
         } else {
           this.name(key, cls, this.template('property_key', kind, step));
         }
@@ -1294,7 +1253,7 @@ class Walker {
           reason: NOT_A_STRING_KEY,
         });
       }
-      this.propertyValue(value);
+      this.value(value);
     }
   }
 
@@ -1320,7 +1279,7 @@ class Walker {
     }
   }
 
-  /** format('…%{k}…'): one map-key reference per `%{k}`, else a value. */
+  /** format('…%{k}…'): the `%{k}` names are map keys, which are not checked, else a value. */
   private format(node: ParseNode | undefined): void {
     if (!node) {
       return;
@@ -1332,19 +1291,6 @@ class Walker {
       return;
     }
     this.marks.mark(node, UnitClass.LOOK_UP);
-    for (const match of found) {
-      this.references.push({
-        token: token.tokenIndex,
-        cls: 'look_up',
-        as: 'property_key',
-        kind: 'unknown',
-        rule: 'map_key',
-        name: match[1]!,
-        line: token.line,
-        column: token.column + match.index! + 2,
-        step: 'format',
-      });
-    }
   }
 
   // ---- values ----
@@ -1353,53 +1299,6 @@ class Walker {
     // a nested traversal is walked on its own; marking it here would classify its units twice
     if (node && !NESTED.has(node.className)) {
       this.marks.mark(node, UnitClass.VALUE);
-    }
-  }
-
-  /** A value in a property or id position: marked and counted for the value-types entry. */
-  private propertyValue(node: ParseNode | undefined): void {
-    if (!node) {
-      return;
-    }
-    this.value(node);
-    if (classify(node).type !== 'nested') {
-      this.count(node);
-    }
-  }
-
-  private valuePredicate(node: ParseNode | undefined, counted: boolean): void {
-    if (!node) {
-      return;
-    }
-    this.value(node);
-    if (!counted) {
-      return;
-    }
-    const visit = (current: ParseNode): void => {
-      if (
-        current.className === 'GenericArgumentContext' ||
-        current.className === 'StringArgumentContext' ||
-        current.className === 'GeometryArgumentContext'
-      ) {
-        if (classify(current).type !== 'nested') {
-          this.count(current);
-        }
-        return;
-      }
-      for (const child of children(current)) {
-        if (!NESTED.has(child.className) && !child.symbol) {
-          visit(child);
-        }
-      }
-    };
-    visit(node);
-  }
-
-  private count(node: ParseNode): void {
-    this.valueCount++;
-    const at = firstToken(node);
-    if (at && (!this.firstValue || byPosition(at, this.firstValue) < 0)) {
-      this.firstValue = at;
     }
   }
 }
@@ -1449,12 +1348,10 @@ export function walkWithMarks(
   ].sort(byPosition);
 
   const traversals = countTraversals(parsed.tree);
-  const result: WalkResult = { references, unverified, traversals, valueCount: walker.valueCount };
+  const result: WalkResult = { references, unverified, traversals };
   if (traversals > 1) {
     result.note = `${traversals} traversals found; most callers expect one`;
   }
-  if (walker.firstValue) {
-    result.firstValue = { line: walker.firstValue.line, column: walker.firstValue.column };
-  }
+
   return { result, marks: walker.marks };
 }

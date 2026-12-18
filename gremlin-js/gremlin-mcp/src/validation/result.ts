@@ -34,7 +34,6 @@ export type ResultKind = 'problems_found' | 'unverified' | 'no_problems_found';
 export interface ValidationChecks {
   syntax: 'passed' | 'failed';
   labels_and_keys: 'passed' | 'failed' | 'partly_verified' | 'unverified' | 'none_used';
-  value_types: 'unverified' | 'none_used';
 }
 
 export interface SyntaxReport {
@@ -108,12 +107,11 @@ export const NO_TRAVERSAL: NoTraversalProblem = {
 
 /** The `what` of the entry added when labels and property keys could not be checked. */
 export const LABELS_AND_KEYS = 'labels and property keys';
-const VALUE_TYPES = 'value types';
 const SIDE_EFFECTS = 'side effects';
 const TRAVERSALS = 'traversals';
 
 /** Unverified entries that concern no single name. */
-const NOT_ABOUT_A_NAME = new Set([LABELS_AND_KEYS, VALUE_TYPES, SIDE_EFFECTS, TRAVERSALS]);
+const NOT_ABOUT_A_NAME = new Set([LABELS_AND_KEYS, SIDE_EFFECTS, TRAVERSALS]);
 
 /** The unverified entry for steps whose effects cannot be determined statically. */
 export function sideEffectsEntry(steps: readonly string[]): SchemaEntry {
@@ -131,7 +129,6 @@ export function traversalsEntry(traversals: number): SchemaEntry {
   };
 }
 
-const MAP_KEY_REASON = 'not a property key in the schema';
 const SUMMARY_AVAILABLE = 10;
 
 /**
@@ -162,13 +159,7 @@ export function decide(input: ResultInput): { result: ResultKind; checks: Valida
     labelsAndKeys = 'passed';
   }
 
-  // Without a parse the values are not known, so they are not reported as absent.
-  const valueTypes =
-    syntax === 'failed' || input.unverified.some(entry => entry.what === VALUE_TYPES)
-      ? 'unverified'
-      : 'none_used';
-
-  return { result, checks: { syntax, labels_and_keys: labelsAndKeys, value_types: valueTypes } };
+  return { result, checks: { syntax, labels_and_keys: labelsAndKeys } };
 }
 
 const count = (n: number, noun: string) => `${n} ${noun}${n === 1 ? '' : 's'}`;
@@ -239,27 +230,6 @@ function sampledKeyLine(entry: SchemaEntry): string {
 function unverifiedLine(entry: SchemaEntry, schema: SchemaUse, refresh: boolean): string {
   if (entry.confirm !== undefined) {
     return sampledKeyLine(entry);
-  }
-  if (entry.as === 'property key' && entry.reason.startsWith(MAP_KEY_REASON)) {
-    const first = entry.suggestions?.[0];
-    return (
-      `Unverified: '${entry.name}' is not a property key in the schema; ` +
-      'fine if it names a map key from an earlier step' +
-      (first !== undefined ? `; ${nearMatch(first)}` : '') +
-      '. Check that an earlier step produces it.'
-    );
-  }
-  if (entry.as === 'meta-property key') {
-    return (
-      `Unverified: meta-property key '${entry.name}' is not checked; ${entry.reason}. ` +
-      'Check it against the data before relying on it.'
-    );
-  }
-  if (entry.what === VALUE_TYPES) {
-    return (
-      `Unverified: ${entry.count} value(s) are not checked against property or id types; ` +
-      'the schema does not record TinkerPop types. Check that each value has the type of its property or id.'
-    );
   }
   if (entry.what === TRAVERSALS) {
     return `Unverified: ${entry.reason}. Send one traversal per query.`;

@@ -80,7 +80,7 @@ const VALIDATE_WITHOUT_SCHEMA_TOOL =
 
 const VALIDATE_OFFLINE =
   'Check a Gremlin query without running it, before you answer with it. Parses it with the Gremlin grammar ' +
-  'and reports syntax errors. No graph is configured, so labels, property keys and value types are ' +
+  'and reports syntax errors. No graph is configured, so labels and property keys are ' +
   'unverified. ' +
   VALIDATE_DEFINITIONS;
 

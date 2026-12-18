@@ -29,7 +29,6 @@ import { walkQuery, type WalkResult } from '../src/validation/walk.js';
 import {
   checkReferences,
   gremlinString,
-  valueTypesEntry,
   type SchemaCheckResult,
 } from '../src/validation/schema-check.js';
 import type { NameReference } from '../src/validation/units.js';
@@ -76,7 +75,6 @@ const reference = (overrides: Partial<NameReference>): NameReference => ({
   cls: 'look_up',
   as: 'property_key',
   kind: 'vertex',
-  rule: 'schema',
   name: 'name',
   line: 1,
   column: 1,
@@ -85,24 +83,6 @@ const reference = (overrides: Partial<NameReference>): NameReference => ({
 });
 
 describe('outcome rows', () => {
-  it('row 1: a key of kind property is a meta-property entry', () => {
-    const result = checkReferences([reference({ kind: 'property', name: 'since' })], MODERN);
-    expect(result).toEqual({
-      problems: [],
-      unverified: [
-        {
-          what: "meta-property key 'since'",
-          as: 'meta-property key',
-          name: 'since',
-          line: 1,
-          column: 1,
-          reason: 'the schema does not list meta-properties',
-        },
-      ],
-      new_names: [],
-    });
-  });
-
   it.each([MODERN, MODERN_WITH_COUNTS])('row 2: a label of its kind is found', schema => {
     expect(check("g.V().hasLabel('person').outE('knows')", schema)).toEqual({
       problems: [],
@@ -165,31 +145,10 @@ describe('outcome rows', () => {
     }
   );
 
-  it.each([MODERN, MODERN_WITH_COUNTS])('row 6: a map key that is any key is found', schema => {
-    expect(check("g.V().valueMap().select('weight')", schema)).toEqual({
-      problems: [],
-      unverified: [],
-      new_names: [],
-    });
-  });
-
-  it.each([MODERN, MODERN_WITH_COUNTS])('row 7: a map key that is no key is unverified', schema => {
-    expect(check("g.V().valueMap().select('nmae')", schema)).toEqual({
-      problems: [],
-      unverified: [
-        {
-          what: "property key 'nmae'",
-          as: 'property key',
-          name: 'nmae',
-          line: 1,
-          column: 25,
-          reason:
-            'not a property key in the schema; fine if it names a map key from an earlier step',
-          suggestions: ['name'],
-        },
-      ],
-      new_names: [],
-    });
+  it.each([MODERN, MODERN_WITH_COUNTS])('does not check a name that may be a map key', schema => {
+    for (const query of ["g.V().valueMap().select('weight')", "g.V().valueMap().select('nmae')"]) {
+      expect(check(query, schema)).toEqual({ problems: [], unverified: [], new_names: [] });
+    }
   });
 
   it.each([MODERN, MODERN_WITH_COUNTS])(
@@ -334,14 +293,6 @@ describe('the examples of the post', () => {
     const result = check(query, ORG_CHART);
     expect(result.problems.map(p => [p.name, p.column])).toEqual([['manages', 58]]);
     expect(result.unverified.map(e => [e.name, e.column])).toEqual([['serialNumber', 32]]);
-    const walked = walk(query);
-    expect(valueTypesEntry(walked.valueCount, walked.firstValue)).toEqual({
-      what: 'value types',
-      count: 1,
-      first: { line: 1, column: 48 },
-      reason:
-        'values are not checked against property or id types; the schema does not record TinkerPop types',
-    });
   });
 });
 
@@ -389,16 +340,16 @@ describe('kind unknown', () => {
 });
 
 describe('meta-property keys', () => {
-  const forms: [string, number, number][] = [
-    ['sideEffect/Property.feature', 285, 3],
-    ['map/AddVertex.feature', 705, 3],
-    ['patterns/Lookup.feature', 488, 1],
-    ['branch/Local.feature', 324, 1],
-    ['filter/Drop.feature', 101, 1],
+  const forms: [string, number, string[]][] = [
+    ['sideEffect/Property.feature', 285, ['until', 'since']],
+    ['map/AddVertex.feature', 705, ['since', 'key']],
+    ['patterns/Lookup.feature', 488, ['until']],
+    ['branch/Local.feature', 324, ['startTime']],
+    ['filter/Drop.feature', 101, ['startTime']],
   ];
   const corpus = featureTraversals();
 
-  it.each(forms)('%s:%d gives no problems and %d meta-property entries', (file, line, count) => {
+  it.each(forms)('%s:%d does not check its meta-property keys %j', (file, line, keys) => {
     const feature = corpus.find(t => t.file === file && t.line === line);
     if (!feature) {
       throw new Error(`no traversal at ${file}:${line}`);
@@ -406,10 +357,13 @@ describe('meta-property keys', () => {
     const walked = walk(feature.traversal);
     const result = checkReferences(walked.references, ORG_CHART);
     expect(result.problems).toEqual([]);
-    const meta = [...walked.unverified, ...result.unverified].filter(
-      e => e.as === 'meta-property key'
-    );
-    expect(meta).toHaveLength(count);
+    const named = [
+      ...walked.references.map(ref => ref.name),
+      ...[...walked.unverified, ...result.unverified].map(e => e.name ?? e.what),
+    ];
+    for (const key of keys) {
+      expect(named.filter(name => name.includes(key))).toEqual([]);
+    }
   });
 
   it("checks properties().hasKey('nmae') as a property key", () => {
@@ -439,9 +393,9 @@ describe('near matches and available names', () => {
     expect(
       check("g.V().hasLabel('person').values('label')", MODERN).unverified[0]?.suggestions
     ).toEqual(['use T.label, or label(), for the element label']);
-    expect(check("g.V().valueMap().select('id')", MODERN).unverified[0]?.suggestions).toEqual([
-      'use T.id, or id(), for the element id',
-    ]);
+    expect(
+      check("g.V().hasLabel('person').values('id')", MODERN).unverified[0]?.suggestions
+    ).toEqual(['use T.id, or id(), for the element id']);
   });
 });
 
