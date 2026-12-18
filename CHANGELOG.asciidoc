@@ -32,6 +32,7 @@ image::https://raw.githubusercontent.com/apache/tinkerpop/master/docs/static/ima
 * Fixed `gremlin-mcp` failing or losing content on query results that hold dates, sets, large integers or maps keyed by graph elements, and on vertex maps with a `type` property.
 * Raised the minimum GLV runtimes to Node.js 24, .NET 10, Python 3.12, and Go 1.27.
 * Fixed `gremlin-mcp` translation of Go and .NET Gremlin that uses `AsNumber()`.
+* Fixed `gremlin-mcp` `run_gremlin_query` returning `[object Object]` in place of the query results.
 
 [[release-4-0-0-beta-4]]
 === TinkerPop 4.0.0-beta.4 (November 23, 2026)

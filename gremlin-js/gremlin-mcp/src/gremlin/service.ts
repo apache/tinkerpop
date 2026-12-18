@@ -27,6 +27,7 @@
  */
 
 import { Effect, Context, Layer, pipe } from 'effect';
+import { driver } from 'gremlin';
 import { type GremlinQueryResult, GremlinQueryResultSchema } from './models/index.js';
 import { parseGremlinResultsWithMetadata } from '../utils/result-parser.js';
 import { isGremlinResult } from '../utils/type-guards.js';
@@ -39,8 +40,25 @@ import {
 } from '../errors.js';
 import { GremlinClient } from './client.js';
 import { SchemaService } from './schema.js';
-import type { GremlinClientType, GremlinResultSet, ConnectionState } from './types.js';
+import type { GremlinClientType, ConnectionState } from './types.js';
 import type { GraphSchema, ServiceStatus } from './types.js';
+
+/**
+ * Returns the items of what Client.submit resolved to: the rows of a ResultSet, an array as it is, or any other
+ * value as a one-item array.
+ *
+ * @param resultSet - The value Client.submit resolved to
+ * @returns The result items
+ */
+export const resultSetItems = (resultSet: unknown): unknown[] => {
+  if (resultSet instanceof driver.ResultSet) {
+    return resultSet.toArray();
+  }
+  if (Array.isArray(resultSet)) {
+    return resultSet;
+  }
+  return resultSet !== undefined ? [resultSet] : [];
+};
 
 /**
  * Gremlin service using Effect Context.Tag pattern.
@@ -110,19 +128,6 @@ const makeGremlinService = Effect.gen(function* () {
     });
 
   /**
-   * Processes Gremlin ResultSet into standard array format.
-   */
-  const processResultSet = (resultSet: unknown): unknown[] => {
-    if (resultSet && typeof resultSet === 'object' && '_items' in resultSet) {
-      return (resultSet as unknown as GremlinResultSet).toArray();
-    }
-    if (Array.isArray(resultSet)) {
-      return resultSet;
-    }
-    return resultSet !== undefined ? [resultSet] : [];
-  };
-
-  /**
    * Transforms raw result set into parsed GremlinQueryResult format.
    */
   const transformGremlinResult = (
@@ -130,7 +135,7 @@ const makeGremlinService = Effect.gen(function* () {
     resultSet: unknown
   ): Effect.Effect<{ results: unknown[]; message: string }, ParseError> =>
     pipe(
-      Effect.sync(() => processResultSet(resultSet)),
+      Effect.sync(() => resultSetItems(resultSet)),
       Effect.flatMap(dataArray => parseGremlinResultsWithMetadata(dataArray)),
       Effect.map(parsed => ({
         results: parsed.results,
