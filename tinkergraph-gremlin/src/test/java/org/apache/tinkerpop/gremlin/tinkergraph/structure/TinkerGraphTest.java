@@ -66,7 +66,14 @@ import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.FileOutputStream;
+import java.io.IOException;
 import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.FileSystems;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.attribute.PosixFilePermission;
+import java.nio.file.attribute.PosixFilePermissions;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
@@ -87,6 +94,7 @@ import static org.hamcrest.Matchers.greaterThan;
 import static org.hamcrest.Matchers.is;
 import static org.hamcrest.core.StringContains.containsString;
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertNotSame;
 import static org.junit.Assert.assertThrows;
 import static org.junit.Assert.assertTrue;
@@ -1134,5 +1142,297 @@ public class TinkerGraphTest {
         public boolean requiresVersion(final Object version) {
             return false;
         }
+    }
+
+    public static class ConfigurableCustomIoBuilder implements Io.Builder<Io> {
+        static volatile String lastWriteLocation;
+        static volatile boolean targetExistedOnWriteEntry;
+        static volatile boolean failOnWrite;
+        static volatile boolean deleteTargetWithoutWriting;
+        static volatile String writePayload = "updated-custom-graph-data";
+
+        public ConfigurableCustomIoBuilder() {
+        }
+
+        @Override
+        public Io.Builder<? extends Io> onMapper(final Consumer<Mapper.Builder> onMapper) {
+            return this;
+        }
+
+        @Override
+        public Io.Builder<? extends Io> graph(final Graph graph) {
+            return this;
+        }
+
+        @Override
+        public Io create() {
+            return new Io() {
+                @Override
+                public GraphReader.ReaderBuilder reader() {
+                    throw new UnsupportedOperationException();
+                }
+
+                @Override
+                public GraphWriter.WriterBuilder writer() {
+                    throw new UnsupportedOperationException();
+                }
+
+                @Override
+                public Mapper.Builder mapper() {
+                    throw new UnsupportedOperationException();
+                }
+
+                @Override
+                public void writeGraph(final String file) throws IOException {
+                    lastWriteLocation = file;
+                    final Path p = new File(file).toPath();
+                    targetExistedOnWriteEntry = Files.isRegularFile(p);
+                    if (deleteTargetWithoutWriting) {
+                        Files.deleteIfExists(p);
+                        return;
+                    }
+                    if (failOnWrite) {
+                        Files.write(p, "partial-corrupt".getBytes(StandardCharsets.UTF_8));
+                        throw new IOException("Simulated writeGraph failure");
+                    }
+                    // Delete and recreate so a brand-new inode with default permissions is written,
+                    // verifying saveCustomFormat() explicitly restores the original file permissions.
+                    Files.deleteIfExists(p);
+                    Files.write(p, writePayload.getBytes(StandardCharsets.UTF_8));
+                }
+
+                @Override
+                public void readGraph(final String file) {
+                    // no-op for test
+                }
+            };
+        }
+
+        @Override
+        public boolean requiresVersion(final Object version) {
+            return false;
+        }
+    }
+
+    private static final class UnregisteredValue {
+    }
+
+    @Test
+    public void shouldPreserveExistingGraphFileWhenCustomIoSaveGraphFails() throws Exception {
+        final File tempDir = TestHelper.makeTestDataPath(TinkerGraphTest.class, "tinkerpop-3326-custom-io");
+        final Path graphPath = new File(tempDir, "graph.custom").toPath();
+        Files.deleteIfExists(graphPath);
+        cleanTmpFiles(tempDir);
+
+        final String originalContent = "original-saved-graph-data";
+        Files.write(graphPath, originalContent.getBytes(StandardCharsets.UTF_8));
+        final boolean posix = FileSystems.getDefault().supportedFileAttributeViews().contains("posix");
+        final Set<PosixFilePermission> expectedPerms = PosixFilePermissions.fromString("rw-r-----");
+        if (posix) {
+            Files.setPosixFilePermissions(graphPath, expectedPerms);
+        }
+
+        ConfigurableCustomIoBuilder.lastWriteLocation = null;
+        ConfigurableCustomIoBuilder.targetExistedOnWriteEntry = false;
+        ConfigurableCustomIoBuilder.failOnWrite = true;
+        ConfigurableCustomIoBuilder.deleteTargetWithoutWriting = false;
+        final BaseConfiguration conf = new BaseConfiguration();
+        conf.setProperty(TinkerGraph.GREMLIN_TINKERGRAPH_GRAPH_LOCATION, graphPath.toAbsolutePath().toString());
+        conf.setProperty(TinkerGraph.GREMLIN_TINKERGRAPH_GRAPH_FORMAT, ConfigurableCustomIoBuilder.class.getName());
+
+        try {
+            final TinkerGraph graph = TinkerGraph.open(conf);
+            graph.addVertex(T.id, 1, "name", "marko");
+            final RuntimeException ex = assertThrows(RuntimeException.class, graph::close);
+            assertThat(ex.getMessage(), containsString("Could not save graph"));
+            assertNotNull(ex.getCause());
+        } finally {
+            ConfigurableCustomIoBuilder.failOnWrite = false;
+        }
+
+        assertEquals(graphPath.toAbsolutePath().toString(), ConfigurableCustomIoBuilder.lastWriteLocation);
+        assertTrue("Existing target file should remain on disk until custom Io writes",
+                ConfigurableCustomIoBuilder.targetExistedOnWriteEntry);
+        assertTrue("Existing graph file should be restored when custom Io writeGraph fails", Files.exists(graphPath));
+        assertEquals(originalContent, new String(Files.readAllBytes(graphPath), StandardCharsets.UTF_8));
+        if (posix) {
+            assertEquals(expectedPerms, Files.getPosixFilePermissions(graphPath));
+        }
+        assertNoTmpFiles(tempDir);
+    }
+
+    @Test
+    public void shouldPreserveFilePermissionsWhenCustomIoOverwritesSavedGraph() throws Exception {
+        final File tempDir = TestHelper.makeTestDataPath(TinkerGraphTest.class, "tinkerpop-3326-custom-io-ok");
+        final Path graphPath = new File(tempDir, "graph.custom").toPath();
+        Files.deleteIfExists(graphPath);
+        cleanTmpFiles(tempDir);
+
+        Files.write(graphPath, "original-saved-graph-data".getBytes(StandardCharsets.UTF_8));
+        final boolean posix = FileSystems.getDefault().supportedFileAttributeViews().contains("posix");
+        final Set<PosixFilePermission> expectedPerms = PosixFilePermissions.fromString("rw-r-----");
+        if (posix) {
+            Files.setPosixFilePermissions(graphPath, expectedPerms);
+        }
+
+        ConfigurableCustomIoBuilder.lastWriteLocation = null;
+        ConfigurableCustomIoBuilder.targetExistedOnWriteEntry = false;
+        ConfigurableCustomIoBuilder.failOnWrite = false;
+        ConfigurableCustomIoBuilder.deleteTargetWithoutWriting = false;
+        ConfigurableCustomIoBuilder.writePayload = "updated-custom-graph-data";
+        final BaseConfiguration conf = new BaseConfiguration();
+        conf.setProperty(TinkerGraph.GREMLIN_TINKERGRAPH_GRAPH_LOCATION, graphPath.toAbsolutePath().toString());
+        conf.setProperty(TinkerGraph.GREMLIN_TINKERGRAPH_GRAPH_FORMAT, ConfigurableCustomIoBuilder.class.getName());
+
+        try (final TinkerGraph graph = TinkerGraph.open(conf)) {
+            graph.addVertex(T.id, 1, "name", "marko");
+        }
+
+        assertEquals(graphPath.toAbsolutePath().toString(), ConfigurableCustomIoBuilder.lastWriteLocation);
+        assertTrue("Existing target file should remain on disk until custom Io writes",
+                ConfigurableCustomIoBuilder.targetExistedOnWriteEntry);
+        assertEquals("updated-custom-graph-data", new String(Files.readAllBytes(graphPath), StandardCharsets.UTF_8));
+        if (posix) {
+            assertEquals(expectedPerms, Files.getPosixFilePermissions(graphPath));
+        }
+        assertNoTmpFiles(tempDir);
+    }
+
+    @Test
+    public void shouldRestoreBackupWhenCustomIoDeletesTargetWithoutWriting() throws Exception {
+        final File tempDir = TestHelper.makeTestDataPath(TinkerGraphTest.class, "tinkerpop-3326-custom-io-missing");
+        final Path graphPath = new File(tempDir, "graph.custom").toPath();
+        Files.deleteIfExists(graphPath);
+        cleanTmpFiles(tempDir);
+
+        final String originalContent = "original-saved-graph-data";
+        Files.write(graphPath, originalContent.getBytes(StandardCharsets.UTF_8));
+        final boolean posix = FileSystems.getDefault().supportedFileAttributeViews().contains("posix");
+        final Set<PosixFilePermission> expectedPerms = PosixFilePermissions.fromString("rw-r-----");
+        if (posix) {
+            Files.setPosixFilePermissions(graphPath, expectedPerms);
+        }
+
+        ConfigurableCustomIoBuilder.lastWriteLocation = null;
+        ConfigurableCustomIoBuilder.targetExistedOnWriteEntry = false;
+        ConfigurableCustomIoBuilder.failOnWrite = false;
+        ConfigurableCustomIoBuilder.deleteTargetWithoutWriting = true;
+        final BaseConfiguration conf = new BaseConfiguration();
+        conf.setProperty(TinkerGraph.GREMLIN_TINKERGRAPH_GRAPH_LOCATION, graphPath.toAbsolutePath().toString());
+        conf.setProperty(TinkerGraph.GREMLIN_TINKERGRAPH_GRAPH_FORMAT, ConfigurableCustomIoBuilder.class.getName());
+
+        try (final TinkerGraph graph = TinkerGraph.open(conf)) {
+            graph.addVertex(T.id, 1, "name", "marko");
+        } finally {
+            ConfigurableCustomIoBuilder.deleteTargetWithoutWriting = false;
+        }
+
+        assertTrue(ConfigurableCustomIoBuilder.targetExistedOnWriteEntry);
+        assertTrue("Backup should be restored if custom Io removes target without writing a replacement", Files.exists(graphPath));
+        assertEquals(originalContent, new String(Files.readAllBytes(graphPath), StandardCharsets.UTF_8));
+        if (posix) {
+            assertEquals(expectedPerms, Files.getPosixFilePermissions(graphPath));
+        }
+        assertNoTmpFiles(tempDir);
+    }
+
+    @Test
+    public void shouldPreserveExistingGraphFileWhenBuiltInSaveGraphFails() throws Exception {
+        final File tempDir = TestHelper.makeTestDataPath(TinkerGraphTest.class, "tinkerpop-3326-gryo");
+        final File graphFile = new File(tempDir, "graph.kryo");
+        final Path graphPath = graphFile.toPath();
+        Files.deleteIfExists(graphPath);
+        cleanTmpFiles(tempDir);
+
+        final BaseConfiguration conf = new BaseConfiguration();
+        conf.setProperty(TinkerGraph.GREMLIN_TINKERGRAPH_GRAPH_LOCATION, graphFile.getAbsolutePath());
+        conf.setProperty(TinkerGraph.GREMLIN_TINKERGRAPH_GRAPH_FORMAT, "gryo");
+
+        try (final TinkerGraph graph = TinkerGraph.open(conf)) {
+            graph.addVertex(T.id, 1, "name", "marko");
+            graph.addVertex(T.id, 2, "name", "josh");
+        }
+        assertTrue(graphFile.exists());
+        final boolean posix = FileSystems.getDefault().supportedFileAttributeViews().contains("posix");
+        final Set<PosixFilePermission> expectedPerms = PosixFilePermissions.fromString("rw-r-----");
+        if (posix) {
+            Files.setPosixFilePermissions(graphPath, expectedPerms);
+        }
+
+        final TinkerGraph failingGraph = TinkerGraph.open(conf);
+        failingGraph.addVertex(T.id, 3, "bad", new UnregisteredValue());
+        final RuntimeException ex = assertThrows(RuntimeException.class, failingGraph::close);
+        assertThat(ex.getMessage(), containsString("Could not save graph"));
+        assertNotNull(ex.getCause());
+
+        assertTrue("Existing graph file should not be deleted when save fails", graphFile.exists());
+        if (posix) {
+            assertEquals(expectedPerms, Files.getPosixFilePermissions(graphPath));
+        }
+        assertNoTmpFiles(tempDir);
+
+        try (final TinkerGraph reopened = TinkerGraph.open(conf)) {
+            assertEquals(2L, reopened.traversal().V().count().next().longValue());
+            assertEquals("marko", reopened.traversal().V(1).values("name").next());
+            assertEquals("josh", reopened.traversal().V(2).values("name").next());
+        }
+    }
+
+    @Test
+    public void shouldUseDefaultPermissionsOnFirstSaveAndPreserveCustomPermissionsOnOverwrite() throws Exception {
+        final File tempDir = TestHelper.makeTestDataPath(TinkerGraphTest.class, "tinkerpop-3326-perms");
+        final File graphFile = new File(tempDir, "graph.json");
+        final Path graphPath = graphFile.toPath();
+        Files.deleteIfExists(graphPath);
+        cleanTmpFiles(tempDir);
+
+        final BaseConfiguration conf = new BaseConfiguration();
+        conf.setProperty(TinkerGraph.GREMLIN_TINKERGRAPH_GRAPH_LOCATION, graphFile.getAbsolutePath());
+        conf.setProperty(TinkerGraph.GREMLIN_TINKERGRAPH_GRAPH_FORMAT, "graphson");
+
+        try (final TinkerGraph graph = TinkerGraph.open(conf)) {
+            graph.addVertex(T.id, 1, "name", "marko");
+        }
+
+        final boolean posix = FileSystems.getDefault().supportedFileAttributeViews().contains("posix");
+        final Set<PosixFilePermission> expectedPerms = PosixFilePermissions.fromString("rw-r-----");
+        if (posix) {
+            final Path reference = Files.createFile(tempDir.toPath().resolve("reference-" + UUID.randomUUID()));
+            try {
+                assertEquals(Files.getPosixFilePermissions(reference), Files.getPosixFilePermissions(graphPath));
+            } finally {
+                Files.delete(reference);
+            }
+            Files.setPosixFilePermissions(graphPath, expectedPerms);
+        }
+
+        try (final TinkerGraph graph = TinkerGraph.open(conf)) {
+            graph.addVertex(T.id, 2, "name", "josh");
+        }
+
+        if (posix) {
+            assertEquals(expectedPerms, Files.getPosixFilePermissions(graphPath));
+        }
+        assertNoTmpFiles(tempDir);
+
+        try (final TinkerGraph reopened = TinkerGraph.open(conf)) {
+            assertEquals(2L, reopened.traversal().V().count().next().longValue());
+            assertEquals("marko", reopened.traversal().V(1).values("name").next());
+            assertEquals("josh", reopened.traversal().V(2).values("name").next());
+        }
+    }
+
+    private static void cleanTmpFiles(final File dir) throws IOException {
+        final File[] staleTemps = dir.listFiles((d, name) -> name.endsWith(".tmp"));
+        if (staleTemps != null) {
+            for (final File staleTemp : staleTemps) {
+                Files.deleteIfExists(staleTemp.toPath());
+            }
+        }
+    }
+
+    private static void assertNoTmpFiles(final File dir) {
+        final String[] leftovers = dir.list((d, name) -> name.endsWith(".tmp"));
+        assertEquals(0, leftovers == null ? 0 : leftovers.length);
     }
 }
