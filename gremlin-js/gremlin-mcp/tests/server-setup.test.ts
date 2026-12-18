@@ -67,7 +67,7 @@ describe('createMcpServer', () => {
       const { tools } = await client.listTools();
       expect(tools.map(t => t.name).sort()).toEqual(ALL_TOOLS);
       expect([...registered].sort()).toEqual(ALL_TOOLS);
-      expect(client.getInstructions()).toBeUndefined();
+      expect(client.getInstructions()).toBeDefined();
     } finally {
       await client.close();
     }
@@ -89,7 +89,7 @@ describe('createMcpServer', () => {
       ];
       expect(tools.map(t => t.name).sort()).toEqual(expected);
       expect([...registered].sort()).toEqual(expected);
-      expect(client.getInstructions()).toBeUndefined();
+      expect(client.getInstructions()).toBeDefined();
     } finally {
       await client.close();
     }
