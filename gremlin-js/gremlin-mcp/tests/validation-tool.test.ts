@@ -106,6 +106,39 @@ describe('validate_gremlin_query registration', () => {
     });
   });
 
+  it('reports a query with more than one traversal as unverified', async () => {
+    await withClient({ endpoint: false }, async client => {
+      const response = await client.callTool({
+        name: TOOL,
+        arguments: { query: 'g.V().count()\ng.E().count()' },
+      });
+      const result = JSON.parse(textOf(response));
+      expect(result.result).toBe('unverified');
+      expect(result.syntax).toMatchObject({ valid: true, traversals: 2 });
+      expect(result.unverified).toContainEqual({
+        what: 'traversals',
+        reason:
+          'the query holds 2 traversals, and a server may return the result of the last one only',
+      });
+      expect(result.summary).toContain(
+        'Unverified: the query holds 2 traversals, and a server may return the result of the last one only. ' +
+          'Send one traversal per query.'
+      );
+    });
+  });
+
+  it('reports a single traversal after a line comment as no_problems_found', async () => {
+    await withClient({ endpoint: false }, async client => {
+      const response = await client.callTool({
+        name: TOOL,
+        arguments: { query: '// count them\ng.V().count()' },
+      });
+      const result = JSON.parse(textOf(response));
+      expect(result.result).toBe('no_problems_found');
+      expect(result.read_only).toBe('yes');
+    });
+  });
+
   it('answers an unexpected exception in the schema check with a tool error', async () => {
     const throwingSchema = {
       edge_patterns: [],

@@ -29,6 +29,7 @@ import {
   LABELS_AND_KEYS,
   NO_TRAVERSAL,
   sideEffectsEntry,
+  traversalsEntry,
   type SchemaUse,
   type SyntaxReport,
   type ValidationResult,
@@ -149,6 +150,9 @@ export function validateQuery<R>(
     }
     if (unknownEffects.length > 0) {
       unverified.push(sideEffectsEntry(unknownEffects));
+    }
+    if (walk.traversals > 1) {
+      unverified.push(traversalsEntry(walk.traversals));
     }
 
     return buildResult({

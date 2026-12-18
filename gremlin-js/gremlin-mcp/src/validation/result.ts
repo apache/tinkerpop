@@ -110,15 +110,24 @@ export const NO_TRAVERSAL: NoTraversalProblem = {
 export const LABELS_AND_KEYS = 'labels and property keys';
 const VALUE_TYPES = 'value types';
 const SIDE_EFFECTS = 'side effects';
+const TRAVERSALS = 'traversals';
 
 /** Unverified entries that concern no single name. */
-const NOT_ABOUT_A_NAME = new Set([LABELS_AND_KEYS, VALUE_TYPES, SIDE_EFFECTS]);
+const NOT_ABOUT_A_NAME = new Set([LABELS_AND_KEYS, VALUE_TYPES, SIDE_EFFECTS, TRAVERSALS]);
 
 /** The unverified entry for steps whose effects cannot be determined statically. */
 export function sideEffectsEntry(steps: readonly string[]): SchemaEntry {
   return {
     what: SIDE_EFFECTS,
     reason: `the effects of ${steps.join(', ')} cannot be determined statically`,
+  };
+}
+
+/** The unverified entry for a query that holds more than one traversal. */
+export function traversalsEntry(traversals: number): SchemaEntry {
+  return {
+    what: TRAVERSALS,
+    reason: `the query holds ${traversals} traversals, and a server may return the result of the last one only`,
   };
 }
 
@@ -258,9 +267,12 @@ function unverifiedLine(entry: SchemaEntry, schema: SchemaUse, refresh: boolean)
   }
   if (entry.what === VALUE_TYPES) {
     return (
-      `Unverified: ${entry.count} value(s) are not checked against property types; ` +
-      "the schema does not record TinkerPop types. Check that each value has the property's type."
+      `Unverified: ${entry.count} value(s) are not checked against property or id types; ` +
+      'the schema does not record TinkerPop types. Check that each value has the type of its property or id.'
     );
+  }
+  if (entry.what === TRAVERSALS) {
+    return `Unverified: ${entry.reason}. Send one traversal per query.`;
   }
   if (entry.what === SIDE_EFFECTS) {
     return `Unverified: ${entry.reason}. Do not run it just to test it.`;
