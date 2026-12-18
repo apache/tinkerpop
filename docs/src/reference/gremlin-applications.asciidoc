@@ -130,13 +130,13 @@ following table outlines the most commonly used commands:
 [width="100%",cols="3,^2,10",options="header"]
 |=========================================================
 |Command |Alias |Description
-|:help |:h |Displays the list of commands and descriptions. Help for a single command is displayed with `:help /name`, as in `:help /plugin`, or by following the command with `--help`.
+|:help |:h |Displays the list of command names. `:help -i` lists each command with a short description. Help for a single command, including its arguments, is displayed with `:help /name`, as in `:help /plugin`, or by following the command with `--help`.
 |:exit |:x, :q |Ends the Console session.
 |:cls |:C |Clears the screen of the Console. `:clear` does the same.
-|:load |:l |Loads a file and executes its contents in the Console.
+|:load |:l |Loads a file and executes its contents in the Console, as in `:load <file>`.
 |:history |:H |Lists the statements entered so far. `:history -s <n>` executes the statement numbered `<n>` again.
-|:install | |Imports a Maven library and its dependencies into the Console.
-|:uninstall | |Removes a Maven library and its dependencies. A restart of the console is required for removal to fully take effect.
+|:install | |Imports a Maven library and its dependencies into the Console, as in `:install <group> <module> <version>`.
+|:uninstall | |Removes a Maven library and its dependencies, as in `:uninstall <module>`. A restart of the console is required for removal to fully take effect.
 |:plugin |:pin |Plugin management functions to list, activate and deactivate available plugins.
 |:set | |Sets or lists Console preferences, as described in <<console-preferences,Console Preferences>>.
 |=========================================================
@@ -152,22 +152,31 @@ that process. It is an "attempt" in the sense that the long running process is o
 the user and must respond to it (as with any call to `interrupt()` on a `Thread`). A `Traversal` will typically respond
 to such requests as do most commands.
 
+The Console displays no more than `max-iteration` results for a statement, which is 100 by default (see
+<<console-preferences,Console Preferences>>), so a short iteration finishes before there is a chance to interrupt it.
+The following example raises that limit first and then iterates a long stream, pressing `ctrl+c` part way through.
+The point at which the output stops depends on when `ctrl+c` is pressed. Console preferences persist between sessions,
+so the example ends by restoring the default limit.
+
 [source,text]
 ----
-gremlin> java.util.stream.IntStream.range(0, 1000).iterator()
+gremlin> :set max-iteration 10000000
+==>null
+gremlin> java.util.stream.IntStream.range(0, 10000000).iterator()
 ==>0
 ==>1
 ==>2
 ==>3
 ==>4
 ...
-==>348
-==>349
-==>350
-==>351
-==>352
+==>103854
+==>103855
+==>103856
+==>103857
+==>103858
 Execution interrupted by ctrl+c
-gremlin>
+gremlin> :set max-iteration 100
+==>null
 ----
 
 [[console-preferences]]
