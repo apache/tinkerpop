@@ -18,7 +18,7 @@ under the License.
 ////
 === Input/Output Formats
 
-image:adjacency-list.png[width=300,float=right] Hadoop-Gremlin provides various I/O formats -- i.e. Hadoop
+image:adjacency-list.png[width=300,float=right] Spark-Gremlin provides various I/O formats -- i.e. Hadoop
 `InputFormat` and `OutputFormat`. All of the formats make use of an link:http://en.wikipedia.org/wiki/Adjacency_list[adjacency list]
 representation of the graph where each "row" represents a single vertex, its properties, and its incoming and
 outgoing edges.
@@ -67,7 +67,7 @@ The data below represents an adjacency list representation of the classic Tinker
 
 `ScriptInputFormat` and `ScriptOutputFormat` take an arbitrary script and use that script to either read or write
 `Vertex` objects, respectively. This can be considered the most general `InputFormat`/`OutputFormat` possible in that
-Hadoop-Gremlin uses the user provided script for all reading/writing.
+Spark-Gremlin uses the user provided script for all reading/writing.
 
 ===== ScriptInputFormat
 
@@ -85,7 +85,7 @@ labeled `knows`, connects the current vertex `1` with vertex `2` and has a prope
 
 There is no corresponding `InputFormat` that can parse this particular file (or some adjacency list variant of it).
 As such, `ScriptInputFormat` can be used. With `ScriptInputFormat` a script is stored in HDFS and leveraged by each
-mapper in the Hadoop job. The script must have the following method defined:
+Spark task that reads a part of the input. The script must have the following method defined:
 
 [source,groovy]
 def parse(String line) { ... }
@@ -143,10 +143,10 @@ def stringify(vertex) {
 
 
 
-[llms-summary="Hadoop-Gremlin's Storage API for inspecting OLAP input and output: FileSystemStorage for HDFS and the local file system, and SparkContextStorage for persisted Spark RDDs."]
+[llms-summary="Spark-Gremlin's Storage API for inspecting OLAP input and output: FileSystemStorage for HDFS and the local file system, and SparkContextStorage for persisted Spark RDDs."]
 === Storage Systems
 
-Hadoop-Gremlin provides two implementations of the `Storage` API:
+Spark-Gremlin provides two implementations of the `Storage` API:
 
 * `FileSystemStorage`: Access HDFS and local file system data.
 * `SparkContextStorage`: Access Spark persisted RDD data.

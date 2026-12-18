@@ -18,9 +18,9 @@ under the License.
 ////
 
 anchor:gremlin-variants[]
-// This book exercises only remote driver connections, but its predecessors leave Spark/Hadoop
-// plugins active. Exclude both to restart the console with a clean classpath.
-[gremlin-docs-plugins-exclude="spark-gremlin,hadoop-gremlin"]
+// This book exercises only remote driver connections, but its predecessors leave the Spark plugin
+// active. Exclude it to restart the console with a clean classpath.
+[gremlin-docs-plugins-exclude="spark-gremlin"]
 [[gremlin-drivers-variants]]
 [llms-summary="How Gremlin is embedded in host programming languages (Java, Groovy, Python, JavaScript, .NET, Go) and how language variants and drivers connect to a remote server."]
 = Gremlin Drivers and Variants
@@ -2122,7 +2122,7 @@ documentation. Those rules apply to application extensions as well as graph-prov
 [[gremlin-java-jpms-limitations]]
 ==== JPMS Limitations
 
-`gremlin-server`, `gremlin-groovy`, `gremlin-console`, `hadoop-gremlin`, `spark-gremlin` and `gremlin-test` have no
+`gremlin-server`, `gremlin-groovy`, `gremlin-console`, `spark-gremlin` and `gremlin-test` have no
 module descriptors and are supported only on the classpath. The same is true of the `gremlin-driver` jar with the
 `shaded` classifier, which carries no module descriptor or `Automatic-Module-Name` and does not run on the module
 path.

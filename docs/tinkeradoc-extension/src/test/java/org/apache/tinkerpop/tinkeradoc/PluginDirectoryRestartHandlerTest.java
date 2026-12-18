@@ -59,14 +59,11 @@ public class PluginDirectoryRestartHandlerTest {
         ext = Files.createDirectories(consoleHome.resolve("ext"));
         disabled = consoleHome.resolve("ext-disabled");
         pluginsTxt = ext.resolve("plugins.txt");
-        // Seed a populated plugin layout with a non-empty plugin dir for each toggleable plugin.
-        for (final String p : Arrays.asList(SPARK, "hadoop-gremlin")) {
-            installPlugin(p);
-        }
+        // Seed a populated plugin layout with a non-empty plugin dir for the toggleable plugin.
+        installPlugin(SPARK);
         Files.write(pluginsTxt, Arrays.asList(
                 "org.apache.tinkerpop.gremlin.tinkergraph.jsr223.TinkerGraphGremlinPlugin",
-                SPARK_CLASS,
-                "org.apache.tinkerpop.gremlin.hadoop.jsr223.HadoopGremlinPlugin"));
+                SPARK_CLASS));
         handler = new PluginDirectoryRestartHandler(consoleHome);
     }
 
@@ -93,29 +90,29 @@ public class PluginDirectoryRestartHandlerTest {
 
     @Test
     public void shouldBeIdempotentWhenExcludingTwice() throws IOException {
-        handler.onRestart(Collections.singletonList("hadoop-gremlin"));
-        // Excluding the same plugin again must not throw, even though ext-disabled/hadoop-gremlin already exists.
-        handler.onRestart(Collections.singletonList("hadoop-gremlin"));
-        assertThat(Files.isDirectory(ext.resolve("hadoop-gremlin")), is(false));
-        assertThat(Files.isDirectory(disabled.resolve("hadoop-gremlin")), is(true));
+        handler.onRestart(Collections.singletonList(SPARK));
+        // Excluding the same plugin again must not throw, even though ext-disabled/spark-gremlin already exists.
+        handler.onRestart(Collections.singletonList(SPARK));
+        assertThat(Files.isDirectory(ext.resolve(SPARK)), is(false));
+        assertThat(Files.isDirectory(disabled.resolve(SPARK)), is(true));
     }
 
     @Test
     public void shouldRecoverFromStaleDisabledDirectoryLeftByInterruptedRun() throws IOException {
-        // Simulate a crashed prior run: a non-empty ext-disabled/hadoop-gremlin exists AND
-        // ext/hadoop-gremlin was re-installed by process-docs.sh, so the plugin is present in
+        // Simulate a crashed prior run: a non-empty ext-disabled/spark-gremlin exists AND
+        // ext/spark-gremlin was re-installed by process-docs.sh, so the plugin is present in
         // BOTH locations.
-        Files.createDirectories(disabled.resolve("hadoop-gremlin").resolve("plugin"));
-        Files.write(disabled.resolve("hadoop-gremlin").resolve("plugin").resolve("stale.jar"),
+        Files.createDirectories(disabled.resolve(SPARK).resolve("plugin"));
+        Files.write(disabled.resolve(SPARK).resolve("plugin").resolve("stale.jar"),
                 "stale".getBytes(StandardCharsets.UTF_8));
 
         // Disabling must not throw (the move target already exists and is non-empty).
-        handler.onRestart(Collections.singletonList("hadoop-gremlin"));
-        assertThat(Files.isDirectory(ext.resolve("hadoop-gremlin")), is(false));
-        assertThat(Files.isDirectory(disabled.resolve("hadoop-gremlin")), is(true));
+        handler.onRestart(Collections.singletonList(SPARK));
+        assertThat(Files.isDirectory(ext.resolve(SPARK)), is(false));
+        assertThat(Files.isDirectory(disabled.resolve(SPARK)), is(true));
         // The authoritative active copy replaced the stale one (no stale.jar remains).
-        assertThat(Files.exists(disabled.resolve("hadoop-gremlin").resolve("plugin").resolve("stale.jar")), is(false));
-        assertThat(Files.exists(disabled.resolve("hadoop-gremlin").resolve("plugin").resolve("hadoop-gremlin.jar")), is(true));
+        assertThat(Files.exists(disabled.resolve(SPARK).resolve("plugin").resolve("stale.jar")), is(false));
+        assertThat(Files.exists(disabled.resolve(SPARK).resolve("plugin").resolve(SPARK + ".jar")), is(true));
     }
 
     @Test

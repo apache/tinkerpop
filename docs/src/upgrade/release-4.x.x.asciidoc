@@ -33,6 +33,16 @@ complete list of all the modifications that are part of this release.
 
 === Upgrading for Users
 
+==== Removal of hadoop-gremlin
+
+The `hadoop-gremlin` module has been removed. The parts of it that `SparkGraphComputer` uses, such as `HadoopGraph`
+and its input and output formats, now ship with `spark-gremlin` under the same package names, so existing properties
+files keep working. Projects that depended on `hadoop-gremlin` should depend on `spark-gremlin` instead, and Gremlin
+Server configuration should list `SparkGremlinPlugin` in place of `HadoopGremlinPlugin`. In the Gremlin Console,
+`tinkerpop.spark` now provides the `hdfs` and `fs` bindings that `tinkerpop.hadoop` used to provide.
+
+See: link:https://lists.apache.org/thread/96gshjnssd8llqhyqyn14qvxy03cysv4[OLAP Changes in TinkerPop 4.x]
+
 === Upgrading for Providers
 
 ==== Graph System Providers

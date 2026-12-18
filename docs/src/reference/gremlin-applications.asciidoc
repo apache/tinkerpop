@@ -239,17 +239,17 @@ gremlin> :plugin use tinkerpop.sugar  <2>
 ==>tinkerpop.sugar activated
 gremlin> :plugin unuse tinkerpop.utilities  <3>
 ==>tinkerpop.utilities deactivated - restart your console for this to take effect
-gremlin> :install org.apache.tinkerpop hadoop-gremlin x.y.z  <4>
-==>Loaded: [org.apache.tinkerpop, hadoop-gremlin, x.y.z] - restart the console to use [tinkerpop.hadoop]
-gremlin> :plugin use tinkerpop.hadoop  <5>
-==>tinkerpop.hadoop will be active after the console restarts
+gremlin> :install org.apache.tinkerpop spark-gremlin x.y.z  <4>
+==>Loaded: [org.apache.tinkerpop, spark-gremlin, x.y.z] - restart the console to use [tinkerpop.spark]
+gremlin> :plugin use tinkerpop.spark  <5>
+==>tinkerpop.spark will be active after the console restarts
 gremlin> :plugin list  <6>
 ==>tinkerpop.remote[active]
 ==>tinkerpop.utilities[active until restart]
 ==>tinkerpop.sugar[active]
 ==>tinkerpop.credentials[inactive]
 ==>tinkerpop.tinkergraph[active]
-==>tinkerpop.hadoop[inactive until restart]
+==>tinkerpop.spark[inactive until restart]
 ----
 
 <1> Show a list of "available" plugins.  The list of "available" plugins is determined by the classes available on
@@ -261,7 +261,7 @@ with the standard Console distribution, `tinkerpop.remote`, `tinkerpop.utilities
 so it remains "active" until the Console is restarted.
 <4> External dependencies that would be useful within the Console are brought in with the `:install` command, which
 takes the Maven coordinates of the dependency.  Any Gremlin plugins that the dependency provides then become available.
-Some plugins, such as `hadoop-gremlin`, require the Console to be restarted before they can be used.
+Some plugins, such as `spark-gremlin`, require the Console to be restarted before they can be used.
 <5> Such a plugin can still be activated with `:plugin use`, but it only becomes "active" once the Console is restarted.
 <6> The plugin list marks the plugins that are `[active]` or `[inactive]` and notes the ones that change on restart
 with `[active until restart]` and `[inactive until restart]`.
@@ -998,11 +998,11 @@ returns:
 The `gremlin-server.sh` file serves multiple purposes.  It can be used to "install" dependencies to the Gremlin
 Server path.  For example, to be able to configure and use other `Graph` implementations, the dependencies must be
 made available to Gremlin Server.  To do this, use the `install` switch and supply the Maven coordinates for the
-dependency to "install".  For example, to use Hadoop in Gremlin Server:
+dependency to "install".  For example, to use Spark in Gremlin Server:
 
 [source,text]
 ----
-bin/gremlin-server.sh install org.apache.tinkerpop hadoop-gremlin x.y.z
+bin/gremlin-server.sh install org.apache.tinkerpop spark-gremlin x.y.z
 ----
 
 This command will "grab" the appropriate dependencies and copy them to the `ext` directory of Gremlin Server, which
@@ -2475,14 +2475,6 @@ graph providers to make it easy to integrate their graph systems into Gremlin Co
 TinkerGraph plugin is installed and activated in the Gremlin Console by default and the sample configurations that
 are supplied with the Gremlin Server distribution include the `TinkerGraphGremlinPlugin` as part of the default setup.
 
-[[hadoop-plugin]]
-=== Hadoop Plugin
-
-image:hadoop-logo-notext.png[width=100,float=left] The Hadoop Plugin installs as part of `hadoop-gremlin` and provides
-a number of imports and utility functions to the environment within which it is used. Those classes and functions
-provide the basis for supporting <<graphcomputer,OLAP based traversals>> with Gremlin. This plugin is defined in
-greater detail in the <<hadoop-gremlin,Hadoop-Gremlin>> section.
-
 [[server-plugin]]
 === Server Plugin
 
@@ -2502,9 +2494,9 @@ of imports that are required for writing Groovy initialization scripts (if Groov
 
 image:spark-logo.png[width=175,float=left] The Spark Plugin installs as part of `spark-gremlin` and provides
 a number of imports and utility functions to the environment within which it is used. Those classes and functions
-provide the basis for supporting <<graphcomputer,OLAP based traversals>> using link:http://spark.apache.org[Spark].
-This plugin is defined in greater detail in the <<sparkgraphcomputer,SparkGraphComputer>> section and is typically
-installed in conjuction with the <<hadoop-plugin,Hadoop-Plugin>>.
+provide the basis for supporting <<graphcomputer,OLAP based traversals>> using link:http://spark.apache.org[Spark],
+including `HadoopGraph` and the `spark`, `hdfs` and `fs` bindings. This plugin is defined in greater detail in the
+<<spark-gremlin,Spark-Gremlin>> section.
 
 [[sugar-plugin]]
 === Sugar Plugin

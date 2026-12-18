@@ -19,16 +19,7 @@ under the License.
 [[sparkgraphcomputer]]
 ==== SparkGraphComputer
 
-[source,xml]
-----
-<dependency>
-   <groupId>org.apache.tinkerpop</groupId>
-   <artifactId>spark-gremlin</artifactId>
-   <version>x.y.z</version>
-</dependency>
-----
-
-image:spark-logo.png[width=175,float=left] link:http://spark.apache.org[Spark] is an Apache Software Foundation
+link:http://spark.apache.org[Spark] is an Apache Software Foundation
 project focused on general-purpose OLAP data processing. Spark provides a hybrid in-memory/disk-based distributed
 computing model that is similar to Hadoop's MapReduce model. Spark maintains a fluent function chaining DSL that is
 arguably easier for developers to work with than native Hadoop MapReduce. Spark-Gremlin provides an implementation of

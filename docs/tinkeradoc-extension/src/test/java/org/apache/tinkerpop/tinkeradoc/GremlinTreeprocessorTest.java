@@ -651,7 +651,7 @@ public class GremlinTreeprocessorTest {
     public void shouldResetSectionExclusionWithEmptyAttributeWithinOneDocument() {
         // Mirrors the reference book: gremlin-variants excludes spark/hadoop for its driver-only
         // examples, then implementations-hadoop-start must explicitly reset with an empty
-        // exclude list so hadoop-gremlin (and the hdfs binding it provides) is re-enabled.
+        // exclude list so spark-gremlin (and the hdfs binding it provides) is re-enabled.
         final List<List<String>> restartCalls = new ArrayList<>();
         final ConsoleRestartHandler handler = restartCalls::add;
         final RecordingExecutor executor = new RecordingExecutor("==>v[1]");

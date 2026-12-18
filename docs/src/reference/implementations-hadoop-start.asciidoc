@@ -16,37 +16,38 @@ KIND, either express or implied.  See the License for the
 specific language governing permissions and limitations
 under the License.
 ////
-// Re-includes spark-gremlin and hadoop-gremlin, which gremlin-variants.asciidoc excluded for its
-// driver-only examples: an empty exclude list resets the console to every plugin enabled.
+// Re-includes spark-gremlin, which gremlin-variants.asciidoc excluded for its driver-only examples: an empty
+// exclude list resets the console to every plugin enabled.
 [gremlin-docs-plugins-exclude=""]
-[[hadoop-gremlin]]
-[llms-summary="Running Gremlin OLAP over Hadoop: HadoopGraph, graph input/output formats, and executing traversals with SparkGraphComputer."]
-== Hadoop-Gremlin
+[[spark-gremlin]]
+[llms-summary="Running Gremlin OLAP with spark-gremlin: HadoopGraph, graph input/output formats, and executing traversals with SparkGraphComputer."]
+== Spark-Gremlin
 
 [source,xml]
 ----
 <dependency>
    <groupId>org.apache.tinkerpop</groupId>
-   <artifactId>hadoop-gremlin</artifactId>
+   <artifactId>spark-gremlin</artifactId>
    <version>x.y.z</version>
 </dependency>
 ----
 
-image:hadoop-logo-notext.png[width=100,float=left] link:http://hadoop.apache.org/[Hadoop] is a distributed
-computing framework that is used to process data represented across a multi-machine compute cluster. When the
-data in the Hadoop cluster represents a TinkerPop graph, then Hadoop-Gremlin can be used to process the graph
-using both TinkerPop's OLTP and OLAP graph computing models.
+image:spark-logo.png[width=175,float=left] Spark-Gremlin processes a TinkerPop graph stored in files with
+link:http://spark.apache.org[Apache Spark]. The graph is represented by `HadoopGraph`, a read-only `Graph` whose
+data lives in files on any file system that link:http://hadoop.apache.org/[Apache Hadoop] can read, such as the
+local file system or HDFS. `HadoopGraph` supports TinkerPop's OLTP model for inspecting the data and its OLAP
+model through `SparkGraphComputer`.
 
-IMPORTANT: This section assumes that the user has a Hadoop 3.x cluster functioning. For more information on getting
-started with Hadoop, please see the
+IMPORTANT: Running on a cluster assumes a functioning Spark installation and, when reading from HDFS, a functioning
+Hadoop 3.x cluster. For more information, see the Spark
+link:http://spark.apache.org/docs/latest/quick-start.html[Quick Start] and the Hadoop
 link:http://hadoop.apache.org/docs/r3.3.1/hadoop-project-dist/hadoop-common/SingleCluster.html[Single Node Setup]
-tutorial. Moreover, if using `SparkGraphComputer` it is advisable that the reader also
-familiarize their self with and Spark (link:http://spark.apache.org/docs/latest/quick-start.html[Quick Start]).
+tutorial.
 
-=== Installing Hadoop-Gremlin
+=== Installing Spark-Gremlin
 
-If using <<gremlin-console,Gremlin Console>>, it is important to install the Hadoop-Gremlin plugin. Note that
-Hadoop-Gremlin requires a Gremlin Console restart after installing.
+If using <<gremlin-console,Gremlin Console>>, it is important to install the Spark-Gremlin plugin. Note that
+Spark-Gremlin requires a Gremlin Console restart after installing.
 
 [source,text]
 ----
@@ -58,8 +59,8 @@ $ bin/gremlin.sh
 plugin activated: tinkerpop.server
 plugin activated: tinkerpop.utilities
 plugin activated: tinkerpop.tinkergraph
-gremlin> :install org.apache.tinkerpop hadoop-gremlin x.y.z
-==>loaded: [org.apache.tinkerpop, hadoop-gremlin, x.y.z] - restart the console to use [tinkerpop.hadoop]
+gremlin> :install org.apache.tinkerpop spark-gremlin x.y.z
+==>Loaded: [org.apache.tinkerpop, spark-gremlin, x.y.z] - restart the console to use [tinkerpop.spark]
 gremlin> :q
 $ bin/gremlin.sh
 
@@ -69,10 +70,14 @@ $ bin/gremlin.sh
 plugin activated: tinkerpop.server
 plugin activated: tinkerpop.utilities
 plugin activated: tinkerpop.tinkergraph
-gremlin> :plugin use tinkerpop.hadoop
-==>tinkerpop.hadoop activated
+gremlin> :plugin use tinkerpop.spark
+==>tinkerpop.spark activated
 gremlin>
 ----
+
+The `tinkerpop.spark` plugin provides three bindings: `spark` for persisted Spark RDDs, `hdfs` for the default
+Hadoop file system and `fs` for the local file system (see <<_storage_systems,Storage Systems>>). If the Hadoop
+configuration cannot be used to open a file system, the plugin logs a warning and leaves out `hdfs` and `fs`.
 
 It is important that the `CLASSPATH` environmental variable references `HADOOP_CONF_DIR` and that the configuration
 files in `HADOOP_CONF_DIR` contain references to a live Hadoop cluster. It is easy to verify a proper configuration
@@ -92,7 +97,8 @@ distributed cache (link:http://hadoop.apache.org/docs/x.y.z/hadoop-yarn/hadoop-y
 Note that the locations in `HADOOP_GREMLIN_LIBS` can be colon-separated (`:`) and all jars from all locations will
 be loaded into the cluster. Locations can be local paths (e.g. `/path/to/libs`), but may also be prefixed with a file
 scheme to reference files or directories in different file systems (e.g. `hdfs:///path/to/distributed/libs`).
-Typically, only the jars of the respective `GraphComputer` are required to be loaded.
+Typically, only the Spark-Gremlin jars are required to be loaded, such as those in the Gremlin Console's
+`ext/spark-gremlin/lib` directory.
 
 === Properties Files
 
@@ -115,18 +121,18 @@ spark.executor.memory=1g
 spark.serializer=org.apache.tinkerpop.gremlin.spark.structure.io.gryo.GryoSerializer
 gremlin.spark.persistContext=true
 
-A review of the Hadoop-Gremlin specific properties are provided in the table below. For the respective OLAP
-engines (<<sparkgraphcomputer,`SparkGraphComputer`>> refer to their respective documentation for configuration options.
+A review of the `HadoopGraph` specific properties is provided in the table below. For the configuration options of
+the OLAP engine, see <<sparkgraphcomputer,`SparkGraphComputer`>>.
 
 [width="100%",cols="2,10",options="header"]
 |=========================================================
 |Property |Description
 |gremlin.graph |The class of the graph to construct using GraphFactory.
-|gremlin.hadoop.inputLocation |The location of the input file(s) for Hadoop-Gremlin to read the graph from.
+|gremlin.hadoop.inputLocation |The location of the input file(s) for `HadoopGraph` to read the graph from.
 |gremlin.hadoop.graphReader |The class that the graph input file(s) are read with (e.g. an `InputFormat`).
 |gremlin.hadoop.outputLocation |The location to write the computed HadoopGraph to.
 |gremlin.hadoop.graphWriter |The class that the graph output file(s) are written with (e.g. an `OutputFormat`).
-|gremlin.hadoop.jarsInDistributedCache |Whether to upload the Hadoop-Gremlin jars to a distributed cache (necessary if jars are not on the machines' classpaths).
+|gremlin.hadoop.jarsInDistributedCache |Whether to add the jars found in `HADOOP_GREMLIN_LIBS` to the Spark job (necessary if jars are not on the machines' classpaths). Defaults to `true`.
 |gremlin.hadoop.defaultGraphComputer |The default `GraphComputer` to use when `graph.compute()` is called. This is optional.
 |gremlin.io.trusted |Enables the full OLAP IO behavior, permitting any reader/writer class, `GraphComputer.configure()` key, and the `ScriptInputFormat`/`ScriptOutputFormat` formats. Suits an in-process deployment that does not accept remote traversals. Defaults to `false`. This is optional.
 |gremlin.io.approvedClasses |A comma-separated allow-list of fully-qualified class names a remotely submitted traversal may load (e.g. a custom reader/writer, the Spark vertex-program interceptor, or `ScriptInputFormat`/`ScriptOutputFormat` to permit script IO). Ignored when `gremlin.io.trusted` is `true`. This is optional.
@@ -135,7 +141,7 @@ engines (<<sparkgraphcomputer,`SparkGraphComputer`>> refer to their respective d
 |=========================================================
 
 Along with the properties above, the numerous link:http://hadoop.apache.org/docs/stable/hadoop-project-dist/hadoop-common/core-default.xml[Hadoop specific properties]
-can be added as needed to tune and parameterize the executed Hadoop-Gremlin job on the respective Hadoop cluster.
+can be added as needed to tune and parameterize the job on the respective Hadoop cluster.
 
 IMPORTANT: As the size of the graphs being processed becomes large, it is important to fully understand how the
 underlying OLAP engine (e.g. Spark, etc.) works and understand the numerous parameterizations offered by
@@ -147,7 +153,7 @@ garbage collection issues, etc.
 
 When an OLAP traversal is submitted remotely, the `io()` step and `GraphComputer.configure(key, value)` let that
 traversal introduce classes and configuration keys into the graph configuration. By default a remotely submitted
-traversal may use the built-in `gryo` and `graphson` formats together with the configuration keys Hadoop-Gremlin needs
+traversal may use the built-in `gryo` and `graphson` formats together with the configuration keys Spark-Gremlin needs
 for normal execution. Any other reader or writer class, the `ScriptInputFormat` and `ScriptOutputFormat` formats, and
 any additional `io().with(key, value)` or `GraphComputer.configure(key, value)` key are applied only when they have
 been approved in the graph configuration. A class or key that has not been approved is rejected rather than loaded or
@@ -162,14 +168,14 @@ configuration surfaces, so approving a key on one does not approve it on the oth
 `true` enables all of this configuration at once and suits an in-process deployment that does not accept remote
 traversals.
 
-These lists are meant for genuine tuning keys. The keys Hadoop-Gremlin sets for itself from the traversal or the graph
+These lists are meant for genuine tuning keys. The keys Spark-Gremlin sets for itself from the traversal or the graph
 properties file (`gremlin.hadoop.graphReader`, `gremlin.hadoop.graphWriter`, `gremlin.hadoop.graphFilter`,
 `gremlin.hadoop.defaultGraphComputer`, `gremlin.vertexProgram`, and `gremlin.mapReduce`) are managed by the framework
 and do not need to be added to them. The typed fluent setters on `SparkGraphComputer` such as `master(...)`,
 `serializer(...)`, `sparkKryoRegistrator(...)`, and `persistContext(...)` are called from embedded code and are
 unaffected by these lists.
 
-=== OLTP Hadoop-Gremlin
+=== OLTP with HadoopGraph
 
 image:hadoop-pipes.png[width=180,float=left] It is possible to execute OLTP operations over a `HadoopGraph`.
 However, realize that the underlying HDFS files are not random access and thus, to retrieve a vertex, a linear scan
@@ -191,50 +197,20 @@ g.V().out().out().values('name')
 g.V().group().by{it.value('name')[1]}.by('name').next()
 ----
 
-=== OLAP Hadoop-Gremlin
+=== OLAP with SparkGraphComputer
 
-image:hadoop-furnace.png[width=180,float=left] Hadoop-Gremlin was designed to execute OLAP operations via
-`GraphComputer`. The OLTP examples presented previously are reproduced below, but using `TraversalVertexProgram`
-for the execution of the Gremlin traversal.
-
-A `Graph` in TinkerPop can support any number of `GraphComputer` implementations. Out of the box, Hadoop-Gremlin
-supports the following two implementations.
-
-* <<sparkgraphcomputer,`SparkGraphComputer`>>: Leverages Apache Spark to execute TinkerPop OLAP computations.
-** The graph may fit within the total RAM of the cluster (supports larger graphs). Message passing is coordinated via
-Spark map/reduce/join operations on in-memory and disk-cached data (average speed traversals).
+image:hadoop-furnace.png[width=180,float=left] `HadoopGraph` was designed to execute OLAP operations via
+`GraphComputer`, and `SparkGraphComputer` is the `GraphComputer` that Spark-Gremlin provides for it. It leverages Apache Spark to execute TinkerPop OLAP
+computations. The graph may fit within the total RAM of the cluster (supports larger graphs). Message passing is
+coordinated via Spark map/reduce/join operations on in-memory and disk-cached data. The OLTP examples presented
+previously are reproduced in the next section, but using `TraversalVertexProgram` for the execution of the Gremlin
+traversal.
 
 TIP: image:gremlin-sugar.png[width=50,float=left] For those wanting to use the <<sugar-plugin,SugarPlugin>> with
 their traversals, do `:plugin use tinkerpop.sugar` at the start of the Gremlin Console session if it is not already
 activated.
 
-[source,text]
-----
-$ bin/gremlin.sh
+WARNING: Hadoop and Spark depend on many of the same libraries (e.g. ZooKeeper, Snappy, Netty, Guava, etc.), but
+often not on the same versions of them. As such, it may be necessary to manually clean up dependency conflicts between
+Spark-Gremlin and other plugins installed in the Gremlin Console.
 
-         \,,,/
-         (o o)
------oOOo-(4)-oOOo-----
-plugin activated: tinkerpop.server
-plugin activated: tinkerpop.utilities
-plugin activated: tinkerpop.tinkergraph
-plugin activated: tinkerpop.hadoop
-gremlin> :install org.apache.tinkerpop spark-gremlin x.y.z
-==>loaded: [org.apache.tinkerpop, spark-gremlin, x.y.z] - restart the console to use [tinkerpop.spark]
-gremlin> :q
-$ bin/gremlin.sh
-
-         \,,,/
-         (o o)
------oOOo-(4)-oOOo-----
-plugin activated: tinkerpop.server
-plugin activated: tinkerpop.utilities
-plugin activated: tinkerpop.tinkergraph
-plugin activated: tinkerpop.hadoop
-gremlin> :plugin use tinkerpop.spark
-==>tinkerpop.spark activated
-----
-
-WARNING: Hadoop and Spark all depend on many of the same libraries (e.g. ZooKeeper, Snappy, Netty, Guava,
-etc.). Unfortunately, typically these dependencies are not to the same versions of the respective libraries. As such,
-it is may be necessary to manually cleanup dependency conflicts among different plugins.

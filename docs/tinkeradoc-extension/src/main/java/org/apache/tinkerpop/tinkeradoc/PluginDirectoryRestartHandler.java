@@ -46,7 +46,6 @@ final class PluginDirectoryRestartHandler implements ConsoleRestartHandler {
     /** Toggleable plugin directory -> activation class written to ext/plugins.txt. */
     private static final Map<String, String> TOGGLEABLE = Collections.unmodifiableMap(new LinkedHashMap<String, String>() {{
         put("spark-gremlin", "org.apache.tinkerpop.gremlin.spark.jsr223.SparkGremlinPlugin");
-        put("hadoop-gremlin", "org.apache.tinkerpop.gremlin.hadoop.jsr223.HadoopGremlinPlugin");
     }});
 
     private final Path extDir;

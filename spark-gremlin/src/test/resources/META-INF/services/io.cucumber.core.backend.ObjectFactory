@@ -1,1 +1,2 @@
 org.apache.tinkerpop.gremlin.spark.SparkGraphFeatureIntegrateTest$SparkGraphGuiceFactory
+org.apache.tinkerpop.gremlin.hadoop.HadoopGraphFeatureIntegrateTest$HadoopGraphGuiceFactory

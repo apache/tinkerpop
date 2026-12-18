@@ -209,7 +209,7 @@ copy_deps_to_plugin() {
   done
 }
 
-PLUGINS="hadoop-gremlin spark-gremlin"
+PLUGINS="spark-gremlin"
 for plugin in ${PLUGINS}; do
   PLUGIN_DIR="${plugin}/target/${plugin}-${TP_VERSION}-standalone"
   if [ -d "${PLUGIN_DIR}" ]; then
@@ -244,7 +244,6 @@ org.apache.tinkerpop.gremlin.console.jsr223.DriverGremlinPlugin
 org.apache.tinkerpop.gremlin.console.jsr223.UtilitiesGremlinPlugin
 org.apache.tinkerpop.gremlin.tinkergraph.jsr223.TinkerGraphGremlinPlugin
 org.apache.tinkerpop.gremlin.groovy.jsr223.dsl.credential.CredentialGraphGremlinPlugin
-org.apache.tinkerpop.gremlin.hadoop.jsr223.HadoopGremlinPlugin
 org.apache.tinkerpop.gremlin.spark.jsr223.SparkGremlinPlugin
 EOF
 
@@ -306,7 +305,7 @@ if ! port_open 127.0.0.1 8080; then
 fi
 
 # 7. Resolve HADOOP_GREMLIN_LIBS path
-HADOOP_GREMLIN_LIBS="${CONSOLE_HOME}/ext/hadoop-gremlin/lib"
+HADOOP_GREMLIN_LIBS="${CONSOLE_HOME}/ext/spark-gremlin/lib"
 
 # 8. Copy source docs to staging area (replaces old preprocessor copy)
 echo "Copying docs sources to target/postprocess-asciidoc/..."

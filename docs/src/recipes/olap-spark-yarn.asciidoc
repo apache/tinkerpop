@@ -52,8 +52,7 @@ it is to look at the install script at link:https://github.com/apache/tinkerpop/
 and the `start hadoop` section of link:https://github.com/apache/tinkerpop/blob/x.y.z/docker/scripts/build.sh[build.sh].
 
 This recipe assumes that you installed the Gremlin Console with the
-link:https://tinkerpop.apache.org/docs/x.y.z/reference/#spark-plugin[Spark plugin] (the
-link:https://tinkerpop.apache.org/docs/x.y.z/reference/#hadoop-plugin[Hadoop plugin] is optional). Your Hadoop cluster
+link:https://tinkerpop.apache.org/docs/x.y.z/reference/#spark-plugin[Spark plugin]. Your Hadoop cluster
 may have been configured to use file compression, e.g. LZO compression. If so, you need to copy the relevant
 jar (e.g. `hadoop-lzo-*.jar`) to Gremlin Console's `ext/spark-gremlin/lib` folder.
 

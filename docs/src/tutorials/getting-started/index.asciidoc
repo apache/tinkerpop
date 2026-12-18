@@ -528,7 +528,7 @@ Gremlin statement we wrote in the examples above can be executed to run in distr
 The changes required to the code to do this are not in the traversal itself, but in the definition of the
 `TraversalSource`. You can again see why we encourage graph operations to be executed through that class as opposed
 to just using `Graph`. You can read more about these features in this section on
-link:https://tinkerpop.apache.org/docs/x.y.z/reference/#hadoop-gremlin[hadoop-gremlin].
+link:https://tinkerpop.apache.org/docs/x.y.z/reference/#spark-gremlin[spark-gremlin].
 
 TIP: To maintain an abstraction over `Graph` creation, use `GraphFactory.open()` to construct new instances. See
 the documentation for individual `Graph` implementations to learn about the configuration options to provide.

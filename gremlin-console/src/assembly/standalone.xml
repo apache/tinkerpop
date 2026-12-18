@@ -37,7 +37,7 @@ limitations under the License.
             <outputDirectory>/conf</outputDirectory>
         </fileSet>
         <fileSet>
-            <directory>../hadoop-gremlin/conf</directory>
+            <directory>../spark-gremlin/conf</directory>
             <outputDirectory>/conf/hadoop</outputDirectory>
         </fileSet>
         <fileSet>

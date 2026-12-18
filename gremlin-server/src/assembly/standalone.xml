@@ -58,7 +58,7 @@ limitations under the License.
 
     <files>
         <file>
-            <source>../hadoop-gremlin/conf/hadoop-gryo.properties</source>
+            <source>../spark-gremlin/conf/hadoop-gryo.properties</source>
             <outputDirectory>/conf</outputDirectory>
             <filtered>false</filtered>
         </file>
