@@ -34,6 +34,7 @@ import { registerEffectToolHandlers } from './handlers/tools.js';
 import { registerEffectResourceHandlers } from './handlers/resources.js';
 import type { DocsStore } from './docs/store.js';
 import { registerDocsTools } from './docs/tools.js';
+import { buildServerInstructions } from './instructions.js';
 
 /**
  * Lists the tools the server registers: the tools of each group selected with GREMLIN_MCP_TOOLS, without the
@@ -58,7 +59,7 @@ export function registeredTools(
 }
 
 /**
- * Creates the MCP server and registers its tools and resources.
+ * Creates the MCP server with the instructions for its registered tools, and registers its tools and resources.
  *
  * @param config - Application configuration
  * @param runtime - Effect runtime with the Gremlin service
@@ -71,12 +72,16 @@ export function createMcpServer(
   runtime: Runtime.Runtime<GremlinService>,
   docs: DocsStore
 ): { server: McpServer; registered: ReadonlySet<string> } {
-  const server = new McpServer({
-    name: config.server.name,
-    version: config.server.version,
-  });
-
   const registered = registeredTools(config, docs.versions.size > 0);
+  const instructions = buildServerInstructions(registered);
+  const server = new McpServer(
+    {
+      name: config.server.name,
+      version: config.server.version,
+    },
+    instructions === undefined ? undefined : { instructions }
+  );
+
   registerEffectToolHandlers(server, runtime, config, registered);
   registerEffectResourceHandlers(server, runtime, config);
   registerDocsTools(server, docs, registered);
