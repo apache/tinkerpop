@@ -27,6 +27,7 @@
 import { TOOL_NAMES } from '../constants.js';
 import type { SyntaxErrorReport } from './messages.js';
 import type { NewName, SchemaEntry, SchemaProblem } from './schema-check.js';
+import type { ReadOnly } from './side-effects.js';
 
 export type ResultKind = 'problems_found' | 'unverified' | 'no_problems_found';
 
@@ -72,6 +73,17 @@ export interface ValidationResult {
   problems?: Problem[];
   unverified?: SchemaEntry[];
   new_names?: NewName[];
+  read_only?: ReadOnly;
+  known_mutating_steps?: string[];
+  steps_with_unknown_effects?: string[];
+}
+
+/** The side effects of a query whose syntax is valid. */
+export interface SideEffectsReport {
+  readOnly: ReadOnly;
+  mutating: readonly string[];
+  /** The steps with unknown effects followed by the steps in no set of the table. */
+  unknown: readonly string[];
 }
 
 /** Everything the result is built from. */
@@ -85,6 +97,8 @@ export interface ResultInput {
   unverified: readonly SchemaEntry[];
   newNames: readonly NewName[];
   registeredTools: ReadonlySet<string>;
+  /** Present exactly when the syntax is valid. */
+  sideEffects?: SideEffectsReport;
 }
 
 export const NO_TRAVERSAL: NoTraversalProblem = {
@@ -95,9 +109,18 @@ export const NO_TRAVERSAL: NoTraversalProblem = {
 /** The `what` of the entry added when labels and property keys could not be checked. */
 export const LABELS_AND_KEYS = 'labels and property keys';
 const VALUE_TYPES = 'value types';
+const SIDE_EFFECTS = 'side effects';
 
 /** Unverified entries that concern no single name. */
-const NOT_ABOUT_A_NAME = new Set([LABELS_AND_KEYS, VALUE_TYPES]);
+const NOT_ABOUT_A_NAME = new Set([LABELS_AND_KEYS, VALUE_TYPES, SIDE_EFFECTS]);
+
+/** The unverified entry for steps whose effects cannot be determined statically. */
+export function sideEffectsEntry(steps: readonly string[]): SchemaEntry {
+  return {
+    what: SIDE_EFFECTS,
+    reason: `the effects of ${steps.join(', ')} cannot be determined statically`,
+  };
+}
 
 const MAP_KEY_REASON = 'not a property key in the schema';
 const UNFIXED_LABELS_REASON = 'the confirming query may scan every';
@@ -239,6 +262,9 @@ function unverifiedLine(entry: SchemaEntry, schema: SchemaUse, refresh: boolean)
       "the schema does not record TinkerPop types. Check that each value has the property's type."
     );
   }
+  if (entry.what === SIDE_EFFECTS) {
+    return `Unverified: ${entry.reason}. Do not run it just to test it.`;
+  }
   if (entry.what === LABELS_AND_KEYS) {
     return `Unverified: labels and property keys were not checked: ${entry.reason}. ${labelsAndKeysAction(schema, entry.reason, refresh)}`;
   }
@@ -266,6 +292,17 @@ function schemaLine(generatedAt: string | undefined, refresh: boolean): string {
   return refresh
     ? `Schema: checked against the schema ${source}. If the graph changed since, call ${TOOL_NAMES.REFRESH_SCHEMA_CACHE} and validate again.`
     : `Schema: checked against the schema ${source}, which may be up to 5 minutes old. If the graph changed since, validate again after that.`;
+}
+
+function readOnlyLine(sideEffects: SideEffectsReport): string {
+  switch (sideEffects.readOnly) {
+    case 'yes':
+      return 'Read-only: yes.';
+    case 'no':
+      return `Read-only: no (${sideEffects.mutating.join(', ')}). Do not run it just to test it.`;
+    case 'unknown':
+      return `Read-only: unknown (${sideEffects.unknown.join(', ')}). Do not run it just to test it.`;
+  }
 }
 
 /** Drops the optional arrays of an entry that are empty. */
@@ -312,6 +349,9 @@ export function buildResult(input: ResultInput): ValidationResult {
   if (input.schema.used) {
     lines.push(schemaLine(input.schema.generated_at, refresh));
   }
+  if (input.syntax.valid && input.sideEffects) {
+    lines.push(readOnlyLine(input.sideEffects));
+  }
 
   const schema: SchemaReport = input.schema.used
     ? input.schema.generated_at === undefined
@@ -334,6 +374,15 @@ export function buildResult(input: ResultInput): ValidationResult {
   }
   if (input.newNames.length > 0) {
     out.new_names = [...input.newNames];
+  }
+  if (input.syntax.valid && input.sideEffects) {
+    out.read_only = input.sideEffects.readOnly;
+    if (input.sideEffects.readOnly === 'no') {
+      out.known_mutating_steps = [...input.sideEffects.mutating];
+    }
+    if (input.sideEffects.unknown.length > 0) {
+      out.steps_with_unknown_effects = [...input.sideEffects.unknown];
+    }
   }
   return out;
 }

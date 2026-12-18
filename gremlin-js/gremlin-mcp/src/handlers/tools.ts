@@ -207,7 +207,7 @@ function validationToolDescription(endpoint: boolean, registered: ReadonlySet<st
     'The result is problems_found when the query has a syntax error or names a label or key the schema proves ' +
     'wrong. It is unverified when no problem was found but something could not be checked, as the unverified ' +
     'list says. It is no_problems_found when the syntax and every label and key were checked and nothing is ' +
-    'unverified. Line and column are 1-based.';
+    'unverified. read_only says whether every step only reads (yes, no or unknown). Line and column are 1-based.';
   const schemaClause = !endpoint
     ? undefined
     : registered.has(TOOL_NAMES.GET_GRAPH_SCHEMA)
@@ -229,6 +229,19 @@ function registerValidationTool(
 ): void {
   const endpoint = Option.isSome(config.gremlin.endpoint);
   const schemaAccess = createSchemaAccess({ registeredTools: registered });
+  const warnedSteps = new Set<string>();
+  const onUnclassifiedSteps = (steps: readonly string[]) =>
+    Effect.forEach(
+      steps.filter(step => !warnedSteps.has(step)),
+      step =>
+        pipe(
+          Effect.sync(() => warnedSteps.add(step)),
+          Effect.zipRight(
+            Effect.logWarning('Query validation found a step with no known side effects', { step })
+          )
+        ),
+      { discard: true }
+    );
 
   server.registerTool(
     TOOL_NAMES.VALIDATE_GREMLIN_QUERY,
@@ -248,7 +261,12 @@ function registerValidationTool(
       return Effect.runPromise(
         pipe(
           Effect.suspend(() =>
-            validateQuery(query, { endpoint, registeredTools: registered, schemaAccess })
+            validateQuery(query, {
+              endpoint,
+              registeredTools: registered,
+              schemaAccess,
+              onUnclassifiedSteps,
+            })
           ),
           Effect.map(createSuccessResponse),
           Effect.catchAllCause(cause => {

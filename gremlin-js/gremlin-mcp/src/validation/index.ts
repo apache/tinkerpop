@@ -28,6 +28,7 @@ import {
   buildResult,
   LABELS_AND_KEYS,
   NO_TRAVERSAL,
+  sideEffectsEntry,
   type SchemaUse,
   type SyntaxReport,
   type ValidationResult,
@@ -39,6 +40,7 @@ import {
   type SchemaEntry,
 } from './schema-check.js';
 import type { SchemaAccessResult } from './schema-access.js';
+import { classifySideEffects, type SideEffectTable } from './side-effects.js';
 import { walkQuery } from './walk.js';
 
 export type { ValidationResult } from './result.js';
@@ -51,6 +53,10 @@ export interface ValidationDeps<R> {
   readonly registeredTools: ReadonlySet<string>;
   /** The schema read, created once with createSchemaAccess; run only when the schema is needed. */
   readonly schemaAccess: Effect.Effect<SchemaAccessResult, never, R>;
+  /** The side-effect table; the default table when absent. */
+  readonly sideEffectTable?: SideEffectTable;
+  /** Called with the steps of a valid query that are in no set of the side-effect table, when there are any. */
+  readonly onUnclassifiedSteps?: (steps: readonly string[]) => Effect.Effect<void>;
 }
 
 const UNREACHABLE = 'the graph could not be reached';
@@ -99,6 +105,11 @@ export function validateQuery<R>(
       ...(walk.note === undefined ? {} : { note: walk.note }),
     };
     const hasReferences = walk.references.length > 0;
+    const effects = classifySideEffects(parsed, deps.sideEffectTable);
+    if (effects.unclassified.length > 0 && deps.onUnclassifiedSteps) {
+      yield* deps.onUnclassifiedSteps(effects.unclassified);
+    }
+    const unknownEffects = [...new Set([...effects.unknownEffects, ...effects.unclassified])];
 
     let schema: SchemaUse;
     let check: SchemaCheckResult = { problems: [], unverified: [], new_names: [] };
@@ -136,6 +147,9 @@ export function validateQuery<R>(
     if (valueTypes) {
       unverified.push(valueTypes);
     }
+    if (unknownEffects.length > 0) {
+      unverified.push(sideEffectsEntry(unknownEffects));
+    }
 
     return buildResult({
       syntax,
@@ -145,6 +159,11 @@ export function validateQuery<R>(
       unverified,
       newNames: check.new_names,
       registeredTools: deps.registeredTools,
+      sideEffects: {
+        readOnly: effects.readOnly,
+        mutating: effects.mutating,
+        unknown: unknownEffects,
+      },
     });
   });
 }
