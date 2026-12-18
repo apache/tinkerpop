@@ -139,7 +139,7 @@ JSON
 # and both lists are sorted, the only order the upgrade keeps in both. expected.json, outside agents/, records what
 # was written.
 FLUENCY_HOME="$home" FLUENCY_MCP="$mcp" FLUENCY_MCP_COMMAND="$command" FLUENCY_MCP_PACKAGE="$package" \
-FLUENCY_MCP_ENDPOINT="${FLUENCY_GREMLIN_ENDPOINT:-}" FLUENCY_MCP_GROUPS="$groups" FLUENCY_MCP_SELECTED="${selected[*]}" \
+FLUENCY_MCP_ENDPOINT="${FLUENCY_GREMLIN_ENDPOINT:-}" FLUENCY_MCP_GROUPS="$groups" FLUENCY_MCP_SELECTED="${selected[*]-}" \
 node -e '
   const fs = require("fs");
   const e = process.env;
@@ -177,8 +177,9 @@ timeout_cmd=(); [[ -n "${FLUENCY_KIRO_TIMEOUT:-}" ]] && timeout_cmd=(timeout -k 
 # stdout goes to a file rather than a pipeline, so kiro-cli's exit status is kept; the prompt is this script's stdin
 set +e
 # shellcheck disable=SC2086
-KIRO_HOME="$home" "${timeout_cmd[@]}" "$kiro" chat --no-interactive --agent-engine v3 --agent fluency \
-    --model "$MODEL" --output-format stream-json "${mcp_args[@]}" ${FLUENCY_KIRO_ARGS:-} > "$home/out/stream.jsonl"
+# ${a[@]+"${a[@]}"} expands an empty array to nothing; bash before 4.4 reads a bare "${a[@]}" as unbound under set -u
+KIRO_HOME="$home" ${timeout_cmd[@]+"${timeout_cmd[@]}"} "$kiro" chat --no-interactive --agent-engine v3 --agent fluency \
+    --model "$MODEL" --output-format stream-json ${mcp_args[@]+"${mcp_args[@]}"} ${FLUENCY_KIRO_ARGS:-} > "$home/out/stream.jsonl"
 st=$?
 set -e
 
