@@ -167,17 +167,29 @@ describe('read_only in the result', () => {
     expect(result.summary).not.toContain('Read-only:');
   });
 
-  it.each(["g.call('tinker.search')", 'g.withStrategies(ReadOnlyStrategy).V()', 'g.tx().commit()'])(
-    '%s is never no_problems_found',
+  it.each([
+    "g.call('tinker.search')",
+    'g.withStrategies(ReadOnlyStrategy).V()',
+    'g.tx().begin()',
+    'g.tx().commit()',
+    'g.tx().rollback()',
+  ])('%s is unverified', query => {
+    const result = validate(query);
+    expect(result.read_only).toBe('unknown');
+    expect(result.result).toBe('unverified');
+    expect(result.checks.labels_and_keys).not.toBe('partly_verified');
+    expect(result.unverified).toContainEqual(expect.objectContaining({ what: 'side effects' }));
+    expect(result.summary.split('\n').pop()).toMatch(
+      /^Read-only: unknown \(.+\)\. Do not run it just to test it\.$/
+    );
+  });
+
+  it.each(['g.tx().begin()', 'g.tx().commit()', 'g.tx().rollback()'])(
+    '%s is one traversal whose tx effects are unknown',
     query => {
       const result = validate(query);
-      expect(result.read_only).toBe('unknown');
-      expect(result.result).not.toBe('no_problems_found');
-      expect(result.checks.labels_and_keys).not.toBe('partly_verified');
-      expect(result.unverified).toContainEqual(expect.objectContaining({ what: 'side effects' }));
-      expect(result.summary.split('\n').pop()).toMatch(
-        /^Read-only: unknown \(.+\)\. Do not run it just to test it\.$/
-      );
+      expect(result.syntax).toMatchObject({ valid: true, traversals: 1 });
+      expect(result.steps_with_unknown_effects).toEqual(['tx']);
     }
   );
 

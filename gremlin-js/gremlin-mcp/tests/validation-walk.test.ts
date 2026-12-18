@@ -115,11 +115,18 @@ describe('traversal count', () => {
     expect(walk('g.V().count().toString()').traversals).toBe(1);
   });
 
-  it('counts no traversal for a bare source, a transaction or an empty query', () => {
+  it('counts no traversal for a bare source or an empty query', () => {
     expect(walk('g').traversals).toBe(0);
-    expect(walk('g.tx().commit()').traversals).toBe(0);
+    expect(walk('g.withBulk(false)').traversals).toBe(0);
     expect(walk("''").traversals).toBe(0);
   });
+
+  it.each(['g.tx().begin()', 'g.tx().commit()', 'g.tx().rollback()'])(
+    'counts %s as one traversal',
+    query => {
+      expect(walk(query).traversals).toBe(1);
+    }
+  );
 
   it('does not count nested terminated traversals', () => {
     expect(walk("g.V().has('name', g.V(1).values('name').next()).count()").traversals).toBe(1);

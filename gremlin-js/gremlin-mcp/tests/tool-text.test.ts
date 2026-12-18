@@ -128,7 +128,7 @@ const LARGE_SCHEMA: GraphSchema = {
 const QUERIES: readonly string[] = [
   "g.V().hasLabel('employee').values('name')",
   'g.V(',
-  'g.tx().commit()',
+  'g',
   "g.V().hasLabel('labl01').has('serialNumber')",
   "g.V().hasLabel('employee').has('serialNumber')",
   "g.V().hasLabel('employee').has('colour')",
