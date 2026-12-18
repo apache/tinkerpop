@@ -75,7 +75,9 @@ the keys found on a sample of up to 100 elements per label, so a key missing fro
 unverified rather than wrong, together with a read-only query that confirms whether the key exists. A key missing
 from the sample is reported as a problem only when the schema includes per-label counts
 (`GREMLIN_MCP_SCHEMA_INCLUDE_COUNTS=true`; the default is `false`) and they show the sample covered every element of
-the label. Anything else the tool cannot check, such as value types, is listed as unverified with the reason.
+the label. Anything else the tool cannot check, such as the types of property values and ids, is listed as
+unverified with the reason. A query that holds more than one traversal is unverified too, since a server may return
+the result of the last one only.
 
 The `result` field takes one of three values:
 

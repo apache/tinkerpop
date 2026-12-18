@@ -55,13 +55,16 @@ import { createSchemaAccess } from '../validation/schema-access.js';
 // Parameterless tools: strict empty object
 const emptyInputSchema = z.object({}).strict();
 
+// Whitespace and line comments before the first token, which the grammar skips
+const LEADING_SPACE_AND_COMMENTS = /^(?:\s|\/\/[^\r\n]*)*/;
+
 // Run Gremlin Query input
 const runQueryInputSchema = z.object({
   query: z
     .string()
     .min(1, 'The Gremlin query cannot be empty')
     .max(10000, 'The Gremlin query cannot exceed 10,000 characters')
-    .refine(q => q.trim().startsWith('g.'), {
+    .refine(q => q.replace(LEADING_SPACE_AND_COMMENTS, '').startsWith('g.'), {
       message: 'The Gremlin query must start with "g."',
     })
     .describe('The Gremlin query to execute'),
