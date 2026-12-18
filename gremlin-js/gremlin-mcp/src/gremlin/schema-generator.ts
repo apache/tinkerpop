@@ -46,6 +46,11 @@ type SchemaCountData = { value?: Record<string, number> } | null;
 const DEFAULT_SCHEMA_TIMEOUT_MS = 30000;
 
 /**
+ * Query marker carried by the error raised when schema generation times out.
+ */
+export const SCHEMA_GENERATION_TIMEOUT_QUERY = 'schema-generation';
+
+/**
  * Default schema configuration
  */
 export const DEFAULT_SCHEMA_CONFIG: SchemaConfig = {
@@ -151,7 +156,7 @@ const applySchemaTimeout = (
     Effect.fail(
       Errors.query(
         `Schema generation timed out after ${config.timeoutMs || DEFAULT_SCHEMA_TIMEOUT_MS}ms`,
-        'schema-generation'
+        SCHEMA_GENERATION_TIMEOUT_QUERY
       )
     )
   );

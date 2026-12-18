@@ -28,6 +28,9 @@ import { loadDocsStore, type DocsStore } from '../src/docs/store.js';
 import { registerDocsTools, resolvePageId } from '../src/docs/tools.js';
 import { DocsSearchIndex, tokenize } from '../src/docs/search.js';
 import { writeFixtureVersion } from './docs-fixtures.js';
+import { TOOL_GROUPS } from '../src/constants.js';
+
+const DOCS_TOOLS: ReadonlySet<string> = new Set(TOOL_GROUPS.docs);
 
 type TextResult = { content: Array<{ type: string; text: string }>; isError?: boolean };
 
@@ -100,7 +103,7 @@ describe('docs tools', () => {
     });
 
     const server = new McpServer({ name: 'test', version: '0' });
-    expect(registerDocsTools(server, store)).toEqual(['4.0.0', '3.8.2']);
+    expect(registerDocsTools(server, store, DOCS_TOOLS)).toEqual(['4.0.0', '3.8.2']);
     const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
     await server.connect(serverTransport);
     client = new Client({ name: 'test-client', version: '0' });
@@ -207,6 +210,8 @@ describe('docs tools', () => {
 
   it('registers nothing when no docs are available', () => {
     const server = new McpServer({ name: 'test', version: '0' });
-    expect(registerDocsTools(server, { versions: new Map(), problems: [] })).toEqual([]);
+    expect(registerDocsTools(server, { versions: new Map(), problems: [] }, DOCS_TOOLS)).toEqual(
+      []
+    );
   });
 });

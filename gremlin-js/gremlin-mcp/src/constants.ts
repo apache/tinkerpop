@@ -48,7 +48,18 @@ export const TOOL_NAMES = {
   TRANSLATE_GREMLIN_QUERY: 'translate_gremlin_query',
   SEARCH_GREMLIN_DOCS: 'search_gremlin_docs',
   GET_GREMLIN_DOC_PAGE: 'get_gremlin_doc_page',
+  VALIDATE_GREMLIN_QUERY: 'validate_gremlin_query',
 } as const;
+
+// Tool groups selectable with GREMLIN_MCP_TOOLS
+export const TOOL_GROUPS = {
+  query: [TOOL_NAMES.RUN_GREMLIN_QUERY, TOOL_NAMES.GET_GRAPH_STATUS],
+  schema: [TOOL_NAMES.GET_GRAPH_SCHEMA, TOOL_NAMES.REFRESH_SCHEMA_CACHE],
+  docs: [TOOL_NAMES.SEARCH_GREMLIN_DOCS, TOOL_NAMES.GET_GREMLIN_DOC_PAGE],
+  translate: [TOOL_NAMES.FORMAT_GREMLIN_QUERY, TOOL_NAMES.TRANSLATE_GREMLIN_QUERY],
+  validate: [TOOL_NAMES.VALIDATE_GREMLIN_QUERY],
+} as const;
+export type ToolGroup = keyof typeof TOOL_GROUPS;
 
 // Default Configuration Values
 export const DEFAULTS = {
