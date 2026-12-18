@@ -51,8 +51,6 @@ export interface SchemaEntry {
   reason: string;
   line?: number;
   column?: number;
-  count?: number;
-  first?: { line: number; column: number };
   as?: string;
   name?: string;
   suggestions?: string[];
@@ -127,23 +125,6 @@ export function gremlinString(name: string): string {
   return out + "'";
 }
 
-/** The value-types entry when the query has values in property or id positions. */
-export function valueTypesEntry(
-  count: number,
-  first?: { line: number; column: number }
-): SchemaEntry | undefined {
-  if (count === 0) {
-    return undefined;
-  }
-  return {
-    what: 'value types',
-    count,
-    ...(first ? { first } : {}),
-    reason:
-      'values are not checked against property or id types; the schema does not record TinkerPop types',
-  };
-}
-
 const other = (kind: ElementKind): ElementKind => (kind === 'vertex' ? 'edge' : 'vertex');
 const article = (kind: ElementKind): string => (kind === 'edge' ? 'an' : 'a');
 const unique = (names: Iterable<string>): string[] => [...new Set(names)];
@@ -210,14 +191,10 @@ class Checker {
   constructor(private readonly index: SchemaIndex) {}
 
   check(ref: NameReference): void {
-    if (ref.kind === 'property') {
-      this.metaProperty(ref);
-    } else if (ref.cls === 'new_name') {
+    if (ref.cls === 'new_name') {
       this.newName(ref);
     } else if (ref.as === 'label') {
       this.label(ref);
-    } else if (ref.rule === 'map_key') {
-      this.mapKey(ref);
     } else {
       this.key(ref);
     }
@@ -228,17 +205,6 @@ class Checker {
       this.unverified.push({ ...ELEMENT_KIND_ENTRY });
     }
     return { problems: this.problems, unverified: this.unverified, new_names: this.newNames };
-  }
-
-  private metaProperty(ref: NameReference): void {
-    this.unverified.push({
-      what: `meta-property key '${ref.name}'`,
-      as: 'meta-property key',
-      name: ref.name,
-      line: ref.line,
-      column: ref.column,
-      reason: 'the schema does not list meta-properties',
-    });
   }
 
   private kindsOf(ref: NameReference): ElementKind[] {
@@ -299,22 +265,6 @@ class Checker {
       message: this.index.empty ? `${message}; the schema has no labels` : message,
       suggestions: nearMatches(ref.name, labels),
       ...capped(labels),
-    });
-  }
-
-  private mapKey(ref: NameReference): void {
-    const keys = this.index.allKeys();
-    if (keys.includes(ref.name)) {
-      return;
-    }
-    this.unverified.push({
-      what: `property key '${ref.name}'`,
-      as: 'property key',
-      name: ref.name,
-      line: ref.line,
-      column: ref.column,
-      reason: 'not a property key in the schema; fine if it names a map key from an earlier step',
-      suggestions: this.keySuggestions(ref.name, keys),
     });
   }
 

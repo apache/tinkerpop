@@ -48,10 +48,10 @@ function walk(query: string, options: WalkOptions = {}): WalkResult {
   return result;
 }
 
-/** References as `<cls> <as> <kind> <rule> <name> @<column>`. */
+/** References as `<cls> <as> <kind> <name> @<column>`. */
 function refs(query: string): string[] {
   return walk(query).references.map(
-    ref => `${ref.cls} ${ref.as} ${ref.kind} ${ref.rule} ${ref.name} @${ref.column}`
+    ref => `${ref.cls} ${ref.as} ${ref.kind} ${ref.name} @${ref.column}`
   );
 }
 
@@ -70,7 +70,6 @@ describe('walk results', () => {
         cls: 'look_up',
         as: 'label',
         kind: 'vertex',
-        rule: 'schema',
         name: 'person',
         line: 1,
         column: 16,
@@ -81,7 +80,6 @@ describe('walk results', () => {
         cls: 'look_up',
         as: 'property_key',
         kind: 'vertex',
-        rule: 'schema',
         name: 'name',
         line: 1,
         column: 30,
@@ -133,54 +131,50 @@ describe('traversal count', () => {
 describe('element kind', () => {
   it('is vertex after V and out, edge after outE, and kept by filters', () => {
     expect(refs("g.V().has('a').outE().has('b').inV().has('c')")).toEqual([
-      'look_up property_key vertex schema a @11',
-      'look_up property_key edge schema b @27',
-      'look_up property_key vertex schema c @42',
+      'look_up property_key vertex a @11',
+      'look_up property_key edge b @27',
+      'look_up property_key vertex c @42',
     ]);
   });
 
   it('becomes unknown after any other step', () => {
-    expect(refs("g.V().local(__.out()).has('x')")).toEqual([
-      'look_up property_key unknown schema x @27',
-    ]);
+    expect(refs("g.V().local(__.out()).has('x')")).toEqual(['look_up property_key unknown x @27']);
   });
 
   it('starts a nested traversal with the input kind of its step', () => {
-    expect(refs("g.E().where(__.has('weight'))")).toEqual([
-      'look_up property_key edge schema weight @20',
-    ]);
+    expect(refs("g.E().where(__.has('weight'))")).toEqual(['look_up property_key edge weight @20']);
   });
 
   it('is kept by repeat when the body keeps it', () => {
     expect(refs("g.V().repeat(__.out()).has('name')")).toEqual([
-      'look_up property_key vertex schema name @28',
+      'look_up property_key vertex name @28',
     ]);
     expect(refs("g.V().repeat(__.outE()).has('name')")).toEqual([
-      'look_up property_key unknown schema name @29',
+      'look_up property_key unknown name @29',
     ]);
   });
 
   it('takes the kind of select(a) from its as(a) steps', () => {
     expect(refs("g.V().as('a').out().select('a').values('name')")).toEqual([
-      'look_up property_key vertex schema name @40',
+      'look_up property_key vertex name @40',
     ]);
     expect(refs("g.E(1).as('e').select(Pop.last, 'e').values('weight')")).toEqual([
-      'look_up property_key edge schema weight @45',
+      'look_up property_key edge weight @45',
     ]);
   });
 
   it('is unknown after select(a) when a is declared with two kinds', () => {
     expect(refs("g.V().as('a').outE().as('a').select('a').values('weight')")).toEqual([
-      'look_up property_key unknown schema weight @49',
+      'look_up property_key unknown weight @49',
     ]);
     expect(
       refs("g.V().union(__.out().as('a'), __.outE().as('a')).select('a').values('name')")
-    ).toEqual(['look_up property_key unknown schema name @69']);
+    ).toEqual(['look_up property_key unknown name @69']);
   });
 
   it('is unknown after select(a) when a is declared by a step other than as', () => {
     expect(refs("g.V().aggregate('a').as('a').select('a').values('name')")).toEqual([
-      'look_up property_key unknown schema name @49',
+      'look_up property_key unknown name @49',
     ]);
   });
 });
@@ -193,29 +187,29 @@ describe('schema-name positions', () => {
           ".toE(Direction.OUT, 'g').inV().to(Direction.IN, 'h')"
       )
     ).toEqual([
-      'look_up label edge schema a @11',
-      'look_up label edge schema b @19',
-      'look_up label edge schema c @29',
-      'look_up label edge schema d @39',
-      'look_up label edge schema e @54',
-      'look_up label edge schema f @72',
-      'look_up label edge schema g @105',
-      'look_up label edge schema h @133',
+      'look_up label edge a @11',
+      'look_up label edge b @19',
+      'look_up label edge c @29',
+      'look_up label edge d @39',
+      'look_up label edge e @54',
+      'look_up label edge f @72',
+      'look_up label edge g @105',
+      'look_up label edge h @133',
     ]);
   });
 
   it('reads labels of the current kind in hasLabel and has(label | T.label, v)', () => {
-    expect(refs("g.E().hasLabel('knows')")).toEqual(['look_up label edge schema knows @16']);
-    expect(refs("g.V().has(label, 'person')")).toEqual(['look_up label vertex schema person @18']);
+    expect(refs("g.E().hasLabel('knows')")).toEqual(['look_up label edge knows @16']);
+    expect(refs("g.V().has(label, 'person')")).toEqual(['look_up label vertex person @18']);
   });
 
   it('checks eq, neq, within and without literals of a label predicate', () => {
     expect(refs("g.V().hasLabel(eq('a').or(without('b', 'c'))).has(T.label, within('d'))")).toEqual(
       [
-        'look_up label vertex schema a @19',
-        'look_up label vertex schema b @35',
-        'look_up label vertex schema c @40',
-        'look_up label vertex schema d @67',
+        'look_up label vertex a @19',
+        'look_up label vertex b @35',
+        'look_up label vertex c @40',
+        'look_up label vertex d @67',
       ]
     );
   });
@@ -226,70 +220,62 @@ describe('schema-name positions', () => {
     ]);
   });
 
-  it('reports a label computed by a traversal', () => {
-    expect(entries("g.V().has(T.label, __.constant('x'))")).toEqual([
-      'label | computed by a traversal at run time @20',
-    ]);
-    expect(entries('g.V().hasLabel(__.label())')).toEqual([
-      'label | computed by a traversal at run time @16',
-    ]);
+  it('does not check a label computed by a traversal', () => {
+    expect(walk("g.V().has(T.label, __.constant('x'))").unverified).toEqual([]);
+    expect(walk('g.V().hasLabel(__.label())').unverified).toEqual([]);
   });
 
   it('reads property keys of the parent kind in hasLabel after properties()', () => {
     expect(refs("g.E().properties('weight').hasLabel('x')")).toEqual([
-      'look_up property_key edge schema weight @18',
-      'look_up property_key edge schema x @37',
+      'look_up property_key edge weight @18',
+      'look_up property_key edge x @37',
     ]);
   });
 
   it('writes labels in addLabel and reads them in dropLabel', () => {
     expect(refs("g.addV('x').addLabel('employee')")).toEqual([
-      'new_name label vertex schema x @8',
-      'new_name label vertex schema employee @22',
+      'new_name label vertex x @8',
+      'new_name label vertex employee @22',
     ]);
-    expect(refs("g.V().dropLabel('knows')")).toEqual(['look_up label vertex schema knows @17']);
+    expect(refs("g.V().dropLabel('knows')")).toEqual(['look_up label vertex knows @17']);
   });
 
-  it('reports labels added or dropped by a traversal', () => {
-    expect(entries("g.V().addLabel(__.constant('a'))")).toEqual([
-      'label | computed by a traversal at run time @16',
-    ]);
-    expect(entries("g.V().dropLabel(__.constant('a'))")).toEqual([
-      'label | computed by a traversal at run time @17',
-    ]);
+  it('does not check labels added or dropped by a traversal', () => {
+    expect(walk("g.V().addLabel(__.constant('a'))").unverified).toEqual([]);
+    expect(walk("g.V().dropLabel(__.constant('a'))").unverified).toEqual([]);
   });
 
   it('reads keys of the current kind in has and hasNot, with values in v and P', () => {
     expect(
       refs("g.V().has('a').has('b', 1).has('c', gt(2)).has('d', __.values('e')).hasNot('f')")
     ).toEqual([
-      'look_up property_key vertex schema a @11',
-      'look_up property_key vertex schema b @20',
-      'look_up property_key vertex schema c @32',
-      'look_up property_key vertex schema d @48',
-      'look_up property_key vertex schema e @63',
-      'look_up property_key vertex schema f @76',
+      'look_up property_key vertex a @11',
+      'look_up property_key vertex b @20',
+      'look_up property_key vertex c @32',
+      'look_up property_key vertex d @48',
+      'look_up property_key vertex e @63',
+      'look_up property_key vertex f @76',
     ]);
   });
 
   it('reads the label and the key of has(l, k, v)', () => {
     expect(refs("g.V().has('person', 'age', __.constant(1))")).toEqual([
-      'look_up label vertex schema person @11',
-      'look_up property_key vertex schema age @21',
+      'look_up label vertex person @11',
+      'look_up property_key vertex age @21',
     ]);
     expect(refs("g.V().has('person','name',startingWith('m'))")).toEqual([
-      'look_up label vertex schema person @11',
-      'look_up property_key vertex schema name @20',
+      'look_up label vertex person @11',
+      'look_up property_key vertex name @20',
     ]);
   });
 
   it('reads key() tests as keys of the parent kind after properties()', () => {
     expect(refs("g.V().properties().hasKey('nmae')")).toEqual([
-      'look_up property_key vertex schema nmae @27',
+      'look_up property_key vertex nmae @27',
     ]);
     expect(refs("g.V().properties().hasKey(within('a')).has(T.key, 'b')")).toEqual([
-      'look_up property_key vertex schema a @34',
-      'look_up property_key vertex schema b @51',
+      'look_up property_key vertex a @34',
+      'look_up property_key vertex b @51',
     ]);
   });
 
@@ -302,13 +288,9 @@ describe('schema-name positions', () => {
     ]);
   });
 
-  it('reports a key computed by a traversal', () => {
-    expect(entries("g.V().hasKey(__.constant('a'))")).toEqual([
-      'property key | computed by a traversal at run time @14',
-    ]);
-    expect(entries("g.V().has(key, __.constant('a'))")).toEqual([
-      'property key | computed by a traversal at run time @16',
-    ]);
+  it('does not check a key computed by a traversal', () => {
+    expect(walk("g.V().hasKey(__.constant('a'))").unverified).toEqual([]);
+    expect(walk("g.V().has(key, __.constant('a'))").unverified).toEqual([]);
   });
 
   it('treats ids and T.value arguments as values', () => {
@@ -317,61 +299,57 @@ describe('schema-name positions', () => {
     );
     expect(result.references).toEqual([]);
     expect(result.unverified).toEqual([]);
-    expect(result.valueCount).toBe(7);
-    expect(result.firstValue).toEqual({ line: 1, column: 5 });
   });
 
   it('reads labels in label().is(v | P)', () => {
-    expect(refs("g.V().label().is(eq('person'))")).toEqual([
-      'look_up label vertex schema person @21',
-    ]);
-    expect(refs("g.E().label().is('knows')")).toEqual(['look_up label edge schema knows @18']);
+    expect(refs("g.V().label().is(eq('person'))")).toEqual(['look_up label vertex person @21']);
+    expect(refs("g.E().label().is('knows')")).toEqual(['look_up label edge knows @18']);
   });
 
   it('reads option strings of choose(label()) as labels of the kind before choose', () => {
     expect(refs("g.V().choose(label()).option('person', __.out()).option(1, __.in())")).toEqual([
-      'look_up label vertex schema person @30',
+      'look_up label vertex person @30',
     ]);
     expect(refs("g.V().choose(T.label).option('person', __.has('name'))")).toEqual([
-      'look_up label vertex schema person @30',
-      'look_up property_key vertex schema name @47',
+      'look_up label vertex person @30',
+      'look_up property_key vertex name @47',
     ]);
   });
 
   it('reads option strings of another choose as values', () => {
     expect(refs("g.V().choose(__.values('a')).option('person', __.out())")).toEqual([
-      'look_up property_key vertex schema a @24',
+      'look_up property_key vertex a @24',
     ]);
   });
 
   it('reads keys of the current kind in values, properties, valueMap, elementMap and propertyMap', () => {
-    expect(refs("g.V().values('a')")).toEqual(['look_up property_key vertex schema a @14']);
-    expect(refs("g.E().properties('a')")).toEqual(['look_up property_key edge schema a @18']);
-    expect(refs("g.V().valueMap(true, 'a')")).toEqual(['look_up property_key vertex schema a @22']);
-    expect(refs("g.V().elementMap('a')")).toEqual(['look_up property_key vertex schema a @18']);
-    expect(refs("g.V().propertyMap('a')")).toEqual(['look_up property_key vertex schema a @19']);
+    expect(refs("g.V().values('a')")).toEqual(['look_up property_key vertex a @14']);
+    expect(refs("g.E().properties('a')")).toEqual(['look_up property_key edge a @18']);
+    expect(refs("g.V().valueMap(true, 'a')")).toEqual(['look_up property_key vertex a @22']);
+    expect(refs("g.V().elementMap('a')")).toEqual(['look_up property_key vertex a @18']);
+    expect(refs("g.V().propertyMap('a')")).toEqual(['look_up property_key vertex a @19']);
   });
 
   it('writes labels in addV and addE', () => {
     expect(refs("g.addV('a').addE('b').V().addV('c')")).toEqual([
-      'new_name label vertex schema a @8',
-      'new_name label edge schema b @18',
-      'new_name label vertex schema c @32',
+      'new_name label vertex a @8',
+      'new_name label edge b @18',
+      'new_name label vertex c @32',
     ]);
-    expect(refs("g.addE('d')")).toEqual(['new_name label edge schema d @8']);
+    expect(refs("g.addE('d')")).toEqual(['new_name label edge d @8']);
   });
 
   it('writes the key of property(k, v) and property(cardinality, k, v)', () => {
     expect(refs("g.V().property('a', 1).property(list, 'b', 2)")).toEqual([
-      'new_name property_key vertex schema a @16',
-      'new_name property_key vertex schema b @39',
+      'new_name property_key vertex a @16',
+      'new_name property_key vertex b @39',
     ]);
   });
 
-  it('gives T.id no unit in property() and counts its value', () => {
+  it('gives T.id no unit in property()', () => {
     const result = walk("g.addV('x').property(T.id, 1)");
     expect(result.unverified).toEqual([]);
-    expect(result.valueCount).toBe(1);
+    expect(refs("g.addV('x').property(T.id, 1)")).toEqual(['new_name label vertex x @8']);
   });
 
   it('reports a property key that is not a string literal', () => {
@@ -384,28 +362,23 @@ describe('schema-name positions', () => {
     ]);
   });
 
-  it('reports the varargs keys of property() as meta-property keys', () => {
-    expect(walk("g.V().property('name', 'x', 'since', 2010)").unverified).toEqual([
-      {
-        what: "meta-property key 'since'",
-        as: 'meta-property key',
-        name: 'since',
-        line: 1,
-        column: 29,
-        reason: 'the schema does not list meta-properties',
-      },
+  it('does not check the varargs keys of property(), which are meta-property keys', () => {
+    const result = walk("g.V().property('name', 'x', 'since', 2010)");
+    expect(result.unverified).toEqual([]);
+    expect(refs("g.V().property('name', 'x', 'since', 2010)")).toEqual([
+      'new_name property_key vertex name @16',
     ]);
   });
 
   it('reads map keys of property(map) as new names and of mergeV and mergeE as look-ups', () => {
     expect(refs("g.V().property([name:'y', ('age'):1]).property(single, [x:1])")).toEqual([
-      'new_name property_key vertex schema name @17',
-      'new_name property_key vertex schema age @28',
-      'new_name property_key vertex schema x @57',
+      'new_name property_key vertex name @17',
+      'new_name property_key vertex age @28',
+      'new_name property_key vertex x @57',
     ]);
     expect(refs("g.V().mergeV([name:'a']).mergeE([weight:1])")).toEqual([
-      'look_up property_key vertex schema name @15',
-      'look_up property_key edge schema weight @34',
+      'look_up property_key vertex name @15',
+      'look_up property_key edge weight @34',
     ]);
   });
 
@@ -416,10 +389,10 @@ describe('schema-name positions', () => {
           ".option(Merge.onCreate, [since:1]).option(Merge.outV, [name:'a'])"
       )
     ).toEqual([
-      'look_up label edge schema knows @21',
-      'look_up property_key edge schema weight @49',
-      'new_name property_key edge schema since @86',
-      'look_up property_key vertex schema name @116',
+      'look_up label edge knows @21',
+      'look_up property_key edge weight @49',
+      'new_name property_key edge since @86',
+      'look_up property_key vertex name @116',
     ]);
   });
 
@@ -438,69 +411,57 @@ describe('schema-name positions', () => {
     ]);
   });
 
-  it('reports meta-property keys after properties()', () => {
+  it('does not check meta-property keys after properties()', () => {
     const result = walk("g.V().properties().has('a').hasNot('b').values('c').properties('d')");
-    expect(result.unverified.map(entry => `${entry.name} @${entry.column}`)).toEqual([
-      'a @24',
-      'b @36',
-      'c @48',
-    ]);
+    expect(result.unverified).toEqual([]);
     // values() ends the property kind, so 'd' is a plain key of unknown kind
     expect(result.references.map(ref => `${ref.kind} ${ref.name}`)).toEqual(['unknown d']);
-    expect(entries("g.V().properties().property('since', 1)")).toEqual([
-      "meta-property key 'since' | the schema does not list meta-properties @29",
-    ]);
-    expect(entries("g.V().properties('name').valueMap('a', 'b')")).toEqual([
-      "meta-property key 'a' | the schema does not list meta-properties @35",
-      "meta-property key 'b' | the schema does not list meta-properties @40",
-    ]);
-    expect(entries("g.E().properties().has('x')")).toEqual([
-      "meta-property key 'x' | edge properties have no meta-properties; the schema cannot check it @24",
-    ]);
+    for (const query of [
+      "g.V().properties().property('since', 1)",
+      "g.V().properties('name').valueMap('a', 'b')",
+      "g.E().properties().has('x')",
+    ]) {
+      expect(walk(query).unverified).toEqual([]);
+      expect(walk(query).references.filter(ref => ref.step !== 'properties')).toEqual([]);
+    }
   });
 });
 
 describe('the by() rule', () => {
   it('reads by(k) as a key of the input kind of order, group, groupCount, project, sample and dedup()', () => {
     expect(refs("g.V().order().by('a').group().by('b').by(__.values('c'))")).toEqual([
-      'look_up property_key vertex schema a @18',
-      'look_up property_key vertex schema b @34',
-      'look_up property_key vertex schema c @52',
+      'look_up property_key vertex a @18',
+      'look_up property_key vertex b @34',
+      'look_up property_key vertex c @52',
     ]);
-    expect(refs("g.E().groupCount().by('a')")).toEqual(['look_up property_key edge schema a @23']);
-    expect(refs("g.V().project('p').by('a', desc)")).toEqual([
-      'look_up property_key vertex schema a @23',
-    ]);
-    expect(refs("g.V().sample(2).by('a')")).toEqual(['look_up property_key vertex schema a @20']);
-    expect(refs("g.V().dedup().by('a')")).toEqual(['look_up property_key vertex schema a @18']);
+    expect(refs("g.E().groupCount().by('a')")).toEqual(['look_up property_key edge a @23']);
+    expect(refs("g.V().project('p').by('a', desc)")).toEqual(['look_up property_key vertex a @23']);
+    expect(refs("g.V().sample(2).by('a')")).toEqual(['look_up property_key vertex a @20']);
+    expect(refs("g.V().dedup().by('a')")).toEqual(['look_up property_key vertex a @18']);
   });
 
-  it('reads by(k) after properties() as a meta-property key', () => {
-    expect(entries("g.V().properties('name').order().by('since')")).toEqual([
-      "meta-property key 'since' | the schema does not list meta-properties @37",
-    ]);
+  it('does not check by(k) after properties(), which is a meta-property key', () => {
+    const query = "g.V().properties('name').order().by('since')";
+    expect(walk(query).unverified).toEqual([]);
+    expect(refs(query)).toEqual(['look_up property_key vertex name @18']);
   });
 
-  it('reads by(k) of other steps under the map-key rule', () => {
-    expect(refs("g.V().path().by('name').by(T.label)")).toEqual([
-      'look_up property_key unknown map_key name @17',
-    ]);
+  it('does not check by(k) of other steps, which may name a map key', () => {
+    for (const query of [
+      "g.V().path().by('name').by(T.label)",
+      "g.V().as('a').out().as('b').select('a','b').by('name')",
+      "g.V().outE().as('e').inV().dedup('e').by('weight')",
+    ]) {
+      expect(walk(query).references).toEqual([]);
+      expect(walk(query).unverified).toEqual([]);
+    }
     expect(refs("g.V().values('age').math('_ + 1').by('age')")).toEqual([
-      'look_up property_key vertex schema age @14',
-      'look_up property_key unknown map_key age @38',
-    ]);
-    expect(refs("g.V().as('a').out().as('b').select('a','b').by('name')")).toEqual([
-      'look_up property_key unknown map_key name @48',
-    ]);
-    expect(refs("g.V().outE().as('e').inV().dedup('e').by('weight')")).toEqual([
-      'look_up property_key unknown map_key weight @42',
+      'look_up property_key vertex age @14',
     ]);
   });
 
-  it('reads by(k) under the map-key rule when the input kind is unknown', () => {
-    expect(refs("g.V().local(__.out()).order().by('a')")).toEqual([
-      'look_up property_key unknown map_key a @34',
-    ]);
+  it('does not check by(k) when the input kind is unknown', () => {
+    expect(walk("g.V().local(__.out()).order().by('a')").references).toEqual([]);
   });
 });
 
@@ -527,7 +488,6 @@ describe('map keys', () => {
     const result = walk("g.mergeE([(T.id):'a', (Direction.OUT):'b', (Direction.IN):'c'])");
     expect(result.references).toEqual([]);
     expect(result.unverified).toEqual([]);
-    expect(result.valueCount).toBe(3);
   });
 
   it('reports T.key and T.value keys', () => {
@@ -549,20 +509,15 @@ describe('declared names', () => {
     expect(result.unverified).toEqual([]);
   });
 
-  it('reads undeclared select, where, cap and dedup keys under the map-key rule', () => {
-    expect(refs("g.V().valueMap().select('nmae')")).toEqual([
-      'look_up property_key unknown map_key nmae @25',
-    ]);
-    expect(refs("g.V().elementMap().select('name','agee')")).toEqual([
-      'look_up property_key unknown map_key name @27',
-      'look_up property_key unknown map_key agee @34',
-    ]);
-    expect(refs("g.V().where('a', eq('b')).cap('c').dedup(local, 'd')")).toEqual([
-      'look_up property_key unknown map_key a @13',
-      'look_up property_key unknown map_key b @21',
-      'look_up property_key unknown map_key c @31',
-      'look_up property_key unknown map_key d @49',
-    ]);
+  it('does not check undeclared select, where, cap and dedup keys, which may name map keys', () => {
+    for (const query of [
+      "g.V().valueMap().select('nmae')",
+      "g.V().elementMap().select('name','agee')",
+      "g.V().where('a', eq('b')).cap('c').dedup(local, 'd')",
+    ]) {
+      expect(walk(query).references).toEqual([]);
+      expect(walk(query).unverified).toEqual([]);
+    }
   });
 
   it('reads from and to step labels', () => {
@@ -587,7 +542,6 @@ describe('values, variables, null and strings inside strings', () => {
     );
     expect(result.references).toEqual([]);
     expect(result.unverified).toEqual([]);
-    expect(result.valueCount).toBe(0);
   });
 
   it('marks the service name and parameters of call, and the file of io, as values', () => {
@@ -598,7 +552,7 @@ describe('values, variables, null and strings inside strings', () => {
   it('marks strategy configuration values as values and walks traversals in them', () => {
     expect(
       refs("g.withStrategies(SubgraphStrategy(vertices: __.has('name', 'x'), x: 'y')).V()")
-    ).toEqual(['look_up property_key unknown schema name @52']);
+    ).toEqual(['look_up property_key unknown name @52']);
   });
 
   it('reports a variable in a schema-name position, naming run_gremlin_query only when registered', () => {
@@ -613,7 +567,7 @@ describe('values, variables, null and strings inside strings', () => {
   it('marks a variable in a value position as a value', () => {
     const result = walk("g.V().has('name', xx1)");
     expect(result.unverified).toEqual([]);
-    expect(result.valueCount).toBe(1);
+    expect(refs("g.V().has('name', xx1)")).toEqual(['look_up property_key vertex name @11']);
   });
 
   it('reports null in a schema-name position', () => {
@@ -632,25 +586,17 @@ describe('values, variables, null and strings inside strings', () => {
     expect(result.unverified).toHaveLength(1);
   });
 
-  it('reads each %{k} of format() under the map-key rule, positioned inside the string', () => {
-    expect(refs("g.V().format('%{name} is %{age}')")).toEqual([
-      'look_up property_key unknown map_key name @17',
-      'look_up property_key unknown map_key age @28',
-    ]);
+  it('does not check the %{k} names of format(), which may name map keys', () => {
+    expect(walk("g.V().format('%{name} is %{age}')").references).toEqual([]);
+    expect(walk("g.V().format('%{name} is %{age}')").unverified).toEqual([]);
     expect(walk("g.V().format('plain')").references).toEqual([]);
   });
 
-  it('counts values in property positions and gives the first one', () => {
+  it('does not report values', () => {
     const result = walk(
       "g.V().has('name', 'x').has('age', within(1, 2)).values('age').is(gt(3)).property('a', 4)"
     );
-    expect(result.valueCount).toBe(5);
-    expect(result.firstValue).toEqual({ line: 1, column: 19 });
-  });
-
-  it('does not count values outside property positions', () => {
-    const result = walk("g.V().id().is(1).constant('x')");
-    expect(result.valueCount).toBe(0);
-    expect(result.firstValue).toBeUndefined();
+    expect(result.unverified).toEqual([]);
+    expect(result).not.toHaveProperty('valueCount');
   });
 });

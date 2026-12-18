@@ -76,8 +76,11 @@ not a key used on the wrong label. Keys are found on a sample of up to 100 eleme
 the sample is reported as unverified rather than wrong, together with a read-only query that confirms whether the
 key exists. A key missing from the sample is reported as a problem only when the schema includes per-label counts
 (`GREMLIN_MCP_SCHEMA_INCLUDE_COUNTS=true`; the default is `false`) and they show the sample covered every element of
-every label. Anything else the tool cannot check, such as the types of property values and ids, is listed as
-unverified with the reason. A query that holds more than one traversal is unverified too, since a server may return
+every label. Only names in positions that always hold a label or a property key are checked, such as `out('knows')`
+or `hasKey('name')`. Names that may refer to something else, such as a key in `by('name')` or `select('name')`, which
+could name a map key from an earlier step, and meta-property keys are not checked. Values are not checked either. A
+name that is in a checked position but cannot be read, such as a variable, is listed as unverified with the reason. A
+query that holds more than one traversal is unverified too, since a server may return
 the result of the last one only.
 
 The `result` field takes one of three values:
@@ -87,8 +90,7 @@ The `result` field takes one of three values:
 - `no_problems_found`: the syntax and every label and key were checked and nothing is unverified.
 
 The `checks` field reports each check on its own: `syntax` (`passed` or `failed`), `labels_and_keys` (`passed`,
-`failed`, `partly_verified`, `unverified` or `none_used`) and `value_types` (`unverified` or `none_used`). The
-`summary` field restates the result as one line per finding, each ending with what to do next.
+`failed`, `partly_verified`, `unverified` or `none_used`). The `summary` field restates the result as one line per finding, each ending with what to do next.
 
 When the syntax is valid, `read_only` says whether every step of the query only reads: `yes`, `no` or `unknown`. A
 query with a step that writes, such as `addV()`, `property()`, `drop()` or `mergeV()`, is `no`, and

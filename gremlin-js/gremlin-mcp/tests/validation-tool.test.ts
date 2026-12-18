@@ -44,7 +44,7 @@ const ONLINE_DESCRIPTION =
 
 const OFFLINE_DESCRIPTION =
   'Check a Gremlin query without running it, before you answer with it. Parses it with the Gremlin grammar ' +
-  'and reports syntax errors. No graph is configured, so labels, property keys and value types are ' +
+  'and reports syntax errors. No graph is configured, so labels and property keys are ' +
   'unverified. ' +
   DEFINITIONS;
 

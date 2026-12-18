@@ -62,8 +62,7 @@ export interface NameReference {
   token: number;
   cls: 'look_up' | 'new_name';
   as: 'label' | 'property_key';
-  kind: 'vertex' | 'edge' | 'property' | 'unknown';
-  rule: 'schema' | 'map_key';
+  kind: 'vertex' | 'edge' | 'unknown';
   /** The decoded name. */
   name: string;
   /** 1-based start of the token. */

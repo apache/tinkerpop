@@ -205,7 +205,7 @@ function validationToolDescription(endpoint: boolean, registered: ReadonlySet<st
       'sampled from up to 100 elements per label, so a key missing from the sample is unverified, with a ' +
       'read-only query that confirms it.'
     : 'Check a Gremlin query without running it, before you answer with it. Parses it with the Gremlin grammar ' +
-      'and reports syntax errors. No graph is configured, so labels, property keys and value types are unverified.';
+      'and reports syntax errors. No graph is configured, so labels and property keys are unverified.';
   const definitions =
     'The result is problems_found when the query has a syntax error or names a label or key the schema proves ' +
     'wrong. It is unverified when no problem was found but something could not be checked, as the unverified ' +
