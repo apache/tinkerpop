@@ -290,6 +290,19 @@ function registerValidationTool(
 }
 
 /**
+ * Builds the run_gremlin_query description: when validate_gremlin_query is registered, it says which validation
+ * results allow a test run.
+ */
+function runQueryDescription(registered: ReadonlySet<string>): string {
+  const opening = 'Execute a Gremlin traversal query against the graph database.';
+  return registered.has(TOOL_NAMES.VALIDATE_GREMLIN_QUERY)
+    ? `${opening} To test a draft before you answer, run it only when ${TOOL_NAMES.VALIDATE_GREMLIN_QUERY} ` +
+        'returned result "no_problems_found" and read_only "yes", or run the confirm query of one of its ' +
+        'unverified entries; never run a query that adds, changes or drops data just to test it.'
+    : `${opening} Never run a query that adds, changes or drops data just to test it.`;
+}
+
+/**
  * Registers the graph-connectivity tools (status, schema, query) that are in `registered`.
  */
 function registerGraphTools(
@@ -338,7 +351,10 @@ function registerGraphTools(
       {
         title: 'Get Graph Schema',
         description:
-          'Get the complete schema of the graph including vertex labels, edge labels, and relationship patterns',
+          "Get the graph's schema: vertex and edge labels, their property keys, and which vertex labels each " +
+          'edge label connects. Call it before writing a query for a graph whose schema you have not read in ' +
+          'this conversation, even if its names look familiar. Cached for 5 minutes; call ' +
+          `${TOOL_NAMES.REFRESH_SCHEMA_CACHE} after the graph changes.`,
         inputSchema: emptyInputSchema.shape,
       },
       () =>
@@ -391,7 +407,7 @@ function registerGraphTools(
       TOOL_NAMES.RUN_GREMLIN_QUERY,
       {
         title: 'Run Gremlin Query',
-        description: 'Execute a Gremlin traversal query against the graph database',
+        description: runQueryDescription(registered),
         inputSchema: runQueryInputSchema.shape,
       },
       (args: unknown) => {
