@@ -162,8 +162,9 @@ export function registerDocsTools(
         title: 'Search Gremlin Docs',
         description:
           'Search the TinkerPop reference documentation and Gremlin Semantics for a specific ' +
-          'TinkerPop version. Use it when you are unsure that a step exists, what it takes or how it ' +
-          'behaves, before you write it or decide it does not exist. Returns matching pages with a summary and snippet, and for large ' +
+          'TinkerPop version. Use it before you write a closure or lambda, which gremlin-lang does not ' +
+          'accept: newer versions of Gremlin added steps for many such jobs, for example concat(), ' +
+          'substring() and dateDiff(). Returns matching pages with a summary and snippet, and for large ' +
           'pages the best-matching section. Read a page or section with get_gremlin_doc_page.',
         inputSchema: searchInputSchema.shape,
       },

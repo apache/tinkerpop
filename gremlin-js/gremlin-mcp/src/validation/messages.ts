@@ -25,6 +25,7 @@
  * the actual mistake.
  */
 
+import { TOOL_NAMES } from '../constants.js';
 import { GREMLIN_STEP_NAMES } from '../translator/stepNames.js';
 import type { ParsedQuery, ParseToken } from './parse.js';
 import { nearMatches } from './similarity.js';
@@ -68,6 +69,12 @@ const NO_LAMBDAS =
   'Lambdas are not part of gremlin-lang; use steps instead, for example filter(__.has(...)).';
 const NO_CLOSURES =
   'Closures are not part of gremlin-lang; use steps instead, for example filter(__.has(...)).';
+const SEARCH_FOR_STEP = ` Search the docs with ${TOOL_NAMES.SEARCH_GREMLIN_DOCS} for a step that does this; newer versions of Gremlin added steps such as concat(), substring() and dateDiff().`;
+
+export interface SyntaxMessageOptions {
+  /** The names of the registered tools; texts name search_gremlin_docs only when it is among them. */
+  readonly registeredTools?: ReadonlySet<string>;
+}
 
 function shown(text: string): string {
   return text.startsWith("'") || text.startsWith('"') ? text : `'${text}'`;
@@ -78,13 +85,14 @@ function shown(text: string): string {
  * `moreErrors` is true when the parse has more than one error.
  */
 export function describeSyntaxError(
-  parsed: ParsedQuery
+  parsed: ParsedQuery,
+  options: SyntaxMessageOptions = {}
 ): { error: SyntaxErrorReport; moreErrors: boolean } | undefined {
   const earliest = parsed.errors[0];
   if (!earliest) {
     return undefined;
   }
-  const { message, suggestions } = messageFor(parsed);
+  const { message, suggestions } = messageFor(parsed, options);
   return {
     error: {
       line: earliest.line,
@@ -97,10 +105,16 @@ export function describeSyntaxError(
   };
 }
 
-function messageFor(parsed: ParsedQuery): { message: string; suggestions: string[] } {
+function messageFor(
+  parsed: ParsedQuery,
+  options: SyntaxMessageOptions
+): { message: string; suggestions: string[] } {
   const { errors, tokens, tokenTypes, query } = parsed;
   const earliest = errors[0]!;
   const plain = (message: string) => ({ message, suggestions: [] });
+  const searchForStep = options.registeredTools?.has(TOOL_NAMES.SEARCH_GREMLIN_DOCS)
+    ? SEARCH_FOR_STEP
+    : '';
   const is = (token: ParseToken | undefined, ...names: string[]) =>
     token !== undefined && names.some(name => tokenTypes[name] === token.type);
 
@@ -108,7 +122,7 @@ function messageFor(parsed: ParsedQuery): { message: string; suggestions: string
     return plain('The query does not parse; the position is approximate.');
   }
   if (errors.some(error => error.source === 'lexer' && error.text.startsWith('->'))) {
-    return plain(NO_LAMBDAS);
+    return plain(NO_LAMBDAS + searchForStep);
   }
   if (earliest.source === 'lexer') {
     if (earliest.text.startsWith("'") || earliest.text.startsWith('"')) {
@@ -117,7 +131,7 @@ function messageFor(parsed: ParsedQuery): { message: string; suggestions: string
     return plain(`Unexpected character '${earliest.text.charAt(0)}'.`);
   }
   if (earliest.text === '{') {
-    return plain(NO_CLOSURES);
+    return plain(NO_CLOSURES + searchForStep);
   }
   if (earliest.text === '<EOF>') {
     return plain(

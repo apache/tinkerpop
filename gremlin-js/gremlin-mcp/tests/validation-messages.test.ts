@@ -37,16 +37,28 @@ function expectNoGrammarTerms(message: string): void {
   }
 }
 
-function report(parsed: ParsedQuery): { error: SyntaxErrorReport; moreErrors: boolean } {
-  const described = describeSyntaxError(parsed);
+function report(
+  parsed: ParsedQuery,
+  registeredTools?: ReadonlySet<string>
+): { error: SyntaxErrorReport; moreErrors: boolean } {
+  const described = describeSyntaxError(parsed, { registeredTools });
   expect(described).toBeDefined();
   expectNoGrammarTerms(described!.error.message);
   return described!;
 }
 
-function errorOf(query: string): SyntaxErrorReport {
-  return report(parseQuery(query)).error;
+function errorOf(query: string, registeredTools?: ReadonlySet<string>): SyntaxErrorReport {
+  return report(parseQuery(query), registeredTools).error;
 }
+
+const WITH_DOCS_SEARCH: ReadonlySet<string> = new Set([
+  'validate_gremlin_query',
+  'search_gremlin_docs',
+]);
+const WITHOUT_DOCS_SEARCH: ReadonlySet<string> = new Set(['validate_gremlin_query']);
+const SEARCH_FOR_STEP =
+  ' Search the docs with search_gremlin_docs for a step that does this; newer versions of Gremlin added ' +
+  'steps such as concat(), substring() and dateDiff().';
 
 describe('parse adapter', () => {
   it('reports 1-based columns for syntax errors', () => {
@@ -123,6 +135,19 @@ describe('syntax error messages', () => {
     expect(error).toMatchObject({ line: 1, column: 1 });
   });
 
+  it('points to search_gremlin_docs for lambdas when it is registered', () => {
+    expect(errorOf('filter(it -> true)', WITH_DOCS_SEARCH).message).toBe(
+      'Lambdas are not part of gremlin-lang; use steps instead, for example filter(__.has(...)).' +
+        SEARCH_FOR_STEP
+    );
+  });
+
+  it('leaves the lambda message unchanged when search_gremlin_docs is not registered', () => {
+    expect(errorOf('filter(it -> true)', WITHOUT_DOCS_SEARCH).message).toBe(
+      'Lambdas are not part of gremlin-lang; use steps instead, for example filter(__.has(...)).'
+    );
+  });
+
   it('explains an unclosed string (rule 2)', () => {
     expect(errorOf("g.V().has('name', 'marko'')").message).toBe(
       'A string is not closed, or has a stray quote.'
@@ -135,6 +160,19 @@ describe('syntax error messages', () => {
 
   it('explains closures (rule 4)', () => {
     expect(errorOf('g.V().map{it}').message).toBe(
+      'Closures are not part of gremlin-lang; use steps instead, for example filter(__.has(...)).'
+    );
+  });
+
+  it('points to search_gremlin_docs for closures when it is registered', () => {
+    expect(errorOf('g.V().map{it}', WITH_DOCS_SEARCH).message).toBe(
+      'Closures are not part of gremlin-lang; use steps instead, for example filter(__.has(...)).' +
+        SEARCH_FOR_STEP
+    );
+  });
+
+  it('leaves the closure message unchanged when search_gremlin_docs is not registered', () => {
+    expect(errorOf('g.V().map{it}', WITHOUT_DOCS_SEARCH).message).toBe(
       'Closures are not part of gremlin-lang; use steps instead, for example filter(__.has(...)).'
     );
   });

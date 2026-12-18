@@ -79,7 +79,7 @@ export function validateQuery<R>(
 ): Effect.Effect<ValidationResult, never, R> {
   return Effect.gen(function* () {
     const parsed = parseQuery(query);
-    const described = describeSyntaxError(parsed);
+    const described = describeSyntaxError(parsed, { registeredTools: deps.registeredTools });
     if (described) {
       const syntax: SyntaxReport = {
         valid: false,

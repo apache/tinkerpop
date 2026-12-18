@@ -130,9 +130,11 @@ version is offered to the assistant. For a host without internet access, install
 
 The server sends MCP server instructions that describe one workflow for writing Gremlin: read the graph's schema with
 `get_graph_schema`, write a draft that uses only labels and property keys the graph has, check the draft with
-`validate_gremlin_query` and fix what it reports, look up unfamiliar steps with `search_gremlin_docs`, and test-run a
-draft with `run_gremlin_query` only when its check returned `no_problems_found` with `read_only` as "yes". The
-instructions also tell the agent never to run a query that writes data just to test it. When `GREMLIN_MCP_TOOLS`
+`validate_gremlin_query` and fix what it reports, and test-run a draft with `run_gremlin_query` only when its check
+returned `no_problems_found` with `read_only` as "yes". The instructions tell the agent never to write closures or
+lambdas and, when it thinks it needs one, to search the docs with `search_gremlin_docs` for a step that does the job,
+since newer steps such as `concat()`, `substring()` and `dateDiff()` are often unknown to it. The instructions also
+tell the agent never to run a query that writes data just to test it. When `GREMLIN_MCP_TOOLS`
 selects fewer tool groups, or no endpoint is set, the steps of the tools that are not registered are left out.
 MCP clients differ in whether they show the model the server instructions or the tool descriptions first, so each
 tool description also says when to use its tool.

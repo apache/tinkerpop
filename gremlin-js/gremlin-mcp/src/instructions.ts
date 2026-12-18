@@ -30,9 +30,9 @@ import { TOOL_NAMES } from './constants.js';
 export const REFERENCE_INSTRUCTIONS = [
   'When you write a Gremlin query:',
   "1. Read the graph's schema with get_graph_schema, unless you have already read it in this conversation. Do it even when the graph looks familiar: its labels and property keys may differ from a graph you know.",
-  '2. Write a draft that uses only labels and property keys you know the graph has.',
+  '2. Write a draft that uses only labels and property keys you know the graph has. Never use closures or lambdas: gremlin-lang does not accept them.',
   '3. Check the draft with validate_gremlin_query before you use it. The check does not run the query. It reports syntax errors and, when a graph is configured, labels and property keys the schema does not have or could not confirm, with near matches. Fix what it reports and check again. A result of "unverified" means some items could not be checked: go through its unverified list before you rely on the draft.',
-  '4. If you are unsure that a step exists, what it takes or how it behaves, look it up with search_gremlin_docs before you use it or decide it does not exist.',
+  '4. If you think you need a closure or lambda, search the docs with search_gremlin_docs for a step that does the job before you write the query. Newer versions of Gremlin added steps you may not know, for example concat(), substring() and dateDiff().',
   '5. To see what the draft returns, run it with run_gremlin_query only when validate_gremlin_query returned result "no_problems_found" and read_only "yes". You may also run the confirm query of an unverified entry.',
   '6. Never run a query that adds, changes or drops data just to test it.',
 ].join('\n');
