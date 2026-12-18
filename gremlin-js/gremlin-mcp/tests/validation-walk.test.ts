@@ -126,7 +126,7 @@ describe('traversal count', () => {
   });
 });
 
-describe('element kind (D.1)', () => {
+describe('element kind', () => {
   it('is vertex after V and out, edge after outE, and kept by filters', () => {
     expect(refs("g.V().has('a').outE().has('b').inV().has('c')")).toEqual([
       'look_up property_key vertex schema a @11',
@@ -181,7 +181,7 @@ describe('element kind (D.1)', () => {
   });
 });
 
-describe('labels fixed in a chain (D.2)', () => {
+describe('labels fixed in a chain', () => {
   it('records labels fixed by hasLabel, kept by filters', () => {
     expect(refs("g.V().hasLabel(within('a','b')).where(__.has('x')).has('name')")).toEqual([
       'look_up label vertex schema a @23',
@@ -231,7 +231,7 @@ describe('labels fixed in a chain (D.2)', () => {
   });
 });
 
-describe('schema-name positions (D.3)', () => {
+describe('schema-name positions', () => {
   it('reads edge labels in out, in, both, outE, inE, bothE, toE and to(Direction)', () => {
     expect(
       refs(
@@ -506,7 +506,7 @@ describe('schema-name positions (D.3)', () => {
   });
 });
 
-describe('the by() rule (D.4)', () => {
+describe('the by() rule', () => {
   it('reads by(k) as a key of the input kind of order, group, groupCount, project, sample and dedup()', () => {
     expect(refs("g.V().order().by('a').group().by('b').by(__.values('c'))")).toEqual([
       'look_up property_key vertex schema a @18',
@@ -550,7 +550,7 @@ describe('the by() rule (D.4)', () => {
   });
 });
 
-describe('map keys (D.5)', () => {
+describe('map keys', () => {
   it('classifies each map key form', () => {
     const result = walk("g.mergeV([(T.label):'person', label:'x', (label):'y', 1:'z'])");
     expect(result.references.map(ref => `${ref.as} ${ref.name} @${ref.column}`)).toEqual([
@@ -584,7 +584,7 @@ describe('map keys (D.5)', () => {
   });
 });
 
-describe('declared names (D.6)', () => {
+describe('declared names', () => {
   it('marks declarations and their uses as declared', () => {
     const result = walk(
       "g.withSideEffect('s', [1]).V().as('a').aggregate('g').group('h').groupCount('i')" +
@@ -620,7 +620,7 @@ describe('declared names (D.6)', () => {
   });
 });
 
-describe('values, variables, null and strings inside strings (D.7)', () => {
+describe('values, variables, null and strings inside strings', () => {
   it('marks the arguments of value steps as values', () => {
     const result = walk(
       "g.withSack(1).with('k', 'v').V().constant('x').inject('y').fail('m').profile('p')" +

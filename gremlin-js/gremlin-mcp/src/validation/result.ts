@@ -104,7 +104,7 @@ const UNFIXED_LABELS_REASON = 'the confirming query may scan every';
 const SUMMARY_AVAILABLE = 10;
 
 /**
- * Decides `result` and `checks` (APPENDICES.md section H.1). This is the only place that decides them.
+ * Decides `result` and `checks`. This is the only place that decides them.
  */
 export function decide(input: ResultInput): { result: ResultKind; checks: ValidationChecks } {
   const syntax = input.syntax.valid ? 'passed' : 'failed';
@@ -290,7 +290,7 @@ function compactProblem(problem: Problem): Problem {
 }
 
 /**
- * Builds the result of a validation (APPENDICES.md section H): fields, decision and summary lines. Empty arrays and
+ * Builds the result of a validation: fields, decision and summary lines. Empty arrays and
  * absent optional fields are omitted.
  */
 export function buildResult(input: ResultInput): ValidationResult {
