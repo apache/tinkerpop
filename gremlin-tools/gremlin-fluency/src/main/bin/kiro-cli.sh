@@ -182,4 +182,134 @@ KIRO_HOME="$home" "${timeout_cmd[@]}" "$kiro" chat --no-interactive --agent-engi
 st=$?
 set -e
 
-exit "$st"
+if [[ -n "${FLUENCY_KIRO_TIMEOUT:-}" && ( "$st" == 124 || "$st" == 137 ) ]]; then
+  echo "kiro-cli timed out after ${FLUENCY_KIRO_TIMEOUT}s" >&2
+  exit 1
+fi
+
+# Check the run: the stream, then the agent file as kiro-cli left it, then the tool calls in the stream. It exits 0
+# when the attempt passes, 1 when it fails before the tool calls are known and 2 when it fails after.
+set +e
+FLUENCY_HOME="$home" node -e '
+  const fs = require("fs");
+  const home = process.env.FLUENCY_HOME;
+  const fail = (message, code) => {
+    process.stderr.write(message + "\n");
+    process.exit(code);
+  };
+
+  const events = [];
+  for (const line of fs.readFileSync(home + "/out/stream.jsonl", "utf8").split("\n")) {
+    if (!line.trim()) continue;
+    try {
+      events.push(JSON.parse(line));
+    } catch (err) {
+      fail("kiro-cli wrote a line that is not JSON: " + line.slice(0, 200), 1);
+    }
+  }
+  const data = (e) => (e && e.data) || {};
+  const started = events.find((e) => e && e.type === "runStarted");
+  const engine = data(started).engine;
+  if (engine !== "v3") fail(`kiro-cli ran engine ${engine === undefined ? "unknown" : engine}, not v3`, 1);
+  const error = events.find((e) => e && e.type === "runError");
+  if (error) fail(`kiro-cli ${data(error).stage}: ${data(error).message}`, 1);
+  const finished = events.filter((e) => e && e.type === "runFinished").pop();
+  if (!finished) fail("no result from kiro-cli", 1);
+
+  // kiro-cli rewrites the agent file in place, so it must still give the agent the servers and tools written here
+  // and nothing more; permissions for anything other than MCP tools are left to kiro-cli
+  const expected = JSON.parse(fs.readFileSync(home + "/expected.json", "utf8"));
+  const tools = expected.tools.map((t) => "@gremlin/" + t);
+  let agent;
+  try {
+    agent = JSON.parse(fs.readFileSync(home + "/agents/fluency.json", "utf8"));
+  } catch (err) {
+    fail("the kiro-cli agent file could not be read after the run", 1);
+  }
+  const canonical = (v) =>
+    Array.isArray(v) ? "[" + v.map(canonical).join(",") + "]"
+      : v && typeof v === "object" ? "{" + Object.keys(v).sort().map((k) => JSON.stringify(k) + ":" + canonical(v[k])).join(",") + "}"
+      : JSON.stringify(v);
+  const sameList = (a, b) => Array.isArray(a) && a.length === b.length && a.every((x, i) => x === b[i]);
+  const mismatch = (() => {
+    if (!agent || typeof agent !== "object") return "not an agent";
+    const servers = agent.mcpServers && typeof agent.mcpServers === "object" ? agent.mcpServers : {};
+    if (!sameList(Object.keys(servers).sort(), Object.keys(expected.mcpServers).sort())) {
+      return "mcpServers " + JSON.stringify(Object.keys(servers));
+    }
+    if (expected.mcpServers.gremlin) {
+      for (const key of ["command", "args", "env"]) {
+        if (canonical(servers.gremlin && servers.gremlin[key]) !== canonical(expected.mcpServers.gremlin[key])) {
+          return "gremlin " + key;
+        }
+      }
+    }
+    if (agent.includeMcpJson !== false) return "includeMcpJson " + JSON.stringify(agent.includeMcpJson);
+    if (!sameList(agent.tools, tools)) return "tools " + JSON.stringify(agent.tools);
+    if (!sameList(agent.allowedTools, tools)) return "allowedTools " + JSON.stringify(agent.allowedTools);
+    const rules = (agent.permissions && Array.isArray(agent.permissions.rules) && agent.permissions.rules) || [];
+    const matches = [];
+    for (const rule of rules.filter((r) => r && r.capability === "mcp")) {
+      if (rule.effect !== "allow" || !Array.isArray(rule.match)) return "mcp permission " + JSON.stringify(rule);
+      matches.push(...rule.match);
+    }
+    const allowed = expected.tools.map((t) => "gremlin/" + t);
+    if (new Set(matches).size !== matches.length || matches.length !== allowed.length ||
+        !allowed.every((m) => matches.includes(m))) {
+      return "mcp permissions " + JSON.stringify(matches);
+    }
+    return null;
+  })();
+  if (mismatch) {
+    fail("the kiro-cli agent file does not match the servers and tools the driver configured: " + mismatch +
+      "; if kiro-cli on your PATH is a wrapper, set FLUENCY_KIRO_CLI to the kiro-cli executable itself", 1);
+  }
+
+  // the calls come from the stream: a load only brings a tool from the catalogue into view, so it is not a call
+  const updates = events.filter((e) => e && e.type === "sessionUpdate").map((e) => data(e).update || {});
+  const called = [];
+  const seen = new Set();
+  let lastCall = -1;
+  updates.forEach((u, i) => {
+    if (u.sessionUpdate !== "tool_call") return;
+    lastCall = i;
+    if (u.toolCallId !== undefined) {
+      if (seen.has(u.toolCallId)) return;
+      seen.add(u.toolCallId);
+    }
+    const server = u._meta && u._meta.kiro && u._meta.kiro.serverName;
+    if (server === undefined && u.rawInput && typeof u.rawInput.id === "string") return;
+    if (server === "gremlin") {
+      const m = /^@gremlin\/([A-Za-z0-9_]+)$/.exec(u.title || "");
+      if (!m) fail("kiro-cli reported a gremlin-mcp call without a tool name: " + u.title, 1);
+      if (!expected.tools.includes(m[1])) fail("the agent called a gremlin-mcp tool it was not given: " + m[1], 1);
+      called.push(m[1]);
+      return;
+    }
+    fail("the agent called a tool it was not given: " + u.title, 1);
+  });
+
+  const answer = updates
+    .slice(lastCall + 1)
+    .filter((u) => u.sessionUpdate === "agent_message_chunk" && u.content && u.content.type === "text")
+    .map((u) => u.content.text)
+    .join("");
+  fs.writeFileSync(home + "/out/answer", answer);
+  fs.writeFileSync(home + "/out/tools", `fluency-tools: ${called.join(" ")}\n`);
+  const status = data(finished).status;
+  if (status !== "success") fail(`kiro-cli ${status}: ${data(finished).stopReason}`, 2);
+' < /dev/null
+analysis=$?
+set -e
+
+case "$analysis" in
+  0) ;;
+  2) [[ -f "$home/out/tools" ]] && cat "$home/out/tools" >&2; exit 1 ;;
+  *) exit 1 ;;
+esac
+if [[ "$st" != 0 ]]; then
+  echo "kiro-cli exited with $st" >&2
+  exit 1
+fi
+[[ -f "$home/out/tools" ]] && cat "$home/out/tools" >&2
+cat "$home/out/answer"
