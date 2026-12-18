@@ -19,6 +19,7 @@ Use gremlin-mcp when you need to:
 |------------------------------|-----------------|--------------------------------------------|
 | `translate_gremlin_query`    | No              | Translate Gremlin between language variants |
 | `format_gremlin_query`       | No              | Format a Gremlin query with gremlint       |
+| `validate_gremlin_query`     | No              | Check syntax, labels and keys without running |
 | `search_gremlin_docs`        | No              | Search TinkerPop docs for a given version  |
 | `get_gremlin_doc_page`       | No              | Read one docs page as Markdown             |
 | `get_graph_status`           | Yes             | Check database connectivity                |
@@ -29,7 +30,7 @@ Use gremlin-mcp when you need to:
 ## Offline Mode
 
 When `GREMLIN_MCP_ENDPOINT` is not set, graph tools are not registered but
-`translate_gremlin_query`, `format_gremlin_query` and the docs tools remain fully available. This is
+`translate_gremlin_query`, `format_gremlin_query`, `validate_gremlin_query` (syntax only) and the docs tools remain fully available. This is
 useful for query translation and formatting without a running database.
 
 ## TinkerPop Docs
