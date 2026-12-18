@@ -345,7 +345,7 @@ describe('the examples of the post', () => {
       count: 1,
       first: { line: 1, column: 48 },
       reason:
-        'values are not checked against property types; the schema does not record TinkerPop types',
+        'values are not checked against property or id types; the schema does not record TinkerPop types',
     });
   });
 });

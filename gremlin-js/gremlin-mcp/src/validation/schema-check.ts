@@ -128,7 +128,7 @@ export function gremlinString(name: string): string {
   return out + "'";
 }
 
-/** The value-types entry when the query has values in property positions. */
+/** The value-types entry when the query has values in property or id positions. */
 export function valueTypesEntry(
   count: number,
   first?: { line: number; column: number }
@@ -141,7 +141,7 @@ export function valueTypesEntry(
     count,
     ...(first ? { first } : {}),
     reason:
-      'values are not checked against property types; the schema does not record TinkerPop types',
+      'values are not checked against property or id types; the schema does not record TinkerPop types',
   };
 }
 
