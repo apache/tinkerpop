@@ -137,7 +137,6 @@ limitations under the License.
         <module>gremlin-python</module>
         <module>gremlin-dotnet</module>
         <module>gremlin-go</module>
-        <module>hadoop-gremlin</module>
         <module>spark-gremlin</module>
         <module>gremlin-console</module>
         <module>gremlin-tools</module>
@@ -170,6 +169,7 @@ limitations under the License.
           it supports the jakarta.inject namespace which tinkerpop doesn't fuss with
         -->
         <guice.version>6.0.0</guice.version>
+        <!-- read by docker/build.sh only; keep equal to the Hadoop version Spark is built against -->
         <hadoop.version>3.5.0</hadoop.version>
         <hamcrest.version>3.0</hamcrest.version>
         <java.tuples.version>1.2</java.tuples.version>
@@ -696,7 +696,7 @@ limitations under the License.
 
                      note that while we got rid of log4j 1.x and have converted to logback, hadoop seems bound
                      tightly to the former. included the log4j configuration file here so that we didn't have to
-                     copy/paste this entire config into both hadoop-gremlin and spark-gremlin. it is of no cost to
+                     copy/paste this entire config into spark-gremlin. it is of no cost to
                      maintain these settings here globally even if they aren't used as such.
                 -->
                 <plugin>

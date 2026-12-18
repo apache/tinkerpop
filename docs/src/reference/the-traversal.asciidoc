@@ -2839,7 +2839,7 @@ feature set. That said, graph providers do have the option to optimize `io()` to
 import/export utilities and therefore the default behavior provided by TinkerPop described above might be overridden
 by the graph.
 
-An excellent example of this lies in <<hadoop-gremlin,HadoopGraph>> with <<sparkgraphcomputer,SparkGraphComputer>>
+An excellent example of this lies in <<spark-gremlin,HadoopGraph>> with <<sparkgraphcomputer,SparkGraphComputer>>
 which replaces the default single-threaded implementation with a more advanced OLAP style bulk import/export
 functionality internally using <<clonevertexprogram,CloneVertexProgram>>. With this model, graphs of arbitrary size
 can be imported/exported assuming that there is a Hadoop `InputFormat` or `OutputFormat` to support it.

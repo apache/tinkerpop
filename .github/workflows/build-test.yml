@@ -23,7 +23,7 @@ env:
   # take care when modifying this list because GLVs use shell commands to remove themselves from this list and
   # modifications could break patterns of replacement they are searching for.
   EXCLUDE_MODULES: '-:gremlin-dotnet-source,-:gremlin-dotnet-tests,-:gremlin-go,-:gremlin-js,-:gremlin-javascript,-:gremlint,-:gremlin-mcp,-:gremlin-python'
-  EXCLUDE_FOR_GLV: '-:gremlin-console,-:gremlin-coverage,-:hadoop-gremlin,-:spark-gremlin'
+  EXCLUDE_FOR_GLV: '-:gremlin-console,-:gremlin-coverage,-:spark-gremlin'
 concurrency:
   group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
@@ -197,7 +197,7 @@ jobs:
 #      - name: Build with Maven
 #        run: |
 #          mvn clean install -pl $EXCLUDE_MODULES -q -DskipTests -Dci
-#          mvn verify -pl :hadoop-gremlin -DskipTests -DskipIntegrationTests=false '-Dit.test=HadoopGraphProcessStandardIntegrateTest'
+#          mvn verify -pl :spark-gremlin -DskipTests -DskipIntegrationTests=false '-Dit.test=HadoopGraphProcessStandardIntegrateTest'
   hadoop-feature:
     name: hadoop feature
     timeout-minutes: 45
@@ -213,7 +213,7 @@ jobs:
       - name: Build with Maven
         run: |
           mvn clean install -pl $EXCLUDE_MODULES -q -DskipTests -Dci
-          mvn verify -pl :hadoop-gremlin -DskipTests -DskipIntegrationTests=false '-Dit.test=HadoopGraphFeatureIntegrateTest'
+          mvn verify -pl :spark-gremlin -DskipTests -DskipIntegrationTests=false '-Dit.test=HadoopGraphFeatureIntegrateTest'
   spark-core:
     name: spark core
     timeout-minutes: 45
@@ -237,7 +237,7 @@ jobs:
         if: runner.os == 'Linux'
         run: |
           mvn clean install -pl $EXCLUDE_MODULES -q -DskipTests -Dci
-          mvn verify -pl :spark-gremlin -DskipTests -DskipIntegrationTests=false '-Dit.test=*IntegrateTest,!SparkGryoSerializerGraphComputerProcessIntegrateTest'
+          mvn verify -pl :spark-gremlin -DskipTests -DskipIntegrationTests=false '-Dit.test=*IntegrateTest,!SparkGryoSerializerGraphComputerProcessIntegrateTest,!HadoopGraph*IntegrateTest'
   spark-gryo:
     name: spark gryo
     timeout-minutes: 45

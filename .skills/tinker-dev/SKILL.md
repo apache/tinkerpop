@@ -68,7 +68,7 @@ Use the broadest rule that matches:
   serialization that every GLV exercises → validate the changed module(s) **plus all GLVs**:
   `mvn verify -pl <changed>,gremlin-python,:gremlin-javascript,:gremlin-dotnet,:gremlin-dotnet-source,:gremlin-dotnet-tests,:gremlin-go -DskipIntegrationTests=false`
 - **`gremlin-core`, `gremlin-test`, or anything they depend on** ripple across the whole project,
-  including the OLAP engines (`hadoop-gremlin`, `spark-gremlin`) → run everything:
+  including the OLAP engine (`spark-gremlin`) → run everything:
   `mvn clean install -DskipIntegrationTests=false`
 - **Unsure?** Treat it as the `gremlin-core` case and run everything.
 

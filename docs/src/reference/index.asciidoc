@@ -42,7 +42,7 @@ include::gremlin-variants.asciidoc[]
 include::implementations-intro.asciidoc[]
 include::implementations-tinkergraph.asciidoc[]
 
-// The hadoop section is split into parts. Console restarts are now driven by the
+// The spark-gremlin section is split into parts. Console restarts are now driven by the
 // :gremlin-docs-plugins-exclude: attribute on each chapter heading (see
 // implementations-hadoop-start, implementations-spark) rather than by page boundaries.
 include::implementations-hadoop-start.asciidoc[]

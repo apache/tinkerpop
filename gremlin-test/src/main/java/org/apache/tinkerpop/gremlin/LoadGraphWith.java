@@ -52,7 +52,7 @@ import static org.apache.tinkerpop.gremlin.structure.Graph.Features.VertexFeatur
  * If a graph implementation is "read-only", it can override the
  * {@link GraphProvider#loadGraphData(org.apache.tinkerpop.gremlin.structure.Graph, LoadGraphWith, Class, String)} method
  * to provide some other mechanism for making that data available to the graph in time for the test.  See the
- * hadoop-gremlin implementation for more details.
+ * {@code HadoopGraph} implementation in spark-gremlin for more details.
  *
  * @author Stephen Mallette (http://stephen.genoprime.com)
  */
