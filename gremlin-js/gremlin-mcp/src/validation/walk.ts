@@ -73,7 +73,7 @@ interface State {
   readonly kind: Kind;
   /** For kind `property` and `label`: the kind of the element they came from. */
   readonly parent: ElementKind;
-  /** Labels fixed by the chain (D.2), undefined when none are fixed. */
+  /** Labels fixed by the chain, undefined when none are fixed. */
   readonly labels?: readonly string[];
   /** True right after values(), kept by filter steps. */
   readonly fromValues?: boolean;
@@ -138,10 +138,10 @@ const FILTER_STEPS = new Set([
 /** Steps that keep the element kind but drop fixed labels. */
 const KIND_ONLY_STEPS = new Set(['addLabel', 'dropLabel', 'dropLabels', 'emit', 'until', 'times']);
 
-/** Steps whose by('k') names a property key of their input kind (D.4). */
+/** Steps whose by('k') names a property key of their input kind. */
 const BY_KEY_STEPS = new Set(['order', 'project', 'group', 'groupCount', 'sample', 'dedup']);
 
-/** Steps and predicates whose arguments are all values (D.7). */
+/** Steps and predicates whose arguments are all values. */
 const VALUE_STEPS = new Set([
   'TraversalMethod_constantContext',
   'TraversalMethod_injectContext',
@@ -202,7 +202,7 @@ const VALUE_STEPS = new Set([
   'TraversalSourceSelfMethod_withContext',
 ]);
 
-/** Steps whose string arguments declare a step label, side-effect key or loop name (D.6). */
+/** Steps whose string arguments declare a step label, side-effect key or loop name. */
 const DECLARING_STEPS = new Set([
   'TraversalMethod_asContext',
   'TraversalMethod_projectContext',
@@ -213,7 +213,7 @@ const DECLARING_STEPS = new Set([
   'TraversalMethod_subgraphContext',
 ]);
 
-/** Predicates whose literals can name a label or key (D.3). */
+/** Predicates whose literals can name a label or key. */
 const NAME_PREDICATES = new Set([
   'TraversalPredicate_eqContext',
   'TraversalPredicate_neqContext',
@@ -221,7 +221,7 @@ const NAME_PREDICATES = new Set([
   'TraversalPredicate_withoutContext',
 ]);
 
-/** Predicates whose literals fix the labels of a chain (D.2). */
+/** Predicates whose literals fix the labels of a chain. */
 const FIXING_PREDICATES = new Set([
   'TraversalPredicate_eqContext',
   'TraversalPredicate_withinContext',
@@ -392,7 +392,7 @@ function stringsUnder(node: ParseNode): ParseNode[] {
   return found;
 }
 
-/** The names a query declares (D.6), collected before the walk marks anything. */
+/** The names a query declares, collected before the walk marks anything. */
 interface Declarations {
   /** Name to the kinds of step that declare it (`as` or another). */
   readonly sources: Map<string, Set<'as' | 'other'>>;
@@ -463,7 +463,7 @@ class Walker {
   readonly marks: UnitMarks;
   readonly references: NameReference[] = [];
   readonly entries: WalkEntry[] = [];
-  /** The kinds seen at each as('a'), for the select rule of D.1. */
+  /** The kinds seen at each as('a'), used to type select('a'). */
   readonly asKinds = new Map<string, State[]>();
   valueCount = 0;
   firstValue: ParseToken | undefined;
@@ -559,7 +559,7 @@ class Walker {
     return this.next(node, step, input, outcome);
   }
 
-  /** The state after a step (D.1, D.2). */
+  /** The state after a step. */
   private next(node: ParseNode, step: string, input: State, outcome: StepOutcome): State {
     let kind: Kind;
     let parent: ElementKind = 'unknown';
@@ -1024,7 +1024,7 @@ class Walker {
     });
   }
 
-  /** A meta-property key (E.5): one entry per string token. */
+  /** A meta-property key: one entry per string token. */
   private metaKey(node: ParseNode | undefined, parent: ElementKind, step: string): void {
     if (!node) {
       return;
@@ -1190,7 +1190,7 @@ class Walker {
     return this.declarations.sources.has(name);
   }
 
-  /** select('a'): the kind of its as('a') steps when they all agree (D.1). */
+  /** select('a'): the kind of its as('a') steps when they all agree. */
   private selectKind(name: string): State {
     const sources = this.declarations.sources.get(name);
     const kinds = this.knownAsKinds.get(name);
@@ -1268,7 +1268,7 @@ class Walker {
   }
 
   /**
-   * A map of property keys and values (D.5). Keys are look-ups or new names of the state's kind;
+   * A map of property keys and values. Keys are look-ups or new names of the state's kind;
    * the value of a T.label entry is a label. Returns the labels the T.label entries fix.
    */
   private map(
@@ -1339,7 +1339,7 @@ class Walker {
     return fixed && labels.length > 0 ? labels : false;
   }
 
-  /** How a map key is read (D.5). */
+  /** How a map key is read. */
   private mapKeyForm(key: ParseNode): 'label' | 'name' | 'value' | 'unverified' {
     const kids = children(key);
     const inner = kids[0]?.symbol?.text === '(' ? kids[1] : kids[0];
@@ -1458,7 +1458,7 @@ interface StepOutcome {
 }
 
 /**
- * Walks a query that parsed without errors and classifies its units (APPENDICES.md section D).
+ * Walks a query that parsed without errors and classifies its units.
  */
 export function walkQuery(parsed: ParsedQuery, options: WalkOptions = {}): WalkResult {
   return walkWithMarks(parsed, options).result;

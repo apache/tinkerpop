@@ -208,7 +208,7 @@ class SchemaIndex {
   }
 }
 
-/** The candidate labels of a key reference (E.2), and whether the chain fixed them. */
+/** The candidate labels of a key reference, and whether the chain fixed them. */
 interface Candidates {
   readonly kinds: readonly ElementKind[];
   readonly labels: readonly LabelInfo[];
