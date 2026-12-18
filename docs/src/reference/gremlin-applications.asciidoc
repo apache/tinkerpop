@@ -2655,6 +2655,7 @@ The Gremlin MCP server exposes these tools:
 * `refresh_schema_cache` — Forces schema discovery to run again when the graph has changed.
 * `translate_gremlin_query` — Translates a Gremlin query to a target language variant with optional normalization.
 * `format_gremlin_query` — Formats a Gremlin query using gremlint.
+* `validate_gremlin_query` — Checks a traversal's syntax and its labels and property keys against the schema without running it, and lists what it could not check.
 * `search_gremlin_docs` — Searches the reference documentation and Gremlin Semantics for a given TinkerPop version.
 * `get_gremlin_doc_page` — Returns one page of that documentation as Markdown.
 
@@ -2830,7 +2831,7 @@ in <<gremlin-mcp-docs>>.
 
 Basic connection settings:
 
-* `GREMLIN_MCP_ENDPOINT` — `host:port` or `host:port/traversal_source` for the target Gremlin Server or compatible endpoint (default traversal source: `g`). Optional — when not set, graph tools are not registered but `translate_gremlin_query`, `format_gremlin_query` and the documentation tools remain available.
+* `GREMLIN_MCP_ENDPOINT` — `host:port` or `host:port/traversal_source` for the target Gremlin Server or compatible endpoint (default traversal source: `g`). Optional — when not set, graph tools are not registered but `translate_gremlin_query`, `format_gremlin_query`, `validate_gremlin_query` and the documentation tools remain available.
 * `GREMLIN_MCP_USE_SSL` — set to `true` when TLS is required by the endpoint (default: `false`)
 * `GREMLIN_MCP_USERNAME` / `GREMLIN_MCP_PASSWORD` — credentials when authentication is enabled (optional)
 * `GREMLIN_MCP_IDLE_TIMEOUT` — idle connection timeout in seconds (default: `300`)

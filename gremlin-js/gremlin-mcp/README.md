@@ -42,16 +42,17 @@ Talk to your graph database naturally:
 
 Your AI assistant gets access to these powerful tools:
 
-| Tool                           | Purpose          | What It Does                                                 |
-| ------------------------------ | ---------------- | ------------------------------------------------------------ |
-| 🔍 **get_graph_status**        | Health Check     | Verify database connectivity and server status               |
-| 📋 **get_graph_schema**        | Schema Discovery | Get complete graph structure with vertices and edges         |
-| ⚡ **run_gremlin_query**       | Query Execution  | Execute any Gremlin traversal query with full syntax support |
-| 🔄 **refresh_schema_cache**    | Cache Management | Force immediate refresh of cached schema information         |
-| 🔄 **translate_gremlin_query** | Translation      | Translate a Gremlin query to a target language variant       |
-| 👌 **format_gremlin_query**    | Query Formatting | Format a Gremlin query string using gremlint                 |
-| 📚 **search_gremlin_docs**     | Documentation    | Search the TinkerPop docs for a given TinkerPop version      |
-| 📄 **get_gremlin_doc_page**    | Documentation    | Read one page of those docs as Markdown                      |
+| Tool                           | Purpose          | What It Does                                                        |
+| ------------------------------ | ---------------- | ------------------------------------------------------------------- |
+| 🔍 **get_graph_status**        | Health Check     | Verify database connectivity and server status                      |
+| 📋 **get_graph_schema**        | Schema Discovery | Get complete graph structure with vertices and edges                |
+| ⚡ **run_gremlin_query**       | Query Execution  | Execute any Gremlin traversal query with full syntax support        |
+| 🔄 **refresh_schema_cache**    | Cache Management | Force immediate refresh of cached schema information                |
+| 🔄 **translate_gremlin_query** | Translation      | Translate a Gremlin query to a target language variant              |
+| 👌 **format_gremlin_query**    | Query Formatting | Format a Gremlin query string using gremlint                        |
+| ✅ **validate_gremlin_query**  | Query Validation | Check a query's syntax, labels and property keys without running it |
+| 📚 **search_gremlin_docs**     | Documentation    | Search the TinkerPop docs for a given TinkerPop version             |
+| 📄 **get_gremlin_doc_page**    | Documentation    | Read one page of those docs as Markdown                             |
 
 ### Gremlin Query Translation
 
@@ -63,6 +64,30 @@ the server first applies mechanical normalization and then requests LLM normaliz
 sampling before translating. If the MCP client does not support sampling, the LLM step is skipped and a warning
 is included in the response. Set `source` to `canonical` to skip normalization entirely when the input is already
 in canonical gremlin-language ANTLR format.
+
+### Query Validation
+
+`validate_gremlin_query` checks a Gremlin query without running it. It parses the query with the Gremlin grammar and
+reports syntax errors with their line and column. It then checks the vertex labels, edge labels and property keys the
+query names against the graph schema, and suggests near matches for names the schema does not have. Labels are
+checked against the full label list, which schema discovery reads with a full scan. Property keys are checked against
+the keys found on a sample of up to 100 elements per label, so a key missing from the sample is reported as
+unverified rather than wrong, together with a read-only query that confirms whether the key exists. Anything else the
+tool cannot check, such as value types, is listed as unverified with the reason.
+
+The `result` field takes one of three values:
+
+- `problems_found`: the query has a syntax error or names a label or key the schema proves wrong.
+- `unverified`: no problem was found, but something could not be checked, as the `unverified` list says.
+- `no_problems_found`: the syntax and every label and key were checked and nothing is unverified.
+
+The `checks` field reports each check on its own: `syntax` (`passed` or `failed`), `labels_and_keys` (`passed`,
+`failed`, `partly_verified`, `unverified` or `none_used`) and `value_types` (`unverified` or `none_used`). The
+`summary` field restates the result as one line per finding, each ending with what to do next.
+
+The tool uses the same cached schema as `get_graph_schema`, which is kept for 5 minutes. When the cache is cold, the
+first check costs one schema generation. If the graph changed since the schema was cached, call
+`refresh_schema_cache` before validating.
 
 ### TinkerPop Documentation
 
@@ -89,7 +114,8 @@ version is offered to the assistant. For a host without internet access, install
 
 `GREMLIN_MCP_ENDPOINT` is optional. When not set, graph tools (`get_graph_status`, `get_graph_schema`,
 `run_gremlin_query`, `refresh_schema_cache`) are not registered, but `translate_gremlin_query`,
-`format_gremlin_query` and the documentation tools remain fully available.
+`format_gremlin_query`, `validate_gremlin_query` and the documentation tools remain fully available.
+`validate_gremlin_query` then checks syntax only.
 
 ## 🚀 Quick Setup
 
