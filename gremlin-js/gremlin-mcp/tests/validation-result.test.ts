@@ -124,7 +124,9 @@ function expectWellFormed(result: ValidationResult): void {
   const problems = (result.problems?.length ?? 0) + (result.syntax.error ? 1 : 0);
   const entries = result.unverified?.length ?? 0;
   const schema = result.schema.used ? 1 : 0;
-  expect(all).toHaveLength(1 + problems + entries + schema);
+  const readOnly = result.syntax.valid ? 1 : 0;
+  expect(all).toHaveLength(1 + problems + entries + schema + readOnly);
+  expect(all[all.length - 1]!.startsWith('Read-only:')).toBe(readOnly === 1);
   expect(all.slice(1, 1 + problems).every(line => line.startsWith('Problem:'))).toBe(true);
   expect(
     all.slice(1 + problems, 1 + problems + entries).every(line => line.startsWith('Unverified:'))
@@ -313,6 +315,7 @@ describe('validateQuery results', () => {
     expect(lines(result)).toEqual([
       'No problems found: the syntax and every label and property key the query names were checked. Nothing to fix.',
       `Schema: checked against the schema generated at ${GENERATED_AT}. If the graph changed since, call refresh_schema_cache and validate again.`,
+      'Read-only: yes.',
     ]);
     expect(graph.getSchemaCalls).toBe(1);
   });
@@ -373,6 +376,7 @@ describe('validateQuery results', () => {
     expect(lines(result)).toEqual([
       'Unverified: no problems found, but 1 item could not be checked. Review them before relying on the query.',
       "Unverified: labels and property keys were not checked: no graph is configured. Check them against the graph's schema yourself.",
+      'Read-only: yes.',
     ]);
     expectWellFormed(result);
   });
@@ -473,6 +477,7 @@ describe('validateQuery results', () => {
       "Unverified: vertex property key 'serialNumber' is not among the sampled keys of employee; near match 'serial'. To check, run g.V().hasLabel('employee').has('serialNumber').limit(1).count()",
       "Unverified: 1 value(s) are not checked against property types; the schema does not record TinkerPop types. Check that each value has the property's type.",
       `Schema: checked against the schema generated at ${GENERATED_AT}. If the graph changed since, call refresh_schema_cache and validate again.`,
+      'Read-only: yes.',
     ]);
     expect(result.checks).toEqual({
       syntax: 'passed',
@@ -524,6 +529,8 @@ describe('validateQuery results', () => {
       'schema',
       'problems',
       'unverified',
+      'read_only',
     ]);
+    expect(result.read_only).toBe('yes');
   });
 });
