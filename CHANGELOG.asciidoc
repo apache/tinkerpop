@@ -28,6 +28,7 @@ image::https://raw.githubusercontent.com/apache/tinkerpop/master/docs/static/ima
 * Added a Gremlin Server startup warning when a graph gets no auto-created `TraversalSource` because its conventional name is already bound to another graph.
 * Added `parseGremlin` to the `gremlin/language` export of `gremlin-javascript`, which parses a gremlin-lang string and returns its syntax errors with positions and its parse tree.
 * Added a `validate_gremlin_query` tool to `gremlin-mcp` that checks a query's syntax and its labels and property keys against the graph schema without running it, and lists what it could not check.
+* Added MCP server instructions to `gremlin-mcp` and revised its tool descriptions, so that agents read the schema, check drafts with `validate_gremlin_query`, search the docs and test only read-only traversals, and added a `GREMLIN_MCP_TOOLS` setting that selects which tool groups it registers.
 * Fixed `gremlin-mcp` failing or losing content on query results that hold dates, sets, large integers or maps keyed by graph elements, and on vertex maps with a `type` property.
 * Fixed `gremlin-mcp` translation of Go and .NET Gremlin that uses `AsNumber()`.
 

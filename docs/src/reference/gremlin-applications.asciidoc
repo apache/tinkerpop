@@ -2750,10 +2750,15 @@ g.V().has('name', 'Alice').out('knows').values('name')
 
 When the assistant needs to answer a question, a common sequence is:
 
-. Optionally, call get_graph_status.
+. Optionally, call `get_graph_status`.
 . Retrieve (or reuse) schema via `get_graph_schema`.
-. Formulate a traversal and call `run_gremlin_query`.
+. Formulate a traversal and check it with `validate_gremlin_query`, which reports syntax errors, unknown labels and property keys it could not find without running it.
+. If the check returns `no_problems_found` with `read_only` as `yes`, call `run_gremlin_query` to see what the traversal returns.
 . Present results and, if required, refine the traversal.
+
+The server describes this sequence to the assistant in its MCP server instructions and in its tool descriptions, since
+MCP clients differ in which of the two they show the model. It never suggests running a traversal that writes just to
+test it.
 
 For example, the assistant may execute a traversal like the following:
 
@@ -2830,6 +2835,7 @@ Basic connection settings:
 * `GREMLIN_MCP_USERNAME` / `GREMLIN_MCP_PASSWORD` — credentials when authentication is enabled (optional)
 * `GREMLIN_MCP_IDLE_TIMEOUT` — idle connection timeout in seconds (default: `300`)
 * `GREMLIN_MCP_LOG_LEVEL` — logging verbosity for troubleshooting: `error`, `warn`, `info`, or `debug` (default: `info`)
+* `GREMLIN_MCP_TOOLS` — comma-separated tool groups to register: `query` (`run_gremlin_query`, `get_graph_status`), `schema` (`get_graph_schema`, `refresh_schema_cache`), `docs` (`search_gremlin_docs`, `get_gremlin_doc_page`), `translate` (`format_gremlin_query`, `translate_gremlin_query`) and `validate` (`validate_gremlin_query`). Default: all groups. An unknown group stops the server at startup.
 
 Advanced schema discovery and performance tuning:
 
