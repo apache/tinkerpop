@@ -308,6 +308,7 @@ case "$analysis" in
   *) exit 1 ;;
 esac
 if [[ "$st" != 0 ]]; then
+  [[ -f "$home/out/tools" ]] && cat "$home/out/tools" >&2
   echo "kiro-cli exited with $st" >&2
   exit 1
 fi
