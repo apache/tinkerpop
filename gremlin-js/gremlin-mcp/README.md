@@ -87,6 +87,13 @@ The `checks` field reports each check on its own: `syntax` (`passed` or `failed`
 `failed`, `partly_verified`, `unverified` or `none_used`) and `value_types` (`unverified` or `none_used`). The
 `summary` field restates the result as one line per finding, each ending with what to do next.
 
+When the syntax is valid, `read_only` says whether every step of the query only reads: `yes`, `no` or `unknown`. A
+query with a step that writes, such as `addV()`, `property()`, `drop()` or `mergeV()`, is `no`, and
+`known_mutating_steps` lists those steps. `call()` and strategy configuration (`withStrategies()`,
+`withoutStrategies()`) give `unknown`, as do transactions and the OLAP steps such as `pageRank()`; these are listed in
+`steps_with_unknown_effects` and as an unverified entry, so such a query is never `no_problems_found`. These fields
+describe the steps under TinkerPop's semantics, not what a provider's implementation of them does.
+
 The tool uses the same cached schema as `get_graph_schema`, which is kept for 5 minutes. When the cache is cold, the
 first check costs one schema generation. If the graph changed since the schema was cached, call
 `refresh_schema_cache` before validating.

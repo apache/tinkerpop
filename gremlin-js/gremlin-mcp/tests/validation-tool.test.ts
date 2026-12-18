@@ -30,7 +30,7 @@ const DEFINITIONS =
   'The result is problems_found when the query has a syntax error or names a label or key the schema proves ' +
   'wrong. It is unverified when no problem was found but something could not be checked, as the unverified ' +
   'list says. It is no_problems_found when the syntax and every label and key were checked and nothing is ' +
-  'unverified. Line and column are 1-based.';
+  'unverified. read_only says whether every step only reads (yes, no or unknown). Line and column are 1-based.';
 
 const ONLINE_DESCRIPTION =
   'Check a Gremlin query without running it, before you run it or answer with it. Parses it with the Gremlin ' +
@@ -87,7 +87,6 @@ describe('validate_gremlin_query registration', () => {
           openWorldHint: true,
         });
         expect(tool!.description).toBe(description);
-        expect(tool!.description).not.toContain('read_only');
       });
     }
   );
