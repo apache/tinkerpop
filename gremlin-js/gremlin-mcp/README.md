@@ -70,12 +70,13 @@ in canonical gremlin-language ANTLR format.
 `validate_gremlin_query` checks a Gremlin query without running it. It parses the query with the Gremlin grammar and
 reports syntax errors with their line and column. It then checks the vertex labels, edge labels and property keys the
 query names against the graph schema, and suggests near matches for names the schema does not have. Labels are
-checked against the full label list, which schema discovery reads with a full scan. Property keys are checked against
-the keys found on a sample of up to 100 elements per label, so a key missing from the sample is reported as
-unverified rather than wrong, together with a read-only query that confirms whether the key exists. A key missing
-from the sample is reported as a problem only when the schema includes per-label counts
+checked against the full label list, which schema discovery reads with a full scan. A property key is checked against
+the keys of every label, whatever label the query is on, so the tool reports a key the graph does not have at all,
+not a key used on the wrong label. Keys are found on a sample of up to 100 elements per label, so a key missing from
+the sample is reported as unverified rather than wrong, together with a read-only query that confirms whether the
+key exists. A key missing from the sample is reported as a problem only when the schema includes per-label counts
 (`GREMLIN_MCP_SCHEMA_INCLUDE_COUNTS=true`; the default is `false`) and they show the sample covered every element of
-the label. Anything else the tool cannot check, such as the types of property values and ids, is listed as
+every label. Anything else the tool cannot check, such as the types of property values and ids, is listed as
 unverified with the reason. A query that holds more than one traversal is unverified too, since a server may return
 the result of the last one only.
 
