@@ -107,3 +107,26 @@ Feature: Step - project()
       | m[{"a":"d[1].l", "b":"d[27].i"}] |
       | m[{"a":"d[1].l", "b":"d[32].i"}] |
       | m[{"a":"d[0].l", "b":"d[35].i"}] |
+
+  Scenario: g_V_hasXname_markoX_projectXlabelsX_byXT_labelsX
+    Given the modern graph
+    And the traversal of
+      """
+      g.V().has("name", "marko").project("labels").by(T.labels)
+      """
+    When iterated to list
+    Then the result should be unordered
+      | result |
+      | m[{"labels": "s[person]"}] |
+
+  @MultiLabel
+  Scenario: g_V_hasXname_tuxX_projectXlabelsX_byXT_labelsX
+    Given the zoo graph
+    And the traversal of
+      """
+      g.V().has("name", "tux").project("labels").by(T.labels)
+      """
+    When iterated to list
+    Then the result should be unordered
+      | result |
+      | m[{"labels": "s[animal,bird,aquatic,endangered]"}] |
