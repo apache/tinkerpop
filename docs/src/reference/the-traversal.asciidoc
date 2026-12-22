@@ -301,7 +301,8 @@ IMPORTANT: As transactions are `ThreadLocal` in nature, so are the transaction c
 
 Once there is an understanding for how transactions are configured, most of the rest of the `Transaction` interface
 is self-explanatory. Note that `TinkerStorageGraph` is used for the examples to follow as standard `TinkerGraph`
-does not support transactions.
+does not support transactions. `TinkerStorageGraph` rolls back an open transaction on
+`close()` by default.
 
 IMPORTANT: The following example is meant to demonstrate specific use of `ThreadLocal` transactions and is at odds
 with the more generalized transaction convention that is recommended for both embedded and remote contexts. Please be
@@ -311,15 +312,21 @@ using this method.
 [source,groovy]
 ----
 gremlin> graph = TinkerStorageGraph.open()
-==>tinkerstoragegraph[vertices:0 edges:0]
+==>null
 gremlin> g = traversal().with(graph)
-==>graphtraversalsource[tinkerstoragegraph[vertices:0 edges:0], standard]
+==>null
 gremlin> graph.features()
 ==>FEATURES
 > GraphFeatures
->-- Transactions: true  <1>
->-- Computer: false
 >-- Persistence: false
+>-- ConcurrentAccess: false
+>-- ThreadedTransactions: false
+>-- IoRead: true
+>-- IoWrite: true
+>-- OrderabilitySemantics: true
+>-- ServiceCall: true
+>-- Transactions: true  <1>
+>-- Computer: true
 ...
 gremlin> g.tx().onReadWrite(Transaction.READ_WRITE_BEHAVIOR.AUTO) <2>
 ==>org.apache.tinkerpop.gremlin.tinkergraph.structure.TinkerTransaction@1c067c0d
@@ -332,11 +339,11 @@ gremlin> g.tx().onReadWrite(Transaction.READ_WRITE_BEHAVIOR.MANUAL) <5>
 gremlin> g.tx().isOpen()
 ==>false
 gremlin> g.addV("person").property("name","marko") <6>
-Open a transaction before attempting to read/write the transaction
+IllegalStateException: Open a transaction before attempting to read/write the transaction
 gremlin> g.tx().begin() <7>
 ==>graphtraversalsource[tinkerstoragegraph[vertices:1 edges:0], standard]
 gremlin> g.addV("person").property("name","marko") <8>
-==>v[1]
+==>v[3]
 gremlin> g.tx().commit()
 ==>null
 ----
@@ -349,7 +356,9 @@ or other read operations executed in the context of that open transaction.
 <5> Change transaction behavior to require manual control.
 <6> Adding a vertex now results in failure because the transaction was not explicitly opened.
 <7> Explicitly begin a transaction with `begin()`, which returns a `GraphTraversalSource` bound to it.
-<8> Adding a vertex now succeeds as the transaction was manually opened.
+<8> Adding a vertex now succeeds as the transaction was manually opened. Its identifier is `3` because vertices and their
+properties draw identifiers from one counter, and `TinkerStorageGraph` assigns a vertex its identifier before it checks
+the transaction, so the write rejected earlier still consumed one.
 
 NOTE: It may be important to consult the documentation of the `Graph` implementation you are using when it comes to the
 specifics of how transactions will behave.  TinkerPop allows some latitude in this area and implementations may not have
