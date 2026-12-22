@@ -40,6 +40,30 @@ and Gremlin MCP require Node.js 24 or later. Gremlin.Net targets .NET 10. Gremli
 3.15, and Gremlin-Go requires Go 1.27 or later. Applications using an earlier runtime need to upgrade it before
 adopting the corresponding 4.0.0 package.
 
+==== Gremlin MCP Query Validation
+
+Gremlin MCP has a new `validate_gremlin_query` tool that checks a Gremlin query without running it. A query an AI
+assistant writes may misspell a label or use a property key the graph does not have. At best, the server returns an
+error. A read query may instead quietly return an empty result, and a write may put bad data in the graph. The new tool
+parses the query, checks its labels and property keys against the graph schema and suggests near matches, so the
+assistant can fix the query before it runs.
+
+[source,text]
+----
+Validate g.V().hasLabel('person').out('knws').values('name')
+----
+
+[source,text]
+----
+Problems found: 1 problem. Fix the problems and validate again.
+Problem: no edge label 'knws' in the schema; near match 'knows'; available: created, knows. Fix the name and validate again; if the graph changed since 2026-12-14T21:03:11.402Z, call refresh_schema_cache first.
+Schema: checked against the schema generated at 2026-12-14T21:03:11.402Z. If the graph changed since, call refresh_schema_cache and validate again.
+Read-only: yes.
+----
+
+See: link:https://tinkerpop.apache.org/docs/4.0.0/reference/#gremlin-mcp[Gremlin MCP],
+link:https://issues.apache.org/jira/browse/TINKERPOP-3327[TINKERPOP-3327]
+
 === Upgrading for Providers
 
 ==== Graph System Providers
