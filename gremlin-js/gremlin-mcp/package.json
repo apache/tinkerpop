@@ -62,7 +62,7 @@
     "lint-staged": "^17.7.0",
     "prettier": "^3.10.3",
     "ts-jest": "^29.4.15",
-    "tsx": "^4.23.15",
+    "tsx": "^4.23.16",
     "typescript": "~6.0.3",
     "typescript-eslint": "^8.59.4"
   },
