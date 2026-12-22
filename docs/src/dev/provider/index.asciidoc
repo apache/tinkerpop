@@ -1480,9 +1480,13 @@ The following table details the HTTP status codes that Gremlin Server will send:
 
 ===== Trailing Headers
 
-Error responses will have trailing headers in addition to the status object in the response body. This information is
-duplicated and should be the same, so graph driver providers should use whichever is easier for them. The trailers,
-however, will only contain the `Status` and `Exception` without the `Message`.
+A server may begin a chunked response with a 200 status line before evaluation finishes. An error raised after that
+point cannot change the status line, so it is reported in the `status` object of the response body and in the trailing
+headers. A driver must therefore read the body status or the trailers rather than rely on the status line alone.
+
+The `code` trailer carries the status code of the response and the `exception` trailer names the exception when an
+error occurred. The trailers do not carry the `message`. This information duplicates the status object in the response
+body and should be the same, so graph driver providers should use whichever is easier for them.
 
 ==== HTTP Examples
 
@@ -1500,12 +1504,14 @@ atomic unit of work. Transaction lifecycle is controlled using standard Gremlin 
 
 A transaction follows this sequence:
 
-. The client sends `g.tx().begin()` with no `transactionId`. The request body must include the `g` field to identify
-  the target traversal source.
+. The client sends `g.tx().begin()` with no `transactionId`. The `g` field of the request body identifies the target
+  traversal source and defaults to `g` when omitted.
 . The server opens a transaction against the specified graph, generates a String as the transaction ID, and returns it
   in both the response body (as a `transactionId` field in a map) and the `X-Transaction-Id` response header.
 . For all subsequent requests within the transaction, the client must include the transaction ID in both the
-  `X-Transaction-Id` request header and the `transactionId` field of the request body.
+  `X-Transaction-Id` request header and the `transactionId` field of the request body. Each of these requests,
+  including the commit or rollback, must also carry the same `g` as the begin request, since an omitted `g` means the
+  default `g` and a different alias is rejected as described in Graph Alias Locking below.
 . The client closes the transaction by sending `g.tx().commit()` or `g.tx().rollback()` with the transaction ID
   attached.
 
@@ -1520,13 +1526,20 @@ accept: application/vnd.gremlin-v4.0+json
 {"gremlin": "g.tx().begin()", "g": "g"}
 ----
 
+Like any other response, it is chunked, its body carries the `status` object, and it ends with the `code` trailing
+header. The chunk framing is left out of this example.
+
 [source,text]
 ----
 HTTP/1.1 200 OK
 Content-Type: application/vnd.gremlin-v4.0+json
+Transfer-Encoding: chunked
 X-Transaction-Id: 3c72a3a8-be41-4a0b-88e5-a88ee6f1e8e4
+Gremlin-RequestId: 0d4f9e4c-5d2b-4a7e-9b8e-2f6a1c3d7e90
 
-{"result": {"data": [{"transactionId": "3c72a3a8-be41-4a0b-88e5-a88ee6f1e8e4"}]}}
+{"result":{"data":{"@type":"g:List","@value":[{"@type":"g:Map","@value":["transactionId","3c72a3a8-be41-4a0b-88e5-a88ee6f1e8e4"]}]}},"status":{"code":200}}
+
+code: 200
 ----
 
 A subsequent transactional request:
@@ -1538,7 +1551,7 @@ content-type: application/vnd.gremlin-v4.0+json
 accept: application/vnd.gremlin-v4.0+json
 X-Transaction-Id: 3c72a3a8-be41-4a0b-88e5-a88ee6f1e8e4
 
-{"gremlin": "g.addV('person').property('name','alice')", "transactionId": "3c72a3a8-be41-4a0b-88e5-a88ee6f1e8e4"}
+{"gremlin": "g.addV('person').property('name','alice')", "g": "g", "transactionId": "3c72a3a8-be41-4a0b-88e5-a88ee6f1e8e4"}
 ----
 
 ==== Client-Side Host Affinity
@@ -1561,7 +1574,8 @@ operation. The `idleTransactionTimeoutMillis` (default 60000ms) bounds the idle 
 transaction may remain idle, with no operation running or queued, before it is rolled back and removed; once it is
 removed, a subsequent request with that transaction ID receives a 404. The `maxTransactionLifetimeMillis` (default 600000ms)
 bounds the total age of the transaction regardless of activity, and so may end a transaction while an operation is still
-running; the in-flight request then receives a 504 (`TransactionException`) and subsequent requests receive a 404.
+running; the in-flight request then receives a 504 (`TransactionException`), reported as described in Trailing Headers
+above, and subsequent requests receive a 404.
 
 The defaults bound a transaction without any operator configuration; disabling them is a deliberate choice, and a
 per-request `timeoutMillis` is honored as sent rather than overridden by the server. How promptly a running operation is
