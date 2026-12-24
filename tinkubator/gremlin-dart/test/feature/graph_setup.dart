@@ -25,8 +25,19 @@ const graphTraversalSources = <String, String>{
   'crew': 'gcrew',
   'grateful': 'ggrateful',
   'sink': 'gsink',
+  'zoo': 'gzoo',
+  'airroutes': 'gairroutes',
   'empty': 'ggraph',
+  'multilabel': 'gmultilabel',
 };
+
+/// The graphs a scenario starts from empty: each scenario drops their
+/// vertices and fills them with its graph initializer.
+const emptiedGraphs = <String>{'empty', 'multilabel'};
+
+/// Graphs whose element lookups are not loaded: air-routes scenarios only
+/// return values, as gremlin-go and gremlin-python assume.
+const _graphsWithoutLookups = <String>{'airroutes'};
 
 class GraphSetup {
   final String serverUrl;
@@ -49,7 +60,9 @@ class GraphSetup {
       ConnectionOptions(traversalSource: traversalSource),
     );
     final graph = DataGraph(name: name, connection: remote);
-    if (name == 'empty') return graph;
+    if (emptiedGraphs.contains(name) || _graphsWithoutLookups.contains(name)) {
+      return graph;
+    }
 
     graph.vertices = await _vertices(traversalSource);
     graph.edges = await _edges(traversalSource);
@@ -57,8 +70,8 @@ class GraphSetup {
     return graph;
   }
 
-  Future<void> cleanEmptyGraph() async {
-    await submit('g.V().drop()', 'ggraph');
+  Future<void> cleanEmptyGraph([String traversalSource = 'ggraph']) async {
+    await submit('g.V().drop()', traversalSource);
   }
 
   /// Restores the named fixture graphs loaded by the test-server lifecycle
@@ -76,7 +89,9 @@ class GraphSetup {
         'gremlin-groovy',
       );
     }
-    await cleanEmptyGraph();
+    for (final name in emptiedGraphs) {
+      await cleanEmptyGraph(graphTraversalSources[name]!);
+    }
   }
 
   Future<List<dynamic>> submit(
@@ -84,13 +99,7 @@ class GraphSetup {
     String traversalSource, [
     Map<String, dynamic>? params,
     Map<String, dynamic>? sideEffects,
-  ]) =>
-      _submit(
-        traversal,
-        traversalSource,
-        params,
-        sideEffects,
-      );
+  ]) => _submit(traversal, traversalSource, params, sideEffects);
 
   Future<List<dynamic>> _submit(
     String traversal,
@@ -100,41 +109,43 @@ class GraphSetup {
     String language = 'gremlin-lang',
   ]) async {
     // Strip .iterate() — it is a client-side terminal; the server iterates for us.
-    var resolved =
-        traversal.replaceAll(RegExp(r'\.iterate\(\)\s*$'), '').trim();
+    var resolved = traversal
+        .replaceAll(RegExp(r'\.iterate\(\)\s*$'), '')
+        .trim();
 
     // Inject side effects as withSideEffect() calls after the leading "g"
     if (sideEffects != null && sideEffects.isNotEmpty) {
       final seStr = sideEffects.entries
-          .map((e) =>
-              '.withSideEffect("${e.key}", ${GremlinLang.valueToGremlinLiteral(e.value)})')
+          .map(
+            (e) =>
+                '.withSideEffect("${e.key}", ${GremlinLang.valueToGremlinLiteral(e.value)})',
+          )
           .join();
       if (resolved.startsWith('g.') || resolved == 'g') {
         resolved = 'g$seStr${resolved.substring(1)}';
       }
     }
-    final connection = Connection(
+    final client = Client(
       serverUrl,
       ConnectionOptions(traversalSource: traversalSource),
     );
     try {
-      final builder = RequestMessage.build(resolved)
-          .addLanguage(language)
-          .addG(traversalSource)
-          .addBulkResults(true);
-      if (params != null && params.isNotEmpty) {
-        builder.addBindings(params);
-      }
-      return (await connection.submit(builder.create())).items;
+      final result = await client.submit(
+        resolved,
+        parameters: params != null && params.isNotEmpty ? params : null,
+        requestOptions: RequestOptions(language: language, bulkResults: true),
+      );
+      return result.items;
     } finally {
-      await connection.close();
+      await client.close();
     }
   }
 
   Future<void> refreshEmptyGraph(DataGraph graph) async {
-    graph.vertices = await _vertices('ggraph');
-    graph.edges = await _edges('ggraph');
-    graph.vertexProperties = await _vertexProperties('ggraph');
+    final traversalSource = graphTraversalSources[graph.name]!;
+    graph.vertices = await _vertices(traversalSource);
+    graph.edges = await _edges(traversalSource);
+    graph.vertexProperties = await _vertexProperties(traversalSource);
   }
 
   Future<Map<String, Vertex>> _vertices(String traversalSource) async {
@@ -202,4 +213,6 @@ const _fixtureLoaders = <String, String>{
   'crew': 'TinkerFactory.generateTheCrew',
   'grateful': 'TinkerFactory.generateGratefulDead',
   'sink': 'TinkerFactory.generateKitchenSink',
+  'zoo': 'TinkerFactory.generateTheZoo',
+  'airroutes': 'TinkerFactory.generateAirRoutes',
 };

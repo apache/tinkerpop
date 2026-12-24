@@ -23,13 +23,14 @@ repository: https://github.com/apache/tinkerpop
 issue_tracker: https://issues.apache.org/jira/projects/TINKERPOP
 
 environment:
-  sdk: '>=3.0.0 <4.0.0'
+  sdk: '>=3.11.0 <4.0.0'
 
 dependencies:
   crypto: ^3.0.0
-  dio: ^5.4.0
+  meta: ^1.11.0
   uuid: ^4.4.0
 
 dev_dependencies:
+  coverage: ^1.15.0
   lints: ^3.0.0
   test: ^1.24.0

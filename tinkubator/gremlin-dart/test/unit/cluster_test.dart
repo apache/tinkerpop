@@ -20,14 +20,14 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
-import 'package:dio/dio.dart';
 import 'package:test/test.dart';
 
-import '../../lib/driver/cluster.dart';
-import '../../lib/driver/connection.dart';
-import '../../lib/driver/request_message.dart';
-import '../../lib/driver/transaction.dart';
-import '../../lib/process/gremlin_lang.dart';
+import 'package:gremlin_dart/src/driver/cluster.dart';
+import 'package:gremlin_dart/src/driver/connection.dart';
+import 'package:gremlin_dart/src/driver/http_request.dart';
+import 'package:gremlin_dart/src/driver/response_error.dart';
+import 'package:gremlin_dart/src/driver/transaction.dart';
+import 'package:gremlin_dart/src/process/gremlin_lang.dart';
 
 void main() {
   // -------------------------------------------------------------------------
@@ -51,8 +51,11 @@ void main() {
     });
 
     test('multiple contact points produce multiple hosts', () {
-      final cluster =
-          Cluster.build().addContactPoints(['h1', 'h2', 'h3']).create();
+      final cluster = Cluster.build().addContactPoints([
+        'h1',
+        'h2',
+        'h3',
+      ]).create();
       final str = cluster.toString();
       expect(str, contains('h1'));
       expect(str, contains('h2'));
@@ -76,23 +79,29 @@ void main() {
     });
 
     test('hosts list has correct count', () {
-      final cluster =
-          Cluster.build().addContactPoints(['a', 'b', 'c']).create();
+      final cluster = Cluster.build().addContactPoints([
+        'a',
+        'b',
+        'c',
+      ]).create();
       expect(cluster.hosts.length, 3);
       cluster.close();
     });
 
-    test('result iteration batch size defaults to 64 and can be overridden',
-        () {
-      final defaultCluster = Cluster.build().create();
-      expect(defaultCluster.resultIterationBatchSize, 64);
-      defaultCluster.close();
+    test(
+      'result iteration batch size defaults to 64 and can be overridden',
+      () {
+        final defaultCluster = Cluster.build().create();
+        expect(defaultCluster.resultIterationBatchSize, 64);
+        defaultCluster.close();
 
-      final configuredCluster =
-          Cluster.build().resultIterationBatchSize(8).create();
-      expect(configuredCluster.resultIterationBatchSize, 8);
-      configuredCluster.close();
-    });
+        final configuredCluster = Cluster.build()
+            .resultIterationBatchSize(8)
+            .create();
+        expect(configuredCluster.resultIterationBatchSize, 8);
+        configuredCluster.close();
+      },
+    );
 
     test('rejects a non-positive result iteration batch size', () {
       expect(
@@ -203,15 +212,22 @@ void main() {
 
     setUpAll(() async {
       goodServer = await HttpServer.bind('127.0.0.1', 0);
-      unawaited(goodServer.forEach((req) async {
-        final body = _emptyGraphBinaryResponse();
-        req.response
-          ..statusCode = 200
-          ..headers.set('Content-Type', 'application/vnd.graphbinary-v4.0')
-          ..headers.contentLength = body.length
-          ..add(body);
-        await req.response.close();
-      }).catchError((_) {}));
+      unawaited(
+        goodServer
+            .forEach((req) async {
+              final body = _emptyGraphBinaryResponse();
+              req.response
+                ..statusCode = 200
+                ..headers.set(
+                  'Content-Type',
+                  'application/vnd.graphbinary-v4.0',
+                )
+                ..headers.contentLength = body.length
+                ..add(body);
+              await req.response.close();
+            })
+            .catchError((_) {}),
+      );
     });
 
     tearDownAll(() => goodServer.close(force: true));
@@ -278,6 +294,145 @@ void main() {
   });
 
   // -------------------------------------------------------------------------
+  // Failover: another host only when no request was opened
+  // -------------------------------------------------------------------------
+  group('Cluster failover', () {
+    // Host A is 127.0.0.2 and host B is 127.0.0.1, on the same port, so one
+    // ClusterBuilder port reaches both. A is always tried first.
+    late HttpServer hostB;
+    late int bRequests;
+    ServerSocket? hostA;
+    final aSockets = <Socket>[];
+
+    setUp(() async {
+      bRequests = 0;
+      hostB = await HttpServer.bind('127.0.0.1', 0);
+      unawaited(
+        hostB
+            .forEach((req) async {
+              bRequests++;
+              await req.drain<void>();
+              final body = _validGraphBinaryResponse();
+              req.response
+                ..statusCode = 200
+                ..headers.set(
+                  'Content-Type',
+                  'application/vnd.graphbinary-v4.0',
+                )
+                ..headers.contentLength = body.length
+                ..add(body);
+              await req.response.close();
+            })
+            .catchError((_) {}),
+      );
+    });
+
+    tearDown(() async {
+      for (final s in aSockets) {
+        s.destroy();
+      }
+      aSockets.clear();
+      await hostA?.close();
+      hostA = null;
+      await hostB.close(force: true);
+    });
+
+    /// Starts host A; [onData] gets each accepted socket and the bytes read
+    /// from it so far.
+    Future<void> startHostA(void Function(Socket, List<int>) onData) async {
+      hostA = await ServerSocket.bind('127.0.0.2', hostB.port);
+      hostA!.listen((socket) {
+        aSockets.add(socket);
+        final received = <int>[];
+        socket.listen(
+          (data) {
+            received.addAll(data);
+            onData(socket, received);
+          },
+          onError: (_) {},
+          cancelOnError: true,
+        );
+      });
+    }
+
+    Cluster twoHosts({ConnectionOptions options = const ConnectionOptions()}) {
+      final builder = Cluster.build()
+          .addContactPoints(['127.0.0.2', '127.0.0.1'])
+          .port(hostB.port)
+          .path('/gremlin')
+          .reconnectInterval(const Duration(hours: 1))
+          .options(options);
+      setLoadBalancingStrategy(builder, _InOrder());
+      return builder.create();
+    }
+
+    Future<List<dynamic>> run(Cluster cluster) => cluster
+        .connect()
+        .submit(_simpleLang('g.inject(1)'))
+        .then((t) => t.toList());
+
+    test('a refused connection goes to the next host', () async {
+      final cluster = twoHosts();
+      expect(await run(cluster), isEmpty);
+      expect(bRequests, 1);
+      expect(cluster.hosts[0].isAvailable, isFalse);
+      expect(cluster.hosts[1].isAvailable, isTrue);
+      await cluster.close();
+    });
+
+    test('a host closing during the upload is not resent', () async {
+      await startHostA((socket, received) => socket.destroy());
+      // An 8 MiB body, so the socket closes while it is being written.
+      final cluster = twoHosts(
+        options: ConnectionOptions(
+          interceptors: [
+            (HttpRequest r) {
+              r.body = Uint8List(8 << 20);
+            },
+          ],
+        ),
+      );
+      await expectLater(run(cluster), throwsA(isA<ConnectionException>()));
+      expect(bRequests, 0);
+      expect(cluster.hosts[0].isAvailable, isTrue);
+      await cluster.close();
+    });
+
+    test('a host closing after reading the body is not resent', () async {
+      await startHostA((socket, received) {
+        final text = latin1.decode(received);
+        final end = text.indexOf('\r\n\r\n');
+        if (end < 0) return;
+        final length = int.parse(
+          RegExp(
+            r'content-length: *(\d+)',
+            caseSensitive: false,
+          ).firstMatch(text.substring(0, end))!.group(1)!,
+        );
+        if (received.length >= end + 4 + length) socket.destroy();
+      });
+      final cluster = twoHosts();
+      await expectLater(run(cluster), throwsA(isA<ConnectionException>()));
+      expect(bRequests, 0);
+      expect(cluster.hosts[0].isAvailable, isTrue);
+      await cluster.close();
+    });
+
+    test('a host stalling past readTimeout is not resent', () async {
+      await startHostA((socket, received) {});
+      final cluster = twoHosts(
+        options: const ConnectionOptions(
+          readTimeout: Duration(milliseconds: 200),
+        ),
+      );
+      await expectLater(run(cluster), throwsA(isA<ConnectionException>()));
+      expect(bRequests, 0);
+      expect(cluster.hosts[0].isAvailable, isTrue);
+      await cluster.close();
+    });
+  });
+
+  // -------------------------------------------------------------------------
   // ClusterRemoteConnection
   // -------------------------------------------------------------------------
   group('ClusterRemoteConnection', () {
@@ -329,60 +484,22 @@ void main() {
   // -------------------------------------------------------------------------
   group('ConnectionOptions.copyWith', () {
     test('overrides only specified fields', () {
-      const base = ConnectionOptions(
-        traversalSource: 'g',
-        maxConnectionsPerHost: 4,
-      );
+      const base = ConnectionOptions(traversalSource: 'g', maxConnections: 4);
       final copy = base.copyWith(traversalSource: 'gx');
       expect(copy.traversalSource, 'gx');
-      expect(copy.maxConnectionsPerHost, 4);
+      expect(copy.maxConnections, 4);
     });
 
     test('all fields can be overridden', () {
       const base = ConnectionOptions();
       final copy = base.copyWith(
         traversalSource: 'tx',
-        maxConnectionsPerHost: 2,
+        maxConnections: 2,
         connectTimeout: Duration(seconds: 5),
       );
       expect(copy.traversalSource, 'tx');
-      expect(copy.maxConnectionsPerHost, 2);
+      expect(copy.maxConnections, 2);
       expect(copy.connectTimeout, const Duration(seconds: 5));
-    });
-  });
-
-  // -------------------------------------------------------------------------
-  // Connection cancellation
-  // -------------------------------------------------------------------------
-  group('Connection cancellation', () {
-    test('cancelling a CancelToken aborts an in-flight request', () async {
-      // Never responds, so the request only ends via cancellation or a timeout.
-      final server = await HttpServer.bind('127.0.0.1', 0);
-      final serverSawRequest = Completer<void>();
-      unawaited(server.forEach((req) {
-        serverSawRequest.complete();
-        // Deliberately never respond.
-      }).catchError((_) {}));
-
-      final connection = Connection('http://127.0.0.1:${server.port}/');
-      final cancelToken = CancelToken();
-
-      final future = connection.submit(
-        RequestMessage.build('g.V()').addG('g').create(),
-        cancelToken: cancelToken,
-      );
-
-      await serverSawRequest.future;
-      cancelToken.cancel('test cancellation');
-
-      await expectLater(
-        future,
-        throwsA(isA<DioException>()
-            .having((e) => e.type, 'type', DioExceptionType.cancel)),
-      ).timeout(const Duration(seconds: 5));
-
-      await connection.close();
-      await server.close(force: true);
     });
   });
 
@@ -390,59 +507,81 @@ void main() {
   // Cluster.close() rolls back open transactions
   // -------------------------------------------------------------------------
   group('Cluster.close() and open transactions', () {
-    test('rolls back a transaction left open, closing its connection',
-        () async {
-      final requests = <String>[];
-      final server = await HttpServer.bind('127.0.0.1', 0);
-      unawaited(server.forEach((req) async {
-        final bytes = await req
-            .expand((chunk) => chunk)
-            .toList()
-            .then(Uint8List.fromList);
-        requests.add(latin1.decode(bytes, allowInvalid: true));
-        final body = _validGraphBinaryResponse();
-        req.response
-          ..statusCode = 200
-          ..headers.set('Content-Type', 'application/vnd.graphbinary-v4.0')
-          ..headers.set('X-Transaction-Id', 'fake-tx-id')
-          ..headers.contentLength = body.length
-          ..add(body);
-        await req.response.close();
-      }).catchError((_) {}));
+    test(
+      'rolls back a transaction left open, closing its connection',
+      () async {
+        final requests = <String>[];
+        final server = await HttpServer.bind('127.0.0.1', 0);
+        unawaited(
+          server
+              .forEach((req) async {
+                final bytes = await req
+                    .expand((chunk) => chunk)
+                    .toList()
+                    .then(Uint8List.fromList);
+                requests.add(latin1.decode(bytes, allowInvalid: true));
+                final body = _validGraphBinaryResponse();
+                req.response
+                  ..statusCode = 200
+                  ..headers.set(
+                    'Content-Type',
+                    'application/vnd.graphbinary-v4.0',
+                  )
+                  ..headers.set('X-Transaction-Id', 'fake-tx-id')
+                  ..headers.contentLength = body.length
+                  ..add(body);
+                await req.response.close();
+              })
+              .catchError((_) {}),
+        );
 
-      final cluster = Cluster.build()
-          .addContactPoint('127.0.0.1')
-          .port(server.port)
-          .path('/')
-          .create();
-      final transaction = cluster.connect().tx();
-      await transaction.begin();
-      expect(transaction.isOpen, isTrue);
+        final cluster = Cluster.build()
+            .addContactPoint('127.0.0.1')
+            .port(server.port)
+            .path('/')
+            .create();
+        final transaction = cluster.connect().tx();
+        await transaction.begin();
+        expect(transaction.isOpen, isTrue);
 
-      await cluster.close();
+        await cluster.close();
 
-      expect(transaction.isOpen, isFalse);
-      expect(requests.any((r) => r.contains('tx().rollback()')), isTrue,
-          reason: 'expected a rollback request, got: $requests');
-      expect(requests.any((r) => r.contains('tx().commit()')), isFalse,
-          reason: 'an abandoned transaction must not be silently committed');
+        expect(transaction.isOpen, isFalse);
+        expect(
+          requests.any((r) => r.contains('tx().rollback()')),
+          isTrue,
+          reason: 'expected a rollback request, got: $requests',
+        );
+        expect(
+          requests.any((r) => r.contains('tx().commit()')),
+          isFalse,
+          reason: 'an abandoned transaction must not be silently committed',
+        );
 
-      await server.close(force: true);
-    });
+        await server.close(force: true);
+      },
+    );
 
     test('does not touch a transaction the caller already closed', () async {
       final server = await HttpServer.bind('127.0.0.1', 0);
-      unawaited(server.forEach((req) async {
-        await req.drain<void>();
-        final body = _validGraphBinaryResponse();
-        req.response
-          ..statusCode = 200
-          ..headers.set('Content-Type', 'application/vnd.graphbinary-v4.0')
-          ..headers.set('X-Transaction-Id', 'fake-tx-id')
-          ..headers.contentLength = body.length
-          ..add(body);
-        await req.response.close();
-      }).catchError((_) {}));
+      unawaited(
+        server
+            .forEach((req) async {
+              await req.drain<void>();
+              final body = _validGraphBinaryResponse();
+              req.response
+                ..statusCode = 200
+                ..headers.set(
+                  'Content-Type',
+                  'application/vnd.graphbinary-v4.0',
+                )
+                ..headers.set('X-Transaction-Id', 'fake-tx-id')
+                ..headers.contentLength = body.length
+                ..add(body);
+              await req.response.close();
+            })
+            .catchError((_) {}),
+      );
 
       final cluster = Cluster.build()
           .addContactPoint('127.0.0.1')
@@ -468,14 +607,14 @@ void main() {
 
 /// A minimal valid GraphBinary v4 response body encoding an empty result list.
 Uint8List _emptyGraphBinaryResponse() => Uint8List.fromList([
-      0x81, // version
-      0x00, 0xC8, // status code 200
-      0x00, 0x00, // status message: empty (length=0)
-      0x00, // no exception class
-      0x09, 0x00, // data type = LIST, non-null flag
-      0x00, 0x00, 0x00, 0x00, // list length = 0
-      0x27, 0x00, 0x00, // bulked = BOOLEAN false
-    ]);
+  0x81, // version
+  0x00, 0xC8, // status code 200
+  0x00, 0x00, // status message: empty (length=0)
+  0x00, // no exception class
+  0x09, 0x00, // data type = LIST, non-null flag
+  0x00, 0x00, 0x00, 0x00, // list length = 0
+  0x27, 0x00, 0x00, // bulked = BOOLEAN false
+]);
 
 /// Builds a minimal [GremlinLang] that serialises to [gremlin].
 GremlinLang _simpleLang(String gremlin) => GremlinLang()..addStep(gremlin);
@@ -494,4 +633,26 @@ Uint8List _validGraphBinaryResponse() {
   b.addByte(0x01); // null message
   b.addByte(0x01); // null exception
   return b.takeBytes();
+}
+
+/// Tries the hosts in the order they were added.
+class _InOrder implements LoadBalancingStrategy {
+  final _hosts = <HostEntry>[];
+
+  @override
+  void initialize(List<HostEntry> hosts) => _hosts.addAll(hosts);
+
+  @override
+  HostEntry? select({Set<HostEntry>? exclude}) {
+    for (final h in _hosts) {
+      if (h.isAvailable && (exclude == null || !exclude.contains(h))) return h;
+    }
+    return null;
+  }
+
+  @override
+  void onAvailable(HostEntry host) => host.isAvailable = true;
+
+  @override
+  void onUnavailable(HostEntry host) => host.isAvailable = false;
 }

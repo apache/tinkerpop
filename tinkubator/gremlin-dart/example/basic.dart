@@ -8,20 +8,27 @@
 //
 //   http://www.apache.org/licenses/LICENSE-2.0
 
+import 'dart:io';
+
 import 'package:gremlin_dart/gremlin_dart.dart';
 
 Future<void> main() async {
-  final conn = DriverRemoteConnection('http://localhost:8182/gremlin');
+  final url =
+      Platform.environment['GREMLIN_SERVER_URL'] ??
+      'http://localhost:8182/gremlin';
+  final conn = DriverRemoteConnection(url);
 
   // g is the graph traversal source — all queries start here
-  final g = traversal().withRemote(conn);
+  final g = traversal().with_(conn);
 
   // Buffered query: returns Future<List<T>>
   final vertices = await g.V().hasLabel('person').toList();
   print('People: $vertices');
 
   // Chained property access
-  final names = await g.V().hasLabel('person').values(['name']).toList<String>();
+  final names = await g.V().hasLabel('person').values([
+    'name',
+  ]).toList<String>();
   print('Names: $names');
 
   // Anonymous traversal inside repeat
@@ -35,18 +42,9 @@ Future<void> main() async {
   print('Reachable from marko in 2 hops: $reachable');
 
   // Streaming query
-  await for (final item in g.V().hasLabel('software').stream()) {
+  await for (final item in g.V().hasLabel('software').toStream()) {
     print('  software: $item');
   }
 
   await conn.close();
-}
-
-extension StreamingTraversal on GraphTraversal {
-  // Convenience extension so callers can do g.V()...stream()
-  Stream<dynamic> stream() {
-    return Stream.fromFuture(applyStrategies()).asyncExpand((_) {
-      return resultsStream ?? const Stream.empty();
-    });
-  }
 }

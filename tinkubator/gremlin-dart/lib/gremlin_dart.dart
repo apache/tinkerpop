@@ -17,26 +17,128 @@
 
 library gremlin_dart;
 
+// Every export names what it makes public; test/unit/api_names.txt lists the
+// same names, and everything else under src/ is internal to the package.
+
 // Structure
-export 'structure/graph.dart';
+export 'src/structure/graph.dart'
+    show Graph, Tree, Element, Vertex, Edge, VertexProperty, Property, Path;
+export 'src/structure/pdt.dart' show CompositePdt, PrimitivePdt, PdtRegistry;
 
 // Process
-export 'process/traversal.dart';
-export 'process/traversal_strategy.dart';
-export 'process/gremlin_lang.dart';
-export 'process/graph_traversal.dart';
-export 'process/anonymous_traversal.dart'
-    show traversal, Anon, AnonymousTraversalSource;
+export 'src/process/traversal.dart'
+    show
+        Traversal,
+        RemoteTraversal,
+        Traverser,
+        P,
+        TextP,
+        CardinalityValue,
+        GInt,
+        GLong,
+        GFloat,
+        GDouble,
+        GShort,
+        GByte,
+        GChar,
+        GDecimal,
+        GDuration,
+        GDateTime,
+        GremlinEnum,
+        Barrier,
+        Cardinality,
+        Column,
+        Direction,
+        DT,
+        GType,
+        Merge,
+        Operator,
+        Order,
+        Pick,
+        Pop,
+        Scope,
+        T,
+        WithOptions,
+        IO,
+        ConnectedComponent,
+        PageRank,
+        PeerPressure,
+        ShortestPath;
+export 'src/process/traversal_strategy.dart'
+    show
+        TraversalStrategies,
+        TraversalStrategy,
+        RemoteStrategy,
+        OptionsStrategy,
+        PartitionStrategy,
+        SubgraphStrategy,
+        SeedStrategy,
+        ReadOnlyStrategy,
+        VertexProgramStrategy,
+        AdjacentToIncidentStrategy,
+        ByModulatorOptimizationStrategy,
+        ComputerFinalizationStrategy,
+        ComputerVerificationStrategy,
+        ConnectiveStrategy,
+        CountStrategy,
+        EarlyLimitStrategy,
+        ElementIdStrategy,
+        FilterRankingStrategy,
+        GraphFilterStrategy,
+        IdentityRemovalStrategy,
+        IncidentToAdjacentStrategy,
+        InlineFilterStrategy,
+        LambdaRestrictionStrategy,
+        LazyBarrierStrategy,
+        MatchPredicateStrategy,
+        MessagePassingReductionStrategy,
+        OrderLimitStrategy,
+        PathProcessorStrategy,
+        PathRetractionStrategy,
+        // Deprecated, and still exported as Java keeps it.
+        // ignore: deprecated_member_use_from_same_package
+        ProductiveByStrategy,
+        ProfileStrategy,
+        ReferenceElementStrategy,
+        RepeatUnrollStrategy,
+        StandardVerificationStrategy,
+        VertexProgramRestrictionStrategy,
+        ReservedKeysVerificationStrategy,
+        EdgeLabelVerificationStrategy,
+        MatchAlgorithmStrategy,
+        HaltedTraverserStrategy;
+export 'src/process/gremlin_lang.dart' show GremlinLang;
+export 'src/process/gvalue.dart' show GValue;
+export 'src/process/graph_traversal.dart'
+    show GraphTraversalSource, GraphTraversal;
+export 'src/process/anonymous_traversal.dart'
+    show AnonymousTraversalSource, traversal, Anon;
 
 // Driver
-export 'driver/auth.dart';
-export 'driver/sigv4.dart' show SigV4Signer, SigV4Interceptor;
-export 'driver/client.dart';
-export 'driver/cluster.dart';
-export 'driver/connection.dart' show Connection, ConnectionOptions;
-export 'driver/driver_remote_connection.dart';
-export 'driver/remote_connection.dart';
-export 'driver/request_message.dart';
-export 'driver/response_error.dart';
-export 'driver/result_set.dart';
-export 'driver/transaction.dart';
+export 'src/driver/auth.dart'
+    show
+        Auth,
+        AwsCredentials,
+        AwsCredentialsProvider,
+        StaticCredentialsProvider,
+        EnvironmentCredentialsProvider;
+export 'src/driver/client.dart' show RequestOptions, Client;
+export 'src/driver/cluster.dart'
+    show
+        NoHostAvailableException,
+        Cluster,
+        ClusterRemoteConnection,
+        ClusterBuilder;
+export 'src/driver/connection.dart'
+    show Compression, ConnectionOptions, SslOptions;
+export 'src/driver/driver_remote_connection.dart' show DriverRemoteConnection;
+export 'src/driver/http_request.dart' show HttpRequest, RequestInterceptor;
+export 'src/driver/read_limits.dart' show GraphBinaryReadLimits;
+export 'src/driver/remote_connection.dart' show RemoteConnection;
+export 'src/driver/request_message.dart'
+    show RequestMessage, RequestMessageBuilder;
+export 'src/driver/response_error.dart'
+    show ResponseException, ConnectionException;
+export 'src/driver/result_set.dart' show ResultSet;
+export 'src/driver/transaction.dart'
+    show TransactionStatus, TransactionCloseBehavior, Transaction;
