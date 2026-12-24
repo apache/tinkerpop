@@ -42,16 +42,17 @@ Talk to your graph database naturally:
 
 Your AI assistant gets access to these powerful tools:
 
-| Tool                           | Purpose          | What It Does                                                 |
-| ------------------------------ | ---------------- | ------------------------------------------------------------ |
-| 🔍 **get_graph_status**        | Health Check     | Verify database connectivity and server status               |
-| 📋 **get_graph_schema**        | Schema Discovery | Get complete graph structure with vertices and edges         |
-| ⚡ **run_gremlin_query**       | Query Execution  | Execute any Gremlin traversal query with full syntax support |
-| 🔄 **refresh_schema_cache**    | Cache Management | Force immediate refresh of cached schema information         |
-| 🔄 **translate_gremlin_query** | Translation      | Translate a Gremlin query to a target language variant       |
-| 👌 **format_gremlin_query**    | Query Formatting | Format a Gremlin query string using gremlint                 |
-| 📚 **search_gremlin_docs**     | Documentation    | Search the TinkerPop docs for a given TinkerPop version      |
-| 📄 **get_gremlin_doc_page**    | Documentation    | Read one page of those docs as Markdown                      |
+| Tool                           | Purpose          | What It Does                                                        |
+| ------------------------------ | ---------------- | ------------------------------------------------------------------- |
+| 🔍 **get_graph_status**        | Health Check     | Verify database connectivity and server status                      |
+| 📋 **get_graph_schema**        | Schema Discovery | Get complete graph structure with vertices and edges                |
+| ⚡ **run_gremlin_query**       | Query Execution  | Execute any Gremlin traversal query with full syntax support        |
+| 🔄 **refresh_schema_cache**    | Cache Management | Force immediate refresh of cached schema information                |
+| 🔄 **translate_gremlin_query** | Translation      | Translate a Gremlin query to a target language variant              |
+| 👌 **format_gremlin_query**    | Query Formatting | Format a Gremlin query string using gremlint                        |
+| ✅ **validate_gremlin_query**  | Query Validation | Check a query's syntax, labels and property keys without running it |
+| 📚 **search_gremlin_docs**     | Documentation    | Search the TinkerPop docs for a given TinkerPop version             |
+| 📄 **get_gremlin_doc_page**    | Documentation    | Read one page of those docs as Markdown                             |
 
 ### Gremlin Query Translation
 
@@ -63,6 +64,44 @@ the server first applies mechanical normalization and then requests LLM normaliz
 sampling before translating. If the MCP client does not support sampling, the LLM step is skipped and a warning
 is included in the response. Set `source` to `canonical` to skip normalization entirely when the input is already
 in canonical gremlin-language ANTLR format.
+
+### Query Validation
+
+`validate_gremlin_query` checks a Gremlin query without running it. It parses the query with the Gremlin grammar and
+reports syntax errors with their line and column. It then checks the vertex labels, edge labels and property keys the
+query names against the graph schema, and suggests near matches for names the schema does not have. Labels are
+checked against the full label list, which schema discovery reads with a full scan. A property key is checked against
+the keys of every label, whatever label the query is on, so the tool reports a key the graph does not have at all,
+not a key used on the wrong label. Keys are found on a sample of up to 100 elements per label, so a key missing from
+the sample is reported as unverified rather than wrong, together with a read-only query that confirms whether the
+key exists. A key missing from the sample is reported as a problem only when the schema includes per-label counts
+(`GREMLIN_MCP_SCHEMA_INCLUDE_COUNTS=true`; the default is `false`) and they show the sample covered every element of
+every label. Only names in positions that always hold a label or a property key are checked, such as `out('knows')`
+or `hasKey('name')`. Names that may refer to something else, such as a key in `by('name')` or `select('name')`, which
+could name a map key from an earlier step, and meta-property keys are not checked. Values are not checked either. A
+name that is in a checked position but cannot be read, such as a variable, is listed as unverified with the reason. A
+query that holds more than one traversal is unverified too, since a server may return
+the result of the last one only.
+
+The `result` field takes one of three values:
+
+- `problems_found`: the query has a syntax error or names a label or key the schema proves wrong.
+- `unverified`: no problem was found, but something could not be checked, as the `unverified` list says.
+- `no_problems_found`: the syntax and every label and key were checked and nothing is unverified.
+
+The `checks` field reports each check on its own: `syntax` (`passed` or `failed`), `labels_and_keys` (`passed`,
+`failed`, `partly_verified`, `unverified` or `none_used`). The `summary` field restates the result as one line per finding, each ending with what to do next.
+
+When the syntax is valid, `read_only` says whether every step of the query only reads: `yes`, `no` or `unknown`. A
+query with a step that writes, such as `addV()`, `property()`, `drop()` or `mergeV()`, is `no`, and
+`known_mutating_steps` lists those steps. `call()` and strategy configuration (`withStrategies()`,
+`withoutStrategies()`) give `unknown`, as do transactions and the OLAP steps such as `pageRank()`; these are listed in
+`steps_with_unknown_effects` and as an unverified entry, so such a query is never `no_problems_found`. These fields
+describe the steps under TinkerPop's semantics, not what a provider's implementation of them does.
+
+The tool uses the same cached schema as `get_graph_schema`, which is kept for 5 minutes. When the cache is cold, the
+first check costs one schema generation. If the graph changed since the schema was cached, call
+`refresh_schema_cache` before validating.
 
 ### TinkerPop Documentation
 
@@ -89,7 +128,21 @@ version is offered to the assistant. For a host without internet access, install
 
 `GREMLIN_MCP_ENDPOINT` is optional. When not set, graph tools (`get_graph_status`, `get_graph_schema`,
 `run_gremlin_query`, `refresh_schema_cache`) are not registered, but `translate_gremlin_query`,
-`format_gremlin_query` and the documentation tools remain fully available.
+`format_gremlin_query`, `validate_gremlin_query` and the documentation tools remain fully available.
+`validate_gremlin_query` then checks syntax only.
+
+### How agents are guided
+
+The server sends MCP server instructions that describe one workflow for writing Gremlin: read the graph's schema with
+`get_graph_schema`, write a draft that uses only labels and property keys the graph has, check the draft with
+`validate_gremlin_query` and fix what it reports, and test-run a draft with `run_gremlin_query` only when its check
+returned `no_problems_found` with `read_only` as "yes". The instructions tell the agent never to write closures or
+lambdas and, when it thinks it needs one, to search the docs with `search_gremlin_docs` for a step that does the job,
+since newer steps such as `concat()`, `substring()` and `dateDiff()` are often unknown to it. The instructions also
+tell the agent never to run a query that writes data just to test it. When `GREMLIN_MCP_TOOLS`
+selects fewer tool groups, or no endpoint is set, the steps of the tools that are not registered are left out.
+MCP clients differ in whether they show the model the server instructions or the tool descriptions first, so each
+tool description also says when to use its tool.
 
 ## 🚀 Quick Setup
 
@@ -383,7 +436,14 @@ GREMLIN_MCP_USERNAME="username"         # Authentication
 GREMLIN_MCP_PASSWORD="password"         # Authentication
 GREMLIN_MCP_IDLE_TIMEOUT="300"          # Connection timeout in seconds (default: 300)
 GREMLIN_MCP_LOG_LEVEL="info"                    # Logging level: error, warn, info, debug
+GREMLIN_MCP_TOOLS="query,schema,docs,translate,validate"   # Tool groups to register (default: all)
 ```
+
+`GREMLIN_MCP_TOOLS` is a comma-separated list of the tool groups to register: `query` (`run_gremlin_query`,
+`get_graph_status`), `schema` (`get_graph_schema`, `refresh_schema_cache`), `docs` (`search_gremlin_docs`,
+`get_gremlin_doc_page`), `translate` (`format_gremlin_query`, `translate_gremlin_query`) and `validate`
+(`validate_gremlin_query`). When it is not set, all groups are registered. An unknown group name stops the server at
+startup. The `query` and `schema` tools still need `GREMLIN_MCP_ENDPOINT`.
 
 ### Advanced Configuration
 

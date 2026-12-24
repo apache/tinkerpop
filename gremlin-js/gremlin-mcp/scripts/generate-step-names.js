@@ -43,7 +43,7 @@ const grammar = readFileSync(grammarPath, 'utf-8');
 
 const stepNames = new Set();
 for (const line of grammar.split('\n')) {
-  const match = line.match(/^traversal(?:Method|SourceSpawnMethod)_([a-zA-Z]+)/);
+  const match = line.match(/^\s*traversal(?:Method|SourceSpawnMethod)_([a-zA-Z]+)/);
   if (match) {
     stepNames.add(match[1]);
   }

@@ -41,18 +41,16 @@ import {
   Option,
 } from 'effect';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
-import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
+import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 
 import { AppConfig, type AppConfigType } from './config.js';
 import { GremlinService, GremlinServiceLive } from './gremlin/service.js';
 import { GremlinClient } from './gremlin/client.js';
 import { SchemaServiceLive } from './gremlin/schema.js';
-import { registerEffectToolHandlers } from './handlers/tools.js';
-import { registerEffectResourceHandlers } from './handlers/resources.js';
 import { Errors } from './errors.js';
 import { loadDocsStore } from './docs/store.js';
 import { defaultDocsLocations } from './docs/locations.js';
-import { registerDocsTools } from './docs/tools.js';
+import { createMcpServer, registrationNotices } from './server-setup.js';
 
 /**
  * Service tag for the MCP server instance using Effect 3.x Context.Tag pattern.
@@ -74,19 +72,25 @@ class McpServerService extends Context.Tag('McpServerService')<
  * @returns Effect that provides MCP server with registered handlers
  *
  * Side effects:
- * - Creates MCP server instance
- * - Registers tool and resource handlers
+ * - Loads the docs store
+ * - Creates MCP server instance with its tool and resource handlers
  * - Sets up managed runtime for dependency injection
  * - Configures finalizers for cleanup
  */
 const makeMcpServerService = Effect.gen(function* () {
   const config = yield* AppConfig;
 
-  // Create MCP server instance
-  const server = new McpServer({
-    name: config.server.name,
-    version: config.server.version,
-  });
+  // Docs tools: the version enum is fixed by what is bundled and installed right now
+  const docs = yield* Effect.promise(() => loadDocsStore(defaultDocsLocations()));
+  for (const problem of docs.problems) {
+    yield* Effect.logWarning(problem, { service: config.server.name });
+  }
+
+  // Create runtime for handlers from the current context
+  const runtime = yield* Effect.runtime<GremlinService>();
+
+  // Create MCP server instance and register handlers with dependency injection
+  const { server, registered } = createMcpServer(config, runtime, docs);
 
   yield* Effect.logInfo('✅ MCP Server instance created', {
     service: config.server.name,
@@ -94,29 +98,9 @@ const makeMcpServerService = Effect.gen(function* () {
     version: config.server.version,
   });
 
-  // Create runtime for handlers from the current context
-  const runtime = yield* Effect.runtime<GremlinService>();
-
-  // Register handlers with dependency injection
-  registerEffectToolHandlers(server, runtime, config);
-  registerEffectResourceHandlers(server, runtime, config);
-
-  // Docs tools: the version enum is fixed by what is bundled and installed right now
-  const docs = yield* Effect.promise(() => loadDocsStore(defaultDocsLocations()));
-  for (const problem of docs.problems) {
-    yield* Effect.logWarning(problem, { service: config.server.name });
-  }
-  const docsVersions = registerDocsTools(server, docs);
-  if (docsVersions.length === 0) {
-    yield* Effect.logWarning(
-      'No TinkerPop docs available; docs tools are not registered. Add a version with: gremlin-mcp docs install <version>',
-      { service: config.server.name }
-    );
-  } else {
-    yield* Effect.logInfo('📚 Docs tools registered', {
-      service: config.server.name,
-      versions: docsVersions,
-    });
+  for (const notice of registrationNotices(config, registered, [...docs.versions.keys()])) {
+    const log = notice.level === 'warning' ? Effect.logWarning : Effect.logInfo;
+    yield* log(notice.message, { service: config.server.name });
   }
 
   yield* Effect.logInfo('✅ Handlers registered successfully', {
@@ -246,6 +230,9 @@ const program = Effect.gen(function* () {
         includeSampleValues: config.schema.includeSampleValues,
         maxEnumValues: config.schema.maxEnumValues,
         includeCounts: config.schema.includeCounts,
+      },
+      tools: {
+        groups: [...config.tools.groups],
       },
       logging: {
         level: config.logging.level,
@@ -421,6 +408,9 @@ const main = (appLayer: Layer.Layer<McpServerService, any, never>) =>
             idle_timeout: config.gremlin.idleTimeout,
           }),
         }),
+        tools: {
+          groups: [...config.tools.groups],
+        },
         logging: {
           level: config.logging.level,
         },

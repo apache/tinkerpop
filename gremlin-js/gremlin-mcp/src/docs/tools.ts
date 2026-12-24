@@ -62,8 +62,8 @@ export const resolvePageId = (docs: DocsVersion, input: string): string | undefi
 };
 
 /**
- * Registers the docs tools. Does nothing when no docs version is available, since the
- * version enum cannot be empty.
+ * Registers the docs tools that are in `registered`. Does nothing when no docs version is
+ * available, since the version enum cannot be empty.
  *
  * @returns the versions the tools were registered with
  */
@@ -91,9 +91,16 @@ export const pageContent = (page: DocPage, anchor: string | undefined): string =
   );
 };
 
-export function registerDocsTools(server: McpServer, store: DocsStore): string[] {
+export function registerDocsTools(
+  server: McpServer,
+  store: DocsStore,
+  registered: ReadonlySet<string>
+): string[] {
   const versions = [...store.versions.keys()];
   if (versions.length === 0) return [];
+  const registerSearch = registered.has(TOOL_NAMES.SEARCH_GREMLIN_DOCS);
+  const registerPage = registered.has(TOOL_NAMES.GET_GREMLIN_DOC_PAGE);
+  if (!registerSearch && !registerPage) return [];
 
   const versionSchema = z
     .enum(versions as [string, ...string[]])
@@ -148,53 +155,58 @@ export function registerDocsTools(server: McpServer, store: DocsStore): string[]
     return index;
   };
 
-  server.registerTool(
-    TOOL_NAMES.SEARCH_GREMLIN_DOCS,
-    {
-      title: 'Search Gremlin Docs',
-      description:
-        'Search the TinkerPop reference documentation and Gremlin Semantics for a specific ' +
-        'TinkerPop version. Use it to check step syntax, behavior and semantics before writing ' +
-        'or fixing Gremlin. Returns matching pages with a summary and snippet, and for large ' +
-        'pages the best-matching section. Read a page or section with get_gremlin_doc_page.',
-      inputSchema: searchInputSchema.shape,
-    },
-    async (args: unknown) => {
-      const { query, version, limit } = searchInputSchema.parse(args);
-      const docs = store.versions.get(version) as DocsVersion;
-      const results = indexFor(docs).search(query, limit ?? DEFAULT_LIMIT);
-      return createSuccessResponse({ version, query, results });
-    }
-  );
-
-  server.registerTool(
-    TOOL_NAMES.GET_GREMLIN_DOC_PAGE,
-    {
-      title: 'Get Gremlin Doc Page',
-      description:
-        'Read one page of the TinkerPop reference documentation or Gremlin Semantics for a ' +
-        'specific TinkerPop version, as Markdown. Links in the page to other served pages are ' +
-        'page ids that can be passed back to this tool. A page id with a #fragment returns ' +
-        'only that section.',
-      inputSchema: pageInputSchema.shape,
-    },
-    async (args: unknown) => {
-      const { page, version } = pageInputSchema.parse(args);
-      const docs = store.versions.get(version) as DocsVersion;
-      const id = resolvePageId(docs, page);
-      if (id === undefined) {
-        const suggestions = indexFor(docs)
-          .search(page.replace(/[-_/.]/g, ' '), 5)
-          .map(r => r.page);
-        return createErrorResponse(
-          `No page "${page}" in the ${version} docs.` +
-            (suggestions.length > 0 ? ` Similar pages: ${suggestions.join(', ')}` : '') +
-            ' Use search_gremlin_docs to find page ids.'
-        );
+  if (registerSearch) {
+    server.registerTool(
+      TOOL_NAMES.SEARCH_GREMLIN_DOCS,
+      {
+        title: 'Search Gremlin Docs',
+        description:
+          'Search the TinkerPop reference documentation and Gremlin Semantics for a specific ' +
+          'TinkerPop version. Use it before you write a closure or lambda, which gremlin-lang does not ' +
+          'accept: newer versions of Gremlin added steps for many such jobs, for example concat(), ' +
+          'substring() and dateDiff(). Returns matching pages with a summary and snippet, and for large ' +
+          'pages the best-matching section. Read a page or section with get_gremlin_doc_page.',
+        inputSchema: searchInputSchema.shape,
+      },
+      async (args: unknown) => {
+        const { query, version, limit } = searchInputSchema.parse(args);
+        const docs = store.versions.get(version) as DocsVersion;
+        const results = indexFor(docs).search(query, limit ?? DEFAULT_LIMIT);
+        return createSuccessResponse({ version, query, results });
       }
-      return createStringResponse(pageContent(docs.pages.get(id) as DocPage, fragmentOf(page)));
-    }
-  );
+    );
+  }
+
+  if (registerPage) {
+    server.registerTool(
+      TOOL_NAMES.GET_GREMLIN_DOC_PAGE,
+      {
+        title: 'Get Gremlin Doc Page',
+        description:
+          'Read one page of the TinkerPop reference documentation or Gremlin Semantics for a ' +
+          'specific TinkerPop version, as Markdown. Links in the page to other served pages are ' +
+          'page ids that can be passed back to this tool. A page id with a #fragment returns ' +
+          'only that section.',
+        inputSchema: pageInputSchema.shape,
+      },
+      async (args: unknown) => {
+        const { page, version } = pageInputSchema.parse(args);
+        const docs = store.versions.get(version) as DocsVersion;
+        const id = resolvePageId(docs, page);
+        if (id === undefined) {
+          const suggestions = indexFor(docs)
+            .search(page.replace(/[-_/.]/g, ' '), 5)
+            .map(r => r.page);
+          return createErrorResponse(
+            `No page "${page}" in the ${version} docs.` +
+              (suggestions.length > 0 ? ` Similar pages: ${suggestions.join(', ')}` : '') +
+              ' Use search_gremlin_docs to find page ids.'
+          );
+        }
+        return createStringResponse(pageContent(docs.pages.get(id) as DocPage, fragmentOf(page)));
+      }
+    );
+  }
 
   return versions;
 }

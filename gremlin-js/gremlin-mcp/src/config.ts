@@ -32,11 +32,12 @@
  * GREMLIN_MCP_USE_SSL=false
  * GREMLIN_MCP_LOG_LEVEL=info
  * GREMLIN_MCP_ENUM_DISCOVERY_ENABLED=true
+ * GREMLIN_MCP_TOOLS=query,schema,validate
  * ```
  */
 
-import { Config, ConfigError, Effect, Either, pipe } from 'effect';
-import { DEFAULTS, SERVER_INFO } from './constants.js';
+import { Config, ConfigError, Effect, Either, Option, pipe } from 'effect';
+import { DEFAULTS, SERVER_INFO, TOOL_GROUPS, type ToolGroup } from './constants.js';
 
 /**
  * Parses and validates a Gremlin endpoint string.
@@ -214,6 +215,63 @@ const GremlinMcpSchemaIncludeCountsConfig = Config.withDefault(
   false
 );
 
+const VALID_TOOL_GROUPS = Object.keys(TOOL_GROUPS) as ToolGroup[];
+
+const isToolGroup = (name: string): name is ToolGroup =>
+  Object.prototype.hasOwnProperty.call(TOOL_GROUPS, name);
+
+/**
+ * Parses GREMLIN_MCP_TOOLS: comma-separated tool group names, trimmed, empty entries dropped, duplicates allowed.
+ * Every entry must name a group exactly (case-sensitive) and at least one must be left.
+ * @param value - Raw GREMLIN_MCP_TOOLS value
+ */
+const parseToolGroups = (
+  value: string
+): Either.Either<ReadonlySet<ToolGroup>, ConfigError.ConfigError> => {
+  const entries = parseCommaSeparatedList(value);
+  const unknown = entries.find(entry => !isToolGroup(entry));
+  if (unknown !== undefined) {
+    return Either.left(
+      ConfigError.InvalidData(
+        [],
+        `GREMLIN_MCP_TOOLS: unknown tool group '${unknown}'; valid groups are ${VALID_TOOL_GROUPS.join(', ')}`
+      )
+    );
+  }
+  if (entries.length === 0) {
+    return Either.left(
+      ConfigError.InvalidData(
+        [],
+        `GREMLIN_MCP_TOOLS is empty; valid groups are ${VALID_TOOL_GROUPS.join(', ')}, or leave it unset for all`
+      )
+    );
+  }
+  return Either.right(new Set(entries as ToolGroup[]));
+};
+
+/**
+ * GREMLIN_MCP_TOOLS: string, optional. Comma-separated tool groups to register (query, schema, docs, translate,
+ * validate). Unset registers every group.
+ */
+const GremlinMcpToolsConfig = pipe(
+  Config.option(Config.string('GREMLIN_MCP_TOOLS')),
+  Config.mapOrFail(value =>
+    Option.match(value, {
+      onNone: (): Either.Either<ReadonlySet<ToolGroup>, ConfigError.ConfigError> =>
+        Either.right(new Set(VALID_TOOL_GROUPS)),
+      onSome: parseToolGroups,
+    })
+  )
+);
+
+/**
+ * ToolsConfig: the tool groups the server registers, and whether GREMLIN_MCP_TOOLS selected them.
+ */
+const ToolsConfig = Config.all({
+  groups: GremlinMcpToolsConfig,
+  selected: pipe(Config.option(Config.string('GREMLIN_MCP_TOOLS')), Config.map(Option.isSome)),
+});
+
 /**
  * ConnectionConfig: Aggregates and validates all Gremlin connection-related environment variables.
  * Ensures host, port, traversalSource, useSSL, username, password, and idleTimeout are present and valid.
@@ -265,12 +323,13 @@ const LoggingConfig = pipe(
 
 /**
  * AppConfig: Complete validated application configuration object.
- * Aggregates gremlin, schema, server, and logging configs.
+ * Aggregates gremlin, schema, tools, server, and logging configs.
  * Throws ConfigError on any validation failure.
  */
 export const AppConfig = Config.all({
   gremlin: ConnectionConfig,
   schema: SchemaDiscoveryConfig,
+  tools: ToolsConfig,
   server: ServerConfig,
   logging: LoggingConfig,
 });
