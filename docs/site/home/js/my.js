@@ -48,6 +48,25 @@ $(function(){
             $("#archiveDownloadServer").attr("href", archiveUrl + version + "/" + serverFileName + version + "-bin.zip");
             $("#archiveDownloadSource").attr("href", archiveUrl + version + "/apache-tinkerpop-" + version + "-src.zip");
 
+            // the Markdown docs and their llms.txt index were first published with 3.7.7, 3.8.2 and 4.0.0-beta.4
+            var versionParts = /^(\d+)\.(\d+)\.(\d+)(?:-beta\.(\d+))?/.exec(version);
+            var major = parseInt(versionParts[1]), minor = parseInt(versionParts[2]), patch = parseInt(versionParts[3]);
+            var hasLlmsTxt;
+            if (versionParts[4] !== undefined && major === 4 && minor === 0 && patch === 0) {
+                hasLlmsTxt = parseInt(versionParts[4]) >= 4;
+            } else if (major !== 3) {
+                hasLlmsTxt = major > 3;
+            } else {
+                hasLlmsTxt = minor > 8 || (minor === 8 && patch >= 2) || (minor === 7 && patch >= 7);
+            }
+            if (hasLlmsTxt) {
+                $("#archiveLlms a").attr("href", "https://tinkerpop.apache.org/docs/" + version + "/llms.txt");
+                $("#archiveLlms").show();
+            } else {
+                $("#archiveLlms a").attr("href", "#");
+                $("#archiveLlms").hide();
+            }
+
             var versionsWithoutUpgradeDocs = ["3.1.0-incubating", "3.0.2-incubating", "3.0.1-incubating", "3.0.0-incubating"];
             if (versionsWithoutUpgradeDocs.includes(version)) {
                 $("#archiveUpgrade a").attr("href", "#");
