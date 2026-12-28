@@ -498,10 +498,14 @@ Spawn steps, which actually yield a traversal, typically match the names of exis
 * `call()` - Makes a provider-specific service call to start the traversal (<<call-step, example>>).
 * `E()` - Reads edges from the graph to start the traversal (<<e-step, example>>).
 * `inject()` - Inserts arbitrary objects to start the traversal (<<inject-step, example>>).
-* `mergeE()` - Adds an `Edge` in a "create if not exist" fashion to start the traversal (<<mergeedge-step, example>>)
-* `mergeV()` - Adds a `Vertex` in a "create if not exist" fashion to start the traversal (<<mergevertex-step, example>>)
+* `io()` - Configures the reading or writing of graph data from or to a file, where the follow-on `read()` or `write()`
+step determines which action executes (<<io-step, example>>).
+* `match()` - Evaluates a declarative pattern query, such as GQL, where each result becomes a traverser to start the
+traversal (<<match-step, example>>).
+* `mergeE()` - Adds an `Edge` in a "create if not exist" fashion to start the traversal (<<mergeedge-step, example>>).
+* `mergeV()` - Adds a `Vertex` in a "create if not exist" fashion to start the traversal (<<mergevertex-step, example>>).
 * `union()` - Merges the results of an arbitrary number of child traversals to start the traversal (<<union-step, example>>).
-* `V()` - Reads vertices from the graph to start the traversal (<<graph-step, example>>).
+* `V()` - Reads vertices from the graph to start the traversal (<<v-step, example>>).
 
 [[graph-traversal-steps]]
 [llms-summary="Reference catalog of the individual Gremlin steps (map, filter, sideEffect, branch, and more) with syntax and examples for each."]
