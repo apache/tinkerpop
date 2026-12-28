@@ -226,9 +226,11 @@ import (
 )
 ----
 
+A connection uses either plain text or SigV4 authentication. The following example configures plain text
+authentication:
+
 [source,go]
 ----
-// Plain text authentication
 remote, err := gremlingo.NewDriverRemoteConnection("https://localhost:8182/gremlin",
   func(settings *gremlingo.DriverRemoteConnectionSettings) {
     settings.Ssl = &tls.Config{InsecureSkipVerify: true}
@@ -236,8 +238,12 @@ remote, err := gremlingo.NewDriverRemoteConnection("https://localhost:8182/greml
       auth.Basic("username", "password"),
     }
   })
+----
 
-// SigV4 authentication
+The alternative is to sign each request with AWS Signature Version 4, given the region and the service name:
+
+[source,go]
+----
 remote, err := gremlingo.NewDriverRemoteConnection("https://host.example.com/gremlin",
   func(settings *gremlingo.DriverRemoteConnectionSettings) {
     settings.Interceptors = []gremlingo.RequestInterceptor{
@@ -2947,7 +2953,7 @@ The following table outlines recommended runtime versions by the release in whic
 === Connecting
 
 The pattern for connecting is described in <<connecting-gremlin,Connecting Gremlin>> and it basically distills down to
-creating a `GraphTraversalSource`. A `GraphTraversalSource` is created from the `AnonymousTraversalSource.traversal()`
+creating a `GraphTraversalSource`. A `GraphTraversalSource` is created from the `AnonymousTraversalSource.Traversal()`
 method where the "g" provided to the `DriverRemoteConnection` corresponds to the name of a `GraphTraversalSource` on
 the remote end.
 
@@ -2956,23 +2962,42 @@ the remote end.
 include::../../../gremlin-dotnet/test/Gremlin.Net.IntegrationTest/Docs/Reference/GremlinVariantsTests.cs[tags=connecting]
 ----
 
-Authentication is handled through request interceptors. Interceptors are functions that modify the outgoing HTTP
-request before it is sent — they are used for authentication, custom headers, or request signing. The `Auth` class
-provides `Basic()` and `SigV4()` as built-in interceptors:
+This example requires the following directives. `GremlinServer` and `GremlinClient`, along with the
+`ConnectionSettings` and `Auth` classes used below, are in the `Gremlin.Net.Driver` namespace. `DriverRemoteConnection`
+is in `Gremlin.Net.Driver.Remote`, and `Traversal()` is a static method of `AnonymousTraversalSource`, which is also
+part of the <<gremlin-dotnet-imports,Common Imports>>:
 
 [source,csharp]
 ----
-// Basic authentication
+using Gremlin.Net.Driver;
+using Gremlin.Net.Driver.Remote;
+using static Gremlin.Net.Process.Traversal.AnonymousTraversalSource;
+----
+
+Authentication is handled through request interceptors. Interceptors are functions that modify the outgoing HTTP
+request before it is sent. They are used for authentication, custom headers, or request signing. The `Auth` class
+provides `Basic()` and `Sigv4()` as built-in interceptors, and a client uses one or the other. The following example
+configures HTTP Basic authentication:
+
+[source,csharp]
+----
 var server = new GremlinServer("localhost", 8182, enableSsl: true);
 using var client = new GremlinClient(server,
     connectionSettings: new ConnectionSettings { SkipCertificateValidation = true },
     interceptors: new[] { Auth.Basic("username", "password") });
+----
 
-// SigV4 authentication
+The alternative is to sign each request with AWS Signature Version 4, given the region and the service name:
+
+[source,csharp]
+----
 var server = new GremlinServer("host.example.com", 443, enableSsl: true);
 using var client = new GremlinClient(server,
     interceptors: new[] { Auth.Sigv4("service-region-1", "service-name") });
 ----
+
+`Sigv4()` resolves credentials from the default AWS credential chain unless an `AWSCredentials` object (from the
+AWS SDK `Amazon.Runtime` namespace) is passed as its optional third argument.
 
 If you authenticate to a remote <<connecting-gremlin-server,Gremlin Server>> or
 <<connecting-rgp,Remote Gremlin Provider>>, this server normally has SSL activated and the HTTP url will start
@@ -2988,7 +3013,8 @@ var l = g.With(Tokens.ArgsTimeoutMillis, 500).V().Out("knows").Count().ToList();
 
 The following options are allowed on a per-request basis in this fashion: `batchSize`, `bulkResults`, `language`,
 `materializeProperties`, and `timeoutMillis`. These options are available as constants on the `Gremlin.Net.Driver.Tokens`
-class.
+class: `Tokens.ArgsBatchSize`, `Tokens.ArgsBulkResults`, `Tokens.ArgsLanguage`, `Tokens.ArgMaterializeProperties`, and
+`Tokens.ArgsTimeoutMillis`.
 
 NOTE: When submitting traversals through `DriverRemoteConnection`, `bulkResults` defaults to `true` per-request
 to optimize result transfer. This does not apply to direct `GremlinClient.SubmitAsync()` calls, where `bulkResults`
@@ -3279,7 +3305,8 @@ include::../../../gremlin-dotnet/test/Gremlin.Net.IntegrationTest/Docs/Reference
 ----
 
 The following options are allowed on a per-request basis in this fashion: `batchSize`, `bulkResults`, `language`, `materializeProperties`
-and `timeoutMillis`. These options are available as constants on the `Gremlin.Net.Driver.Tokens` class.
+and `timeoutMillis`. These options are available as constants on the `Gremlin.Net.Driver.Tokens` class, as listed in
+<<gremlin-dotnet-connecting,Connecting>>.
 
 [[gremlin-dotnet-streaming]]
 ==== Streaming Results
