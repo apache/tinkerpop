@@ -1038,7 +1038,7 @@ from the `ext` directory.
 |restart|Shutdown a running server then start it again.
 |status|Check if the server is running.
 |console|Start the server in the foreground. Use ^C to kill it.
-|install <group> <artifact> <version>| Install dependencies into the server. "-i" exists for backwards compatibility but is deprecated.
+|install <group> <artifact> <version>| Install dependencies into the server.
 |<conf file>| Start the server in the foreground using the provided YAML config file.
 |=========================================================
 
@@ -1055,7 +1055,7 @@ created in the `bin/` directory.
 |GREMLIN_YAML| The default server YAML file (conf/gremlin-server.yaml)
 |LOG_DIR| Location of gremlin.log where stdout/stderr are captured (logs/)
 |PID_DIR| Location of gremlin.pid
-|STARTUP_TIMEOUT| Seconds that `activate` waits for the server to become ready (60)
+|STARTUP_TIMEOUT| Seconds that `activate` waits for the server to become ready (60). If the server is not ready in that time, `activate` stops it and exits with a non-zero status.
 |RUNAS| User to run the server as
 |JAVA_HOME| Java install location. Will use $JAVA_HOME/bin/java
 |JAVA_OPTIONS| Options passed to the JVM
@@ -1103,13 +1103,13 @@ The following table describes the various YAML configuration options that Gremli
 |keepAliveIntervalMillis |Time in milliseconds that the server will allow a channel to not send responses to a client before it sends a "ping" to see if it is still present. If it is present, the client should respond with a "pong" which will thus reset the `idleConnectionTimeoutMillis` and keep the channel open. If enabled, this number should be smaller than the value provided to the `idleConnectionTimeoutMillis`. Note that while this value is to be provided as milliseconds it will resolve to second precision. Set this value to `0` to disable this feature. |0
 |maxAccumulationBufferComponents |Maximum number of request components that can be aggregated for a message. |1024
 |maxChunkSize |The maximum length of the content or each chunk.  If the content length exceeds this value, the transfer encoding of the decoded request will be converted to 'chunked' and the content will be split into multiple `HttpContent` objects.  If the transfer encoding of the HTTP request is 'chunked' already, each chunk will be split into smaller chunks if the length of the chunk exceeds this value. |8192
-|maxConcurrentTransactions |The maximum number of concurrent open transactions allowed. When this limit is reached, new `g.tx().begin()` requests are rejected with HTTP 503. Slots are freed when transactions close via commit, rollback, or timeout. |1000
+|maxConcurrentTransactions |The maximum number of concurrent open transactions allowed. When this limit is reached, new `g.tx().begin()` requests are rejected with HTTP 503. Slots are freed when transactions close via commit, rollback, or timeout. See <<considering-transactions>>. |1000
 |maxGraphBinaryBulkedListLength |The maximum number of entries that a single bulked list in a GraphBinary request may expand to. A bulked list sends each distinct item once with a repeat count, so a small request can otherwise describe a very large list. A bulked list that would expand beyond this size is rejected. Each entry held in memory costs a reference of 4 or 8 bytes. This setting applies only to GraphBinary. |16777216
 |maxGraphBinaryInitialCapacity |The maximum capacity reserved up front for a collection or map read from a GraphBinary request. This does not limit the size of the collection, which grows as elements are read. This setting applies only to GraphBinary. |16384
 |maxGraphBinaryValueLength |The maximum length in bytes of a single `String`, `BigInteger` or binary value in a GraphBinary request. A value declaring a longer length is rejected. A request is also bounded by `maxRequestContentLength`, so that setting should be raised together with this one when larger values are needed. This setting applies only to GraphBinary. |67108864
 |maxHeaderSize |The maximum length of all headers. |8192
 |maxInitialLineLength |The maximum length of the initial line (e.g.  "GET / HTTP/1.0") processed in a request, which essentially controls the maximum length of the submitted URI. |4096
-|maxParameters |The maximum number of parameters that can be passed on a request. Larger numbers may impact performance for scripts. This configuration only applies to the `HttpChannelizer`. |16
+|maxParameters |The maximum number of parameters that can be passed in the `parameters` field of a request (see <<connecting-via-http>>). A request with more parameters is rejected with `400 Bad Request`. Larger numbers may impact performance for scripts. This configuration only applies to the `HttpChannelizer`. |16
 |maxTransactionLifetimeMillis |Absolute cap in milliseconds on the total age of a transaction regardless of activity. Unlike `idleTransactionTimeoutMillis`, it fires even while an operation is running, interrupting it and rolling the transaction back. Set to `0` to disable the cap. |600000
 |perGraphCloseTimeoutMillis |Time in milliseconds to wait for a transaction commit or rollback operation to complete when closing a graph. |10000
 |maxRequestContentLength |The maximum length of the aggregated content for a request message.  Works in concert with `maxChunkSize` where chunked requests are accumulated back into a single message.  A request exceeding this size will return a `413 - Request Entity Too Large` status code. |10485760
