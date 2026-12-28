@@ -199,6 +199,11 @@ The HTTP protocol details are as follows:
 . The client closes the transaction by sending `g.tx().commit()` or `g.tx().rollback()` with the transaction ID
   attached.
 
+Example requests and responses for this exchange appear in the
+link:https://tinkerpop.apache.org/docs/x.y.z/dev/provider/#_transactions[Transactions] section of the HTTP API
+provider documentation. How Gremlin Server uses the header and the body field, its transaction settings, and the HTTP
+status codes for transaction errors are described in <<considering-transactions,Considering Transactions>>.
+
 The graph alias specified in the begin request is locked for the lifetime of the transaction. If a subsequent request
 carries a different alias, the server rejects it with HTTP 400, preventing cross-graph operations within a single
 transaction.
@@ -369,12 +374,14 @@ the exact same behaviors and link:https://en.wikipedia.org/wiki/ACID[ACID] guara
 
 The available capability for transactions with <<gremlin-server,Gremlin Server>> is dependent upon the graph
 configured on the server. The graph must support transactions for `g.tx().begin()` to succeed. If the graph does not
-support transactions (e.g. a basic `TinkerGraph`), the server returns an error. Use `TinkerStorageGraph` or
-another transaction-capable graph implementation. The `conf/gremlin-server-transaction.yaml` configuration packaged
-with Gremlin Server hosts a `TinkerStorageGraph` and can be started with
+support transactions (e.g. a basic `TinkerGraph`), the server rejects the begin request with HTTP 400. Use
+`TinkerStorageGraph` or another transaction-capable graph implementation. The `conf/gremlin-server-transaction.yaml`
+configuration packaged with Gremlin Server hosts a `TinkerStorageGraph` and can be started with
 `bin/gremlin-server.sh conf/gremlin-server-transaction.yaml`.
 
-The Gremlin Server implements the transactions as part of the HTTP API and it no longer runs on top of sessions.
+The Gremlin Server implements the transactions as part of the HTTP API and it no longer runs on top of sessions. The
+settings that bound transaction lifetime and concurrency, along with the responses for transaction errors, are
+described in <<considering-transactions,Considering Transactions>>.
 
 IMPORTANT: Sessions have been removed in 4.0.0. Transactions are no longer tied to sessions.
 
