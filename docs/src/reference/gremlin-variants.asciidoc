@@ -1736,26 +1736,26 @@ paths to the generated code automatically.
 [[gremlin-java-troubleshooting]]
 === Troubleshooting
 
-*Response exceeded X bytes.*
+*NoHostAvailableException*
 
-This error occurs when the driver attempts to process a response that exceeds the configured maximum response size.
-Responses are now streamed rather than buffered to a fixed size, so this client-side cap no longer exists. If large
-responses are causing timeouts, increase the `readTimeout` on the driver and consider applying server-side limits
-(such as result iteration or serialization limits) to constrain the size of responses being returned.
+A `NoHostAvailableException` is thrown when the driver cannot open a connection to any of the configured hosts while
+the `Client` initializes, which happens on its first request or on an explicit call to `init()`. The most common
+reason is that the server is not running or cannot be reached when the application starts. For a refused connection,
+an SSL failure or a connection attempt that runs out of time, the underlying error is available in the cause chain of
+the exception. A refused connection appears as a `java.net.ConnectException` with the message "Connection refused",
+while a connection that cannot be established within `connectTimeoutMillis` appears as an
+`io.netty.channel.ConnectTimeoutException`:
 
-Note that no driver timeout bounds the *total* duration of a request once it is under way. `readTimeout` bounds the
-wait for the initial server response and the gap between response chunks, so a response that keeps producing chunks will not time out no matter how long it
-runs overall, and there is no client-side "overall" request timeout. If you need an absolute deadline, impose it in
-your application around the asynchronous API, for example by wrapping a `CompletableFuture` with a timeout:
-
-[source,java]
+[source,text]
 ----
-// bound the entire request (submit plus full result iteration) to 30 seconds
-final List<Result> results = client.submitAsync("g.V().out().out()")
-        .thenCompose(ResultSet::all)
-        .orTimeout(30, TimeUnit.SECONDS)
-        .get();
+org.apache.tinkerpop.gremlin.driver.exception.NoHostAvailableException: java.util.concurrent.CompletionException: Could not initialize connection in pool. Closing the connection pool.
+...
+Caused by: io.netty.channel.ConnectTimeoutException: connection timed out after 100 ms: localhost/127.0.0.1:8182
 ----
+
+Raising `connectTimeoutMillis` (or `connectTimeout(Duration)` on the `Cluster.Builder`, see
+<<gremlin-java-configuration,Configuration>>) is the remedy when connections are slow to set up on a congested or
+high-latency network.
 
 *TimeoutException*
 
@@ -1771,6 +1771,18 @@ The latter of the two can be addressed from the driver side in the following way
 * Increase the `maxWaitForConnection` allowing the client to wait a bit longer for a connection to become available.
 * Increase the number of connections available in the connection pool by increasing the `maxConnections`.
 
+Both settings are configured on the `Cluster.Builder` (or through the `connectionPool` keys described in
+<<gremlin-java-configuration,Configuration>>). The value of `maxWaitForConnection` is given in milliseconds:
+
+[source,java]
+----
+Cluster cluster = Cluster.build("localhost").
+                          maxConnections(16).
+                          maxWaitForConnection(500).
+                          readTimeout(Duration.ofSeconds(30)).
+                          create();
+----
+
 The exception and logs (assuming they are enabled) should contain information about the state of the connection pool
 along with its connections which can help shed more light on which of these scenarios caused the problem. Some examples
 of these messages and their meaning are shown below:
@@ -1779,31 +1791,43 @@ _The server is unavailable_
 
 [source,text]
 ----
-Timed-out (500 MILLISECONDS) waiting for connection on Host{address=localhost/127.0.0.1:45940, hostUri=http://localhost:45940/gremlin}. Potential Cause: Connection refused: no further information
-> ConnectionPool (Host{address=localhost/127.0.0.1:45940, hostUri=http://localhost:45940/gremlin})- no connections in pool
+Timed-out (500 MILLISECONDS) waiting for connection on Host{address=localhost/127.0.0.1:8182, hostUri=http://localhost:8182/gremlin}. Potential Cause: Connection refused
+ConnectionPool (Host{address=localhost/127.0.0.1:8182, hostUri=http://localhost:8182/gremlin})- no connections in pool
 ----
 
 _Client is likely issuing more requests than the pool size can handle_
 
 [source,text]
 ----
-Timed-out (150 MILLISECONDS) waiting for connection on Host{address=localhost/127.0.0.1:45940, hostUri=http://localhost:45940/gremlin}. Potential Cause: Number of active requests (1) exceeds pool size (1). Consider increasing the value for maxConnections.
-ConnectionPool (Host{address=localhost/127.0.0.1:45940, hostUri=http://localhost:45940/gremlin})
-Connection Pool Status (size=1 available=1 max=1 toCreate=0 bin=0 waiter=0)
-> Connection{channel=5a859d62 isDead=false borrowed=1 pending=1 markedReplaced=false closing=false created=2022-12-19T21:08:21.569613100Z thread=gremlin-driver-conn-scheduler-1}
+Timed-out (150 MILLISECONDS) waiting for connection on Host{address=localhost/127.0.0.1:8182, hostUri=http://localhost:8182/gremlin}. Potential Cause: Number of active requests (1) exceeds pool size (1). Consider increasing the value for maxConnections.
+ConnectionPool (Host{address=localhost/127.0.0.1:8182, hostUri=http://localhost:8182/gremlin})
+Connection Pool Status (size=1 available=0 max=1 toCreate=0 bin=0 waiter=0)
+> Connection{channel=f225e1c7 isDead=false borrowed=true pending=1 markedReplaced=false closing=false created=2026-12-28T14:00:57.122481375Z thread=gremlin-driver-conn-scheduler-1}
 -- bin --
 ----
 
-_Network traffic is slow and the connection setup does not complete in time_
+*Long-running requests*
 
-[source,text]
+Responses are streamed from the server rather than buffered, so the driver places no limit on the total size of a
+response. The `readTimeout` setting bounds the wait for the initial server response and the gap between response
+chunks. A response that keeps producing chunks therefore never times out no matter how long it runs overall, and no
+driver timeout bounds the total duration of a request once it is under way. The `timeoutMillis` setting of
+<<server-configuring,Gremlin Server>>, which can also be set per request, is the way to constrain how long a request
+may run on the server. Where the application needs an absolute deadline of its own, it can impose one around the
+asynchronous API, for example by wrapping a `CompletableFuture` with a timeout:
+
+[source,java]
 ----
-Timed-out (250 MILLISECONDS) waiting for connection on Host{address=localhost/127.0.0.1:45940, hostUri=http://localhost:45940/gremlin}. Potential Cause: Connection setup not completed in stipulated time=[100]ms
-ConnectionPool (Host{address=localhost/127.0.0.1:45940, hostUri=http://localhost:45940/gremlin})
-Connection Pool Status (size=1 available=1 max=5 toCreate=0 bin=0 waiter=0)
-> Connection{channel=205fc8d2 isDead=false borrowed=1 pending=1 markedReplaced=false closing=false created=2022-12-19T21:10:04.692921600Z thread=gremlin-driver-conn-scheduler-1}
--- bin --
+// bound the entire request (submit plus full result iteration) to 30 seconds
+final List<Result> results = client.submitAsync("g.V().out().out()")
+        .thenCompose(ResultSet::all)
+        .orTimeout(30, TimeUnit.SECONDS)
+        .get();
 ----
+
+Such a timeout only stops the application from waiting. It does not cancel the request, so the server continues to
+process it and its connection stays borrowed from the pool until the full response has arrived. Abandoning many
+requests this way can exhaust the pool and lead to the `TimeoutException` described above.
 
 [[gremlin-java-differences]]
 === Differences
