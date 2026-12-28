@@ -2186,29 +2186,51 @@ creating a `GraphTraversalSource`. A `GraphTraversalSource` is created from the 
 method where the "g" provided to the `DriverRemoteConnection` corresponds to the name of a `GraphTraversalSource` on
 the remote end.
 
+The examples throughout this section assume a running <<gremlin-server,Gremlin Server>> that exposes the standard
+"modern" toy graph. Start one from the server distribution with the bundled configuration:
+
+[source,bash]
+----
+bin/gremlin-server.sh conf/gremlin-server-modern.yaml
+----
+
 [source,javascript]
 ----
-const g = traversal().with_(new DriverRemoteConnection('http://localhost:8182/gremlin'));
+import { traversal, DriverRemoteConnection } from 'gremlin';
+
+const conn = new DriverRemoteConnection('http://localhost:8182/gremlin');
+const g = traversal().with_(conn);
+// ... build and submit traversals with g ...
+await conn.close();
 ----
+
+The `traversal()` function, `DriverRemoteConnection` and the other names used throughout this section are named
+exports of the `gremlin` package, as described in <<gremlin-javascript-imports,Common Imports>>. A reference to the
+`DriverRemoteConnection` is retained so that its `close()` method can release the connection when the traversal source
+is no longer needed.
 
 Gremlin-JavaScript supports basic HTTP authentication via request interceptors. The `auth.basic()` function returns an
 interceptor that adds an `Authorization` header to each request.
 
 [source,javascript]
 ----
-const { auth } = gremlin.driver;
+import { auth } from 'gremlin';
 const g = traversal().with_(new DriverRemoteConnection('http://localhost:8182/gremlin', {
   interceptors: auth.basic('myuser', 'mypassword')
 }));
 ----
 
-Signature Version 4 authentication is also supported via `auth.sigv4()`. This requires the
-`@smithy/signature-v4`, `@smithy/hash-node`, and optionally `@aws-sdk/credential-providers` packages to be installed.
-When no `credentialsProvider` is supplied, the default credential provider chain is used.
+Signature Version 4 authentication is also supported via `auth.sigv4()`, which takes the region, the service name and
+an optional `credentialsProvider`. It requires the `@smithy/signature-v4` and `@smithy/hash-node` packages. The
+`@aws-sdk/credential-providers` package is also required unless a `credentialsProvider` is passed. That argument is a
+function that returns, or resolves to, an object with `accessKeyId`, `secretAccessKey` and an optional `sessionToken`.
+When no `credentialsProvider` is supplied, the default credential provider chain is used. All three packages are
+declared as optional dependencies of `gremlin`, so npm installs them by default unless optional dependencies are
+omitted.
 
 [source,javascript]
 ----
-const { auth } = gremlin.driver;
+import { auth } from 'gremlin';
 const g = traversal().with_(new DriverRemoteConnection('https://host.example.com/gremlin', {
   interceptors: auth.sigv4("service-region-1", "service-name")
 }));
@@ -2361,7 +2383,7 @@ The `auth` convenience on connection options appends the auth interceptor to the
 
 [source,javascript]
 ----
-const { auth } = gremlin.driver;
+import { auth } from 'gremlin';
 const g = traversal().with_(new DriverRemoteConnection('http://localhost:8182/gremlin', {
   interceptors: [
     auth.basic('myuser', 'mypassword'),
