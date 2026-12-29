@@ -596,7 +596,7 @@ Graph providers can offer declarative pattern matching via the `match(String)` s
 link:https://tinkerpop.apache.org/docs/x.y.z/reference/#tinkergql[TinkerGQL] engine shipped in the optional
 `gql-gremlin` module. TinkerGQL handles GQL `MATCH` parsing, query planning, and execution against any `Graph`
 implementation through a thin set of default interface methods, so most providers can get working `match()` support
-with only a few lines of wiring code.
+with a few lines of wiring code and the label-count overrides described under <<tinkergql-performance-hints>>.
 
 ===== Maven Dependency
 
@@ -652,16 +652,23 @@ public void close() {
 <1> Removes the per-graph `DefaultGqlPlanner` / `DefaultGqlExecutor` pair from the singleton cache.
     `AbstractTinkerGraph.close()` does this automatically for TinkerGraph-based implementations.
 
-===== Performance Hints (Optional, but strongly recommended)
+[[tinkergql-performance-hints]]
+===== Performance Hints
 
-Without these overrides the TinkerGQL planner has no cardinality information. It treats every label count as
-unknown (`Long.MAX_VALUE`), which causes it to pick the seed vertex arbitrarily and order extension steps without
-regard to label density. On any graph of meaningful size this produces unnecessarily large intermediate result
-sets and slow query execution. The fix is two method overrides.
+Without these overrides the TinkerGQL planner has no cardinality information, because the default
+implementations on `Graph` report every count as unknown (`Long.MAX_VALUE`). `DefaultGqlPlanner` chooses as its
+seed the pattern node with the lowest count below `Long.MAX_VALUE`, so with no known count it has no seed to
+choose. Counts that are known but coarse still let it plan, though the less they distinguish one label from
+another, the larger the intermediate result sets and the slower the query. Two method overrides supply this information.
 
-The most common customization — and the one that requires the least code — is telling the planner about your
-graph's label cardinalities. Overriding these two methods on your `Graph` implementation is all that is needed
-for the planner to make better join-ordering decisions:
+IMPORTANT: `DefaultGqlPlanner` needs at least one node of every `MATCH` pattern to have a known count, so a
+provider that uses it must override `countVerticesByLabel()`. A node's count is unknown when
+`countVerticesByLabel()` returns `Long.MAX_VALUE` for its label and no literal property filter on the node has a
+lower index count. A graph that keeps the default `countVerticesByLabel()` cannot run `match()` with the default
+planner.
+
+Overriding these two methods on the `Graph` implementation gives the planner the counts it needs to choose a seed
+and order the extension steps:
 
 [source,java]
 ----
@@ -676,10 +683,15 @@ public long countEdgesByLabel(final String label) {
 }
 ----
 
-<1> Return `Long.MAX_VALUE` if the count is unknown. The planner uses these values only for relative comparison
-    when choosing a seed vertex and ordering extension steps — approximate counts are fine.
+<1> Return `Long.MAX_VALUE` if the count is unknown, subject to the requirement above. The planner uses these
+    values only for relative comparison when choosing a seed vertex and ordering extension steps, so approximate
+    counts are fine.
 
-These hooks feed directly into `DefaultGqlPlanner`'s seed-selection and step-ordering logic, so no planner
+The planner calls each method with a `null` label for a pattern node or relationship that has no label, such as
+`(a)` or `-[r]-`, and expects the total number of vertices or edges in return. A provider that returns
+`Long.MAX_VALUE` for a `null` label leaves a pattern such as `+MATCH (a)-[r]->(b)+` with no seed.
+
+These hooks feed directly into the seed-selection and step-ordering logic of `DefaultGqlPlanner`, so no planner
 replacement is needed to benefit from them.
 
 ===== Property Index Integration (Optional, but strongly recommended)
@@ -692,8 +704,10 @@ degrades to label-count-only heuristics.
 
 If your graph maintains property indexes, expose them by returning a custom `Graph.Index` from `Graph.index()`.
 When a `MATCH` pattern includes an inline property filter and the executor finds an index for that key, it
-replaces the full vertex scan with a targeted index lookup. The planner also uses index cardinalities to
-refine seed selection:
+replaces the full vertex scan with a targeted index lookup. For a filter with a literal value, such as
+`{name: 'marko'}`, the planner also uses index cardinalities to refine seed selection. A filter that references a
+parameter, such as `{name: $n}`, gets its value only at execution time, so the executor can use it for the
+lookup but the planner does not consider it when choosing the seed:
 
 [source,java]
 ----
@@ -726,10 +740,17 @@ public Graph.Index index() {
 For providers whose graph has a native traversal API, the most practical advanced customization is replacing
 only the *executor* while keeping `DefaultGqlPlanner`. This lets a provider get free GQL parsing and
 cardinality-guided join ordering from the default planner, then translate the resulting `GqlMatchPlan` into
-native queries rather than running `DefaultGqlExecutor`'s DFS over `Graph.vertices()`.
+native queries rather than running the depth-first search of `DefaultGqlExecutor` over `Graph.vertices()`.
 
 [source,java]
 ----
+import org.apache.tinkerpop.gremlin.gql.DefaultGqlPlanner;
+import org.apache.tinkerpop.gremlin.gql.GqlDeclarativeMatchStrategy;
+import org.apache.tinkerpop.gremlin.gql.GqlExecutor;
+import org.apache.tinkerpop.gremlin.gql.GqlPlanner;
+import org.apache.tinkerpop.gremlin.process.traversal.dsl.graph.GraphTraversalSource;
+import org.apache.tinkerpop.gremlin.structure.Graph;
+
 public class AcmeGraph implements Graph {
 
     private final GqlPlanner gqlPlanner = new DefaultGqlPlanner(this);  // <1>
@@ -737,7 +758,7 @@ public class AcmeGraph implements Graph {
 
     @Override
     public GraphTraversalSource traversal() {
-        return super.traversal()
+        return Graph.super.traversal()
                 .withStrategies(GqlDeclarativeMatchStrategy.create(gqlPlanner, gqlExecutor));  // <3>
     }
     // ...
@@ -749,6 +770,29 @@ public class AcmeGraph implements Graph {
 <2> `AcmeGqlExecutor` receives a `GqlMatchPlan` and translates each `ExtensionStep` to a native traversal
     or query rather than calling `Graph.vertices()`.
 <3> Instances are held as fields and reused so the parse cache is shared across traversals.
+
+A `GqlExecutor` implements two `execute()` methods:
+
+[source,java]
+----
+public interface GqlExecutor {
+
+    Iterator<GqlRow> execute(GqlMatchPlan plan);
+
+    Iterator<GqlRow> execute(GqlMatchPlan plan, Map<String, Object> params);
+}
+----
+
+`GqlMatchStep` calls the second method. Its `params` map holds the values for the `$name` references in the
+pattern's property filters and is empty when the query has none. The first method runs a plan with no parameters.
+
+The seed node's label and property filters come from `GqlMatchPlan.getSeedLabel()`, which returns `null` for an
+unlabeled node, and `GqlMatchPlan.getSeedPredicates()`. Each `ExtensionStep` carries its own through
+`getEdgeLabel()`, `getEdgePredicates()`, `getTargetLabel()` and `getTargetPredicates()`. Each filter is a
+`PropertyPredicate` that tests a property key, given by `getKey()`, for equality. Its value is either the literal
+from `getLiteralValue()` or, when `isParamRef()` returns `true`, the value stored in `params` under
+`getParamName()`. `PropertyPredicate.test(Element, Map)` evaluates a filter against an element exactly as
+`DefaultGqlExecutor` does.
 
 The contract for a `GqlExecutor` implementation is: for each seed vertex matching the plan's seed label and
 predicates, extend through each `ExtensionStep` in an order that keeps every step's anchor variable bound
@@ -773,7 +817,7 @@ parent step resetting the child traversal. `DefaultGqlExecutor` returns a `Close
 iterator it opens from `Graph.vertices()`, `Graph.Index.queryVertexIndex()` and `Vertex.edges()`.
 
 An `ExtensionStep` for which `isQuantified()` returns `true` comes from a quantified relationship such as
-`(a)-[r:knows]->{1,3}(b)`. A quantified step has the same anchor, edge label, direction and target as a plain step,
+`+(a)-[r:knows]->{1,3}(b)+`. A quantified step has the same anchor, edge label, direction and target as a plain step,
 so an executor that ignores `isQuantified()` silently runs it as a single hop. An executor that does not support
 quantified relationships must throw an exception, such as `UnsupportedOperationException`, for a plan that contains
 a quantified step. An executor that supports them reads these accessors:
@@ -813,7 +857,7 @@ A `GqlRow` is an immutable value addressed by variable index. Each index matches
 `GqlMatchPlan.getVariables()`, with the seed variable at index 0, and `GqlMatchPlan.getIndex(String)` resolves
 a variable name to its index. Each index holds at most one kind of binding. A scalar binding is a single
 `Element`, used for node variables and non-quantified edge variables. A group binding is an ordered
-`List<Edge>`, used for the edge variable of a quantified relationship such as `(a)-[r:knows]->{1,3}(b)`. The
+`List<Edge>`, used for the edge variable of a quantified relationship such as `+(a)-[r:knows]->{1,3}(b)+`. The
 list holds the edges of the walk in pattern order, from left to right in the `MATCH` pattern regardless of which
 endpoint the walk started from, and it is a list even when the walk has a single edge. An
 index with neither binding is unbound and is omitted from the traversal result.
