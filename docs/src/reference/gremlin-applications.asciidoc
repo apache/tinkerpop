@@ -1708,6 +1708,12 @@ graphs: {
     traversalSources: [{name: g, gremlinExpression: "g.withStrategies(ReadOnlyStrategy)"}]}}
 ----
 
+WARNING: Configuring restricting `TraversalStrategy` instances this way does not by itself prevent a client from
+lifting the restriction. A request can remove a configured strategy with `withoutStrategies()`, as in
+`g.withoutStrategies(ReadOnlyStrategy).addV()`, or replace it by supplying its own instance of the same strategy (see
+<<traversalstrategy,TraversalStrategy>>). Enforcing the restriction requires an `Authorizer` that rejects such
+requests, as described in the items below.
+
 . Administrators can configure an authorizer class, an implementation of the `Authorizer` interface. An authorizer receives
 a request before it is executed and it can decide to pass or deny the request, based on the information it has available
 on the requesting user or can seek externally.
@@ -1752,12 +1758,16 @@ against the policies applicable to the authenticated user. Like for the active a
 such as read only access can be either applied at authorization time as policy in the authorizer itself or at request
 execution time as a result of an applied `Strategy` (denoted as 'hybrid' request analysis in the table).
 
-IMPORTANT: The passive and active mechanisms described above are not currently implemented in 4.0.0-beta.3. They
-previously operated by analyzing Bytecode requests, which has been removed in favor of GremlinLang, and the `Authorizer`
-interface does not currently apply authorization logic to GremlinLang requests. Only the implicit mechanism (restricting
-`TraversalStrategy` instances configured via `traversalSources`, described above) is functional today. Client
-authentication such as HTTP Basic or SigV4 is handled separately through driver request interceptors. See
-<<gremlin-drivers-variants, Gremlin Drivers and Variants>>.
+IMPORTANT: When an `Authorizer` is configured with the `authorization.authorizer` setting, Gremlin Server calls its
+`authorize(AuthenticatedUser, String, Map<String,String>)` method for every request before the request is executed. The
+method receives the authenticated user, the Gremlin string of the request and a `Map` that holds the name of the
+requested `GraphTraversalSource` under the `g` key. The default implementation returns the Gremlin string unchanged, so
+the request passes through. An implementation denies a request by throwing an `AuthorizationException`, which Gremlin
+Server returns to the client as `UNAUTHORIZED` (status code `401`). It modifies a request by returning a rewritten
+Gremlin string, for example one that adds the restricting `TraversalStrategy` instances mentioned above. Because the
+`Authorizer` receives the request as a string rather than as a parsed traversal, any analysis of the requested
+operations is string-based. Client authentication such as HTTP Basic or SigV4 is handled separately through driver
+request interceptors. See <<gremlin-drivers-variants, Gremlin Drivers and Variants>>.
 
 NOTE: Gremlin Server is not shipped with `Authorizer` implementations, because these would heavily depend on the external
 systems to integrate with, e.g. link:https://ldap.com/directory-servers/[LDAP systems] or
@@ -2632,7 +2642,8 @@ IMPORTANT: This MCP server is designed for development and trusted environments.
 
 WARNING: Gremlin MCP can modify the graph to which it is connected. To prevent such changes, ensure that Gremlin MCP is
 configured to work against a read-only instance of the graph. Gremlin Server hosted graphs can configure their graph
-using `withStrategies(ReadOnlyStrategy)` for that protection.
+using `withStrategies(ReadOnlyStrategy)`, but because Gremlin MCP sends arbitrary Gremlin, that strategy only provides
+this protection when an `Authorizer` also rejects requests that remove it (see <<authorization>>).
 
 WARNING: Gremlin MCP executes global graph traversals to help it understand the schema and gather statistics. On a large
 graph these queries will be costly. If you are trying Gremlin MCP, please try it with a smaller subset of your graph for
