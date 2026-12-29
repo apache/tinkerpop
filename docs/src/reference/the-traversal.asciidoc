@@ -6906,13 +6906,13 @@ script requests.
 |null |`null` |The literal keyword `null`.
 |Boolean |`true`, `false` |The literal keywords `true` and `false`.
 |String |`"marko"`, `'marko'`, `"M"s` |A single-quoted or double-quoted string. The optional `s` suffix still produces a `String`.
-|Character |`"M"c`, `'M'c` |A single-quoted or double-quoted value that is one character.
+|Character |`"M"c`, `+'M'c+` |A single-quoted or double-quoted value that is one character.
 |Byte |`1B` |An integer with a `B` suffix and a value within the bounds of `Byte`.
 |Short |`1S` |An integer with an `S` suffix and a value within the bounds of `Short`.
-|Integer |`1`, `1I` |An integer within the bounds of `Integer`. The `I` suffix forces `Integer`.
+|Integer |`1`, `1I` |An integer within the bounds of `Integer`. The `I` suffix forces `Integer`. An integer without a suffix that exceeds the bounds of `Integer` becomes a `Long`, or a `BigInteger` if it also exceeds the bounds of `Long`.
 |Long |`1L` |An integer with an `L` suffix and a value within the bounds of `Long`.
 |BigInteger |`1N` |An integer with an `N` suffix.
-|Float |`1.0F` |A floating-point number with an `F` suffix and a value within the bounds of `Float`.
+|Float |`1.0F` |A floating-point number with an `F` suffix. A value too large for `Float` becomes `Infinity` or `-Infinity`, and a value too small for `Float` becomes zero.
 |Double |`1.0`, `1.0D` |A floating-point number with an optional `D` suffix.
 |BigDecimal |`1.0M` |A floating-point number with an `M` suffix.
 |DateTime |`DateTime("2018-03-22T00:35:44Z")`, `DateTime()` |An ISO-8601 date or date-time string. `DateTime()` evaluates to the current time. The all-lowercase form `datetime` is also accepted (for example `datetime("2018-03-22T00:35:44Z")`).
@@ -6920,17 +6920,18 @@ script requests.
 |Duration |`Duration(3600,0)`, `Duration(30,0,false)` |The first argument is non-negative seconds. The second is nanoseconds from `0` to `999999999`. The optional third argument is a boolean sign flag with `false` negating the duration.
 |Binary |`Binary("AQID")` |A Base64-encoded string.
 |Geometry |`Geometry("POINT(1 2)")`, `Geometry("POINT(1 2)", GEOGRAPHIC)`, `Geometry("POINT(1 2)", 32618)` |A Well-Known Text or Extended Well-Known Text string. The optional second argument is the coordinate model `CARTESIAN` or `GEOGRAPHIC` (also written as `Model.CARTESIAN` and `Model.GEOGRAPHIC`), or an SRID as an integer. Without it the SRID is `0`, which is the `CARTESIAN` model. An `SRID=` prefix in the string that disagrees with the second argument is an error. The all-lowercase form `geometry` is also accepted (for example `geometry("POINT(1 2)", GEOGRAPHIC)`). `Model.CARTESIAN`, `Model.GEOGRAPHIC` and `Model.OTHER` are also values in their own right, always written with the `Model` prefix since a bare `CARTESIAN` or `GEOGRAPHIC` names a `GType` entry, though only `CARTESIAN` and `GEOGRAPHIC` can construct a geometry.
-|Enum |`T.id`, `Cardinality.single`, `Direction.OUT` |A Gremlin enum token from `T`, `Cardinality`, `Direction`, `Merge`, `Pick`, `DT`, `GType`, or `Model`.
+|Enum |`T.id`, `Cardinality.single`, `Direction.OUT` |A Gremlin enum token from `T`, `Cardinality`, `Direction`, `Merge`, `Pick`, `GType`, or `Model`.
 |List |`[1,"two",null]` |A comma-separated sequence of generic literals inside square brackets.
 |Set |`{1,"two"}` |A comma-separated sequence of generic literals inside braces.
 |Map |`[:]`, `["name":"marko", "age":29]` |An empty map is `[:]`. A populated map is a comma-separated sequence of `key:value` entries inside square brackets.
 |Provider Defined Type |`PDT("Point",["x":1,"y":2])`, `PDT("Uint32","42")` |The first argument is the provider-defined type name. The composite form expects a map literal with string keys. The primitive form expects an opaque string value.
 |=========================================================
 
-NOTE: Numeric values may be signed, and integer values may use decimal, hexadecimal (`0x`), or octal (`0`) notation.
-Underscores may appear between digits. Numeric type suffixes are accepted in either uppercase or lowercase form, though
-the examples above use uppercase suffixes. Special floating-point values are expressed as `NaN`, `Infinity`,
-`+Infinity`, or `-Infinity`.
+NOTE: Numeric values may be signed. Integer values without a suffix or with a `B`, `S`, `I`, or `L` suffix may use
+decimal, hexadecimal (`0x`), or octal (`0`) notation, while a `BigInteger` with the `N` suffix must be written in
+decimal. Underscores may appear between the digits of an integer but not in a floating-point number. Numeric type
+suffixes are accepted in either uppercase or lowercase form, though the examples above use uppercase suffixes. Special
+floating-point values are expressed as `NaN`, `Infinity`, `+Infinity`, or `-Infinity`.
 
 [llms-summary="A note on maps in Gremlin, including differences in behavior between embedded and remote contexts."]
 [[a-note-on-maps]]
