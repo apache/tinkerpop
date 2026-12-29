@@ -22,9 +22,9 @@ go 1.27.0
 require (
 	github.com/cucumber/godog v0.16.0
 	github.com/google/uuid v1.6.0
-	github.com/nicksnyder/go-i18n/v2 v2.6.1
+	github.com/nicksnyder/go-i18n/v2 v2.7.0
 	github.com/stretchr/testify v1.12.1
-	golang.org/x/text v0.34.0
+	golang.org/x/text v0.43.0
 )
 
 require (
