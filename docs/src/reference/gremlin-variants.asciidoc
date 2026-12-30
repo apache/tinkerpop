@@ -3914,15 +3914,18 @@ include:
 from gremlin_python.statics import short        # Java short
 from gremlin_python.statics import long         # Java long
 from gremlin_python.statics import bigint       # Java BigInteger
+from gremlin_python.statics import bigdecimal   # Java BigDecimal
 from gremlin_python.statics import SingleByte   # Java byte type
 from gremlin_python.statics import SingleChar   # Java char type
-from gremlin_python.statics import GremlinType  # Java Class
 ----
 
-Python has a single arbitrary precision `int`, so the serializer picks the Java type from the value:
-an `int` that fits the Java `int` range is sent as an `int` and anything wider is sent as a `long`.
-Values beyond the Java `long` range have to be wrapped in `bigint`. Use `long` when a graph needs the
-wider type for a value that would otherwise fit in an `int`, and `short` when it needs the narrower one.
+Python has a single arbitrary precision `int`. Traversal arguments, including `GValue` parameters, are sent to the
+server as `gremlin-lang` text, so a plain `int` is typed by its size when the server parses it. A value that fits the
+Java `int` range becomes an `Integer`, a wider value becomes a `Long`, and a value beyond the Java `long` range
+becomes a `BigInteger`. The special types override that choice by adding a type suffix to the number. Wrapping a
+value in `long` sends the wider type for a value that would otherwise fit in an `int`, `short` sends the narrower
+one, and `bigint` sends a small value as a `BigInteger`. `SingleByte` and `SingleChar` send a Java `byte` and
+`char`, and `bigdecimal()` converts a Python `Decimal`, string or number to a Java `BigDecimal`.
 
 anchor:python-configuration[]
 [[gremlin-python-configuration]]
