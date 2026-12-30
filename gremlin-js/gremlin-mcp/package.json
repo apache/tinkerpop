@@ -59,7 +59,6 @@
     "eslint-config-prettier": "^10.1.8",
     "husky": "^9.1.7",
     "jest": "^30.5.2",
-    "lint-staged": "^17.7.0",
     "prettier": "^3.10.3",
     "ts-jest": "^29.4.16",
     "tsx": "^4.23.18",
@@ -83,14 +82,5 @@
     "README.md",
     "LICENSE",
     "NOTICE"
-  ],
-  "lint-staged": {
-    "*.{ts,js}": [
-      "eslint --fix",
-      "prettier --write"
-    ],
-    "*.{json,md}": [
-      "prettier --write"
-    ]
-  }
+  ]
 }
