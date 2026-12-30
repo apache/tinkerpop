@@ -260,8 +260,10 @@ You may use `Auth.sigv4` to sign requests with AWS Signature Version 4 for syste
 region and the service name that the system expects; neither may be empty and the service has no default. Credentials
 come from a `StaticCredentialsProvider`, from your own `AwsCredentialsProvider`, or, when you pass none, from the
 standard AWS environment variables through an `EnvironmentCredentialsProvider` created on the first request. Dart has
-no AWS SDK credential chain, so profiles and instance roles need a provider of your own. The signature covers the
-final body bytes, the `content-type` and `host` headers and the `x-amz-*` headers it adds:
+no AWS SDK credential chain, so profiles and instance roles need a provider of your own. Requests are signed with
+the [`aws_signature_v4`](https://pub.dev/packages/aws_signature_v4) package. The signature covers the final body
+bytes, the `content-type` and `host` headers and the `x-amz-*` headers it adds (`x-amz-date`, `x-amz-content-sha256`
+and, with a session token, `x-amz-security-token`):
 
 ```dart
 final conn = DriverRemoteConnection(
@@ -358,7 +360,9 @@ throw a `StateError` while the transaction is open.
 
 Transactions belong to the traversal API. `RemoteConnection`, `DriverRemoteConnection` and `ClusterRemoteConnection`
 have no `commit()` or `rollback()`; use the `Transaction` that `tx()` returns. `ClusterRemoteConnection.tx()` pins
-the transaction to one host, and `Cluster.close()` rolls back any transaction still open.
+the transaction to one host, and `Cluster.close()` rolls back any transaction still open. A `RemoteConnection` you
+write yourself supports transactions only if it overrides `tx()`; otherwise `tx()` throws an `UnsupportedError`, as
+Java's `RemoteConnection.tx()` does.
 
 With the driver API, send the transaction scripts through a `Client` yourself. The server returns the transaction ID
 in the result of `g.tx().begin()`; pass it on every later request, including the one that ends the transaction:
@@ -706,8 +710,9 @@ Gremlin-Dart writes itself (`bool`, `num`, `String`, `BigInt`, `DateTime`, `Dura
 `UuidValue`, the graph structure types, the `G` wrappers, the token enums, `CardinalityValue`, `CompositePdt` and
 `PrimitivePdt`), whose adapter could never be used. Give the type argument explicitly: a `fromFields` that returns its
 argument makes the type `Map<String, dynamic>`, which is rejected. An adapter callback that throws while a request is
-written gives an `ArgumentError`, and nothing is sent. One that throws while a response is read gives a
-`FormatException('PDT adapter for <name> failed: <error>')` for that response. A PDT on the wire whose name is not a
+written gives an `ArgumentError`, and nothing is sent. When one throws while a response is read, or the name is
+registered for the other kind of PDT, the value is read as the `CompositePdt` or `PrimitivePdt`, as the other Gremlin
+language variants read it. A PDT on the wire whose name is not a
 non-empty string, whose fields are not a map with string keys or whose primitive value is not a string is also a
 `FormatException`.
 

@@ -371,7 +371,7 @@ void main() {
       );
     });
 
-    test('a fromFields that throws gives a FormatException', () {
+    test('a fromFields that throws gives the CompositePdt', () async {
       final registry = PdtRegistry()
         ..register<Point>(
           'Point',
@@ -379,21 +379,15 @@ void main() {
           toFields: (p) => {},
         );
       expect(
-        () => GraphBinaryReader(
+        await GraphBinaryReader(
           const GraphBinaryReadLimits(),
           registry,
         ).decodeValue(_bytes(_pointBytes)),
-        throwsA(
-          isA<FormatException>().having(
-            (e) => e.message,
-            'message',
-            'PDT adapter for Point failed: Bad state: bad point',
-          ),
-        ),
+        isA<CompositePdt>().having((p) => p.name, 'name', 'Point'),
       );
     });
 
-    test('a parse that throws gives a FormatException', () {
+    test('a parse that throws gives the PrimitivePdt', () async {
       final registry = PdtRegistry()
         ..registerPrimitive<Uint8>(
           'Uint8',
@@ -401,21 +395,15 @@ void main() {
           format: (u) => '',
         );
       expect(
-        () => GraphBinaryReader(
+        await GraphBinaryReader(
           const GraphBinaryReadLimits(),
           registry,
         ).decodeValue(_bytes(_uint8Bytes)),
-        throwsA(
-          isA<FormatException>().having(
-            (e) => e.message,
-            'message',
-            startsWith('PDT adapter for Uint8 failed:'),
-          ),
-        ),
+        isA<PrimitivePdt>().having((p) => p.name, 'name', 'Uint8'),
       );
     });
 
-    test('a name registered for the other kind gives a FormatException', () {
+    test('a name registered for the other kind gives the PDT', () async {
       final registry = PdtRegistry()
         ..registerPrimitive<Point>(
           'Point',
@@ -423,11 +411,11 @@ void main() {
           format: (p) => '',
         );
       expect(
-        () => GraphBinaryReader(
+        await GraphBinaryReader(
           const GraphBinaryReadLimits(),
           registry,
         ).decodeValue(_bytes(_pointBytes)),
-        throwsFormatException,
+        isA<CompositePdt>().having((p) => p.name, 'name', 'Point'),
       );
     });
 

@@ -24,6 +24,7 @@ import 'dart:async';
 
 import 'client.dart';
 import 'driver_remote_connection.dart';
+import 'remote_connection.dart';
 import 'result_set.dart';
 
 enum _TransactionState { notStarted, open, closed }
@@ -244,11 +245,20 @@ class Transaction {
   }
 }
 
-class _TransactionRemoteConnection
-    implements TransactionCapableRemoteConnectionBase {
+/// The connection of a transaction's traversal source: it submits through
+/// the transaction, its [tx] is that transaction, and closing it closes the
+/// transaction.
+class _TransactionRemoteConnection extends RemoteConnection {
   final Transaction _transaction;
 
-  _TransactionRemoteConnection(this._transaction);
+  _TransactionRemoteConnection(this._transaction)
+    : super(_transaction._transactionConnection.url);
+
+  @override
+  Future<void> open() async {}
+
+  @override
+  bool get isOpen => _transaction.isOpen;
 
   @override
   Future<RemoteTraversal> submit(GremlinLang gremlinLang) =>
@@ -256,4 +266,7 @@ class _TransactionRemoteConnection
 
   @override
   Transaction tx([String? traversalSource]) => _transaction;
+
+  @override
+  Future<void> close() => _transaction.close();
 }

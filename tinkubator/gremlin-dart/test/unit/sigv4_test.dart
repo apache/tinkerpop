@@ -34,6 +34,33 @@ HttpRequest _request([String url = 'https://host.example.com/gremlin']) =>
       'accept': _graphBinary,
     }, RequestMessage.build('g.V()').addG('g').create());
 
+List<int> _hmac(List<int> key, String data) =>
+    Hmac(sha256, key).convert(utf8.encode(data)).bytes;
+
+// The SigV4 canonical request of a request to [uri] whose path needs no
+// encoding and which has no query, signed with the [signed] headers that
+// SigV4Signer.sign returned, computed here from the spec rather than through
+// the signer.
+String _canonicalOf(
+  String method,
+  Uri uri,
+  String contentType,
+  String host,
+  Map<String, String> signed,
+  List<int> body,
+) {
+  final headers = <String, String>{
+    'content-type': contentType,
+    'host': host,
+    for (final MapEntry(:key, :value) in signed.entries)
+      if (key.startsWith('x-amz-')) key: value,
+  };
+  final names = headers.keys.toList()..sort();
+  return '$method\n${uri.path.isEmpty ? '/' : uri.path}\n\n'
+      '${names.map((n) => '$n:${headers[n]}\n').join()}\n'
+      '${names.join(';')}\n${sha256.convert(body)}';
+}
+
 // The signature SigV4 gives [canonical], computed here from the spec rather
 // than through SigV4Signer.sign.
 String _signatureOf(
@@ -48,7 +75,10 @@ String _signatureOf(
   final stringToSign =
       'AWS4-HMAC-SHA256\n$amzDate\n$scope\n'
       '${sha256.convert(utf8.encode(canonical))}';
-  final key = SigV4Signer.deriveSigningKey(secret, date, region, service);
+  final key = _hmac(
+    _hmac(_hmac(_hmac(utf8.encode('AWS4$secret'), date), region), service),
+    'aws4_request',
+  );
   return Hmac(sha256, key).convert(utf8.encode(stringToSign)).toString();
 }
 
@@ -127,137 +157,6 @@ void main() {
   });
 
   // -------------------------------------------------------------------------
-  // SigV4Signer.encode
-  // -------------------------------------------------------------------------
-  group('SigV4Signer.encode', () {
-    test('leaves unreserved chars unchanged', () {
-      expect(SigV4Signer.encode('ABCxyz012-_.~'), 'ABCxyz012-_.~');
-    });
-
-    test('encodes space as %20', () {
-      expect(SigV4Signer.encode('hello world'), 'hello%20world');
-    });
-
-    test('encodes forward slash', () {
-      expect(SigV4Signer.encode('/a/b'), '%2Fa%2Fb');
-    });
-
-    test('encodes plus sign', () {
-      expect(SigV4Signer.encode('a+b'), 'a%2Bb');
-    });
-
-    test('encodes exclamation mark (not SigV4 unreserved)', () {
-      expect(SigV4Signer.encode('a!b'), 'a%21b');
-    });
-
-    test('encodes multibyte UTF-8 correctly', () {
-      // 'é' = UTF-8 bytes 0xC3 0xA9
-      expect(SigV4Signer.encode('é'), '%C3%A9');
-    });
-  });
-
-  // -------------------------------------------------------------------------
-  // SigV4Signer date formatting
-  // -------------------------------------------------------------------------
-  group('SigV4Signer date formatting', () {
-    test('formatDate produces yyyyMMdd', () {
-      expect(SigV4Signer.formatDate(DateTime.utc(2024, 1, 5)), '20240105');
-    });
-
-    test('formatDate zero-pads single-digit month and day', () {
-      expect(SigV4Signer.formatDate(DateTime.utc(2024, 3, 9)), '20240309');
-    });
-
-    test('formatDateTime produces yyyyMMddTHHmmssZ', () {
-      expect(
-        SigV4Signer.formatDateTime(DateTime.utc(2024, 1, 5, 8, 3, 7)),
-        '20240105T080307Z',
-      );
-    });
-  });
-
-  // -------------------------------------------------------------------------
-  // SigV4Signer.hexSha256
-  // -------------------------------------------------------------------------
-  group('SigV4Signer.hexSha256', () {
-    test('empty input produces well-known SHA-256', () {
-      expect(
-        SigV4Signer.hexSha256([]),
-        'e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855',
-      );
-    });
-
-    test('returns 64 lowercase hex chars', () {
-      final h = SigV4Signer.hexSha256([1, 2, 3]);
-      expect(h.length, 64);
-      expect(h, matches(r'^[a-f0-9]+$'));
-    });
-  });
-
-  // -------------------------------------------------------------------------
-  // SigV4Signer.deriveSigningKey
-  // -------------------------------------------------------------------------
-  group('SigV4Signer.deriveSigningKey', () {
-    test('produces exactly 32 bytes (256 bits)', () {
-      final k = SigV4Signer.deriveSigningKey(
-        'wJalrXUtnFEMI/K7MDENG+bPxRfiCYEXAMPLEKEY',
-        '20150830',
-        'service-region-1',
-        'service-name',
-      );
-      expect(k.length, 32);
-    });
-
-    test('is deterministic for same inputs', () {
-      final k1 = SigV4Signer.deriveSigningKey(
-        'S',
-        '20240101',
-        'service-region-1',
-        'service-name',
-      );
-      final k2 = SigV4Signer.deriveSigningKey(
-        'S',
-        '20240101',
-        'service-region-1',
-        'service-name',
-      );
-      expect(k1, equals(k2));
-    });
-
-    test('differs when date changes', () {
-      final k1 = SigV4Signer.deriveSigningKey(
-        'S',
-        '20240101',
-        'service-region-1',
-        'service-name',
-      );
-      final k2 = SigV4Signer.deriveSigningKey(
-        'S',
-        '20240102',
-        'service-region-1',
-        'service-name',
-      );
-      expect(k1, isNot(equals(k2)));
-    });
-
-    test('differs when region changes', () {
-      final k1 = SigV4Signer.deriveSigningKey(
-        'S',
-        '20240101',
-        'service-region-1',
-        'service-name',
-      );
-      final k2 = SigV4Signer.deriveSigningKey(
-        'S',
-        '20240101',
-        'service-region-2',
-        'service-name',
-      );
-      expect(k1, isNot(equals(k2)));
-    });
-  });
-
-  // -------------------------------------------------------------------------
   // SigV4Signer.sign
   // -------------------------------------------------------------------------
   group('SigV4Signer.sign', () {
@@ -284,7 +183,7 @@ void main() {
       expect(r['x-amz-date'], '20240115T120000Z');
     });
 
-    test('Authorization starts with AWS4-HMAC-SHA256', () {
+    test('authorization starts with AWS4-HMAC-SHA256', () {
       final r = signer.sign(
         method: 'POST',
         uri: uri,
@@ -294,10 +193,10 @@ void main() {
         secretAccessKey: 'wJalrXUtnFEMI/K7MDENG+bPxRfiCYEXAMPLEKEY',
         now: fixedNow,
       );
-      expect(r['Authorization'], startsWith('AWS4-HMAC-SHA256 '));
+      expect(r['authorization'], startsWith('AWS4-HMAC-SHA256 '));
     });
 
-    test('Authorization Credential scope is correct', () {
+    test('authorization Credential scope is correct', () {
       final r = signer.sign(
         method: 'POST',
         uri: uri,
@@ -308,7 +207,7 @@ void main() {
         now: fixedNow,
       );
       expect(
-        r['Authorization'],
+        r['authorization'],
         contains(
           'Credential=AKIDEXAMPLE/20240115/service-region-1/service-name/aws4_request,',
         ),
@@ -316,7 +215,7 @@ void main() {
     });
 
     test(
-      'Authorization SignedHeaders includes content-type;host;x-amz-date',
+      'SignedHeaders are content-type, host and the returned x-amz headers',
       () {
         final r = signer.sign(
           method: 'POST',
@@ -328,8 +227,10 @@ void main() {
           now: fixedNow,
         );
         expect(
-          r['Authorization'],
-          contains('SignedHeaders=content-type;host;x-amz-date,'),
+          r['authorization'],
+          contains(
+            'SignedHeaders=content-type;host;x-amz-content-sha256;x-amz-date,',
+          ),
         );
       },
     );
@@ -346,7 +247,7 @@ void main() {
       );
       final m = RegExp(
         r'Signature=([a-f0-9]+)$',
-      ).firstMatch(r['Authorization']!);
+      ).firstMatch(r['authorization']!);
       expect(m, isNotNull);
       expect(m!.group(1)!.length, 64);
     });
@@ -370,7 +271,7 @@ void main() {
         secretAccessKey: 'SECRET',
         now: fixedNow,
       );
-      expect(r1['Authorization'], equals(r2['Authorization']));
+      expect(r1['authorization'], equals(r2['authorization']));
     });
 
     test('different bodies produce different signatures', () {
@@ -392,7 +293,7 @@ void main() {
         secretAccessKey: 'SECRET',
         now: fixedNow,
       );
-      expect(r1['Authorization'], isNot(equals(r2['Authorization'])));
+      expect(r1['authorization'], isNot(equals(r2['authorization'])));
     });
 
     test('no session token: x-amz-security-token absent', () {
@@ -406,7 +307,7 @@ void main() {
         now: fixedNow,
       );
       expect(r.containsKey('x-amz-security-token'), isFalse);
-      expect(r['Authorization'], isNot(contains('x-amz-security-token')));
+      expect(r['authorization'], isNot(contains('x-amz-security-token')));
     });
 
     test(
@@ -424,8 +325,8 @@ void main() {
         );
         expect(r['x-amz-security-token'], 'MYTOKEN');
         expect(
-          r['Authorization'],
-          contains('content-type;host;x-amz-date;x-amz-security-token'),
+          r['authorization'],
+          contains('x-amz-date;x-amz-security-token,'),
         );
       },
     );
@@ -440,7 +341,71 @@ void main() {
         secretAccessKey: 'SECRET',
         now: fixedNow,
       );
-      expect(r['Authorization'], contains('content-type'));
+      expect(r['authorization'], contains('content-type'));
+    });
+
+    test('x-amz-content-sha256 is the SHA-256 of the body', () {
+      final body = Uint8List.fromList([1, 2, 3]);
+      final r = signer.sign(
+        method: 'POST',
+        uri: uri,
+        headers: headers,
+        body: body,
+        accessKeyId: 'AKID',
+        secretAccessKey: 'SECRET',
+        now: fixedNow,
+      );
+      expect(r['x-amz-content-sha256'], sha256.convert(body).toString());
+    });
+
+    test('returns only authorization and the x-amz headers', () {
+      final r = signer.sign(
+        method: 'POST',
+        uri: uri,
+        headers: headers,
+        body: Uint8List(0),
+        accessKeyId: 'AKID',
+        secretAccessKey: 'SECRET',
+        sessionToken: 'TOKEN',
+        now: fixedNow,
+      );
+      expect(
+        r.keys,
+        unorderedEquals([
+          'authorization',
+          'x-amz-content-sha256',
+          'x-amz-date',
+          'x-amz-security-token',
+        ]),
+      );
+    });
+
+    test('matches the signature computed from the spec', () {
+      final body = Uint8List.fromList(utf8.encode('{"gremlin":"g.V()"}'));
+      final r = signer.sign(
+        method: 'POST',
+        uri: uri,
+        headers: headers,
+        body: body,
+        accessKeyId: 'AKID',
+        secretAccessKey: 'SECRET',
+        sessionToken: 'TOKEN',
+        now: fixedNow,
+      );
+      final canonical = _canonicalOf(
+        'POST',
+        uri,
+        'application/vnd.graphbinary-v4.0',
+        'host.example.com',
+        r,
+        body,
+      );
+      expect(
+        r['authorization'],
+        endsWith(
+          'Signature=${_signatureOf(canonical, '20240115T120000Z', 'SECRET', 'service-region-1', 'service-name')}',
+        ),
+      );
     });
   });
 
@@ -488,17 +453,14 @@ void main() {
       expect(request.body, isA<Uint8List>());
       final body = request.body as Uint8List;
       final amzDate = request.headers['x-amz-date']!;
-      final canonical =
-          SigV4Signer(
-            region: 'service-region-1',
-            service: 'service-name',
-          ).canonicalRequest(
-            method: 'POST',
-            uri: request.uri,
-            headers: request.headers,
-            body: body,
-            amzDate: amzDate,
-          );
+      final canonical = _canonicalOf(
+        'POST',
+        request.uri,
+        _graphBinary,
+        'host.example.com',
+        request.headers.cast(),
+        body,
+      );
       expect(
         request.headers['authorization'],
         endsWith(
@@ -516,17 +478,14 @@ void main() {
 
       await auth(request);
       final amzDate = request.headers['x-amz-date']!;
-      final canonical =
-          SigV4Signer(
-            region: 'service-region-1',
-            service: 'service-name',
-          ).canonicalRequest(
-            method: request.method,
-            uri: request.uri,
-            headers: request.headers,
-            body: request.serializeBody(),
-            amzDate: amzDate,
-          );
+      final canonical = _canonicalOf(
+        request.method,
+        request.uri,
+        'application/x-test',
+        'host.example.com',
+        request.headers.cast(),
+        request.serializeBody(),
+      );
       expect(
         'content-type:application/x-test'.allMatches(canonical),
         hasLength(1),
@@ -603,7 +562,7 @@ void main() {
     test('HTTPS default port 443 gives same signature as explicit :443', () {
       final r1 = sign(Uri.parse('https://host.example.com/path'));
       final r2 = sign(Uri.parse('https://host.example.com:443/path'));
-      expect(r1['Authorization'], equals(r2['Authorization']));
+      expect(r1['authorization'], equals(r2['authorization']));
     });
 
     test(
@@ -612,8 +571,8 @@ void main() {
         final rDefault = sign(Uri.parse('https://host.example.com/path'));
         final rCustom = sign(Uri.parse('https://host.example.com:8182/path'));
         expect(
-          rDefault['Authorization'],
-          isNot(equals(rCustom['Authorization'])),
+          rDefault['authorization'],
+          isNot(equals(rCustom['authorization'])),
         );
       },
     );
@@ -621,34 +580,53 @@ void main() {
     test('different path segments produce different signatures', () {
       final r1 = sign(Uri.parse('https://host.example.com/a/b/c'));
       final r2 = sign(Uri.parse('https://host.example.com/a/b/d'));
-      expect(r1['Authorization'], isNot(equals(r2['Authorization'])));
+      expect(r1['authorization'], isNot(equals(r2['authorization'])));
     });
 
     test('query parameters are included in the signature', () {
       final r1 = sign(Uri.parse('https://host.example.com/path?foo=bar'));
       final r2 = sign(Uri.parse('https://host.example.com/path?foo=baz'));
-      expect(r1['Authorization'], isNot(equals(r2['Authorization'])));
+      expect(r1['authorization'], isNot(equals(r2['authorization'])));
     });
 
     test('URI with query differs from URI without query', () {
       final r1 = sign(Uri.parse('https://host.example.com/path'));
       final r2 = sign(Uri.parse('https://host.example.com/path?x=1'));
-      expect(r1['Authorization'], isNot(equals(r2['Authorization'])));
+      expect(r1['authorization'], isNot(equals(r2['authorization'])));
+    });
+
+    test('a non-default port is signed in the host header', () {
+      final uri = Uri.parse('https://host.example.com:8182/gremlin');
+      final r = sign(uri);
+      final canonical = _canonicalOf(
+        'GET',
+        uri,
+        'application/json',
+        'host.example.com:8182',
+        r,
+        Uint8List(0),
+      );
+      expect(
+        r['authorization'],
+        endsWith(
+          'Signature=${_signatureOf(canonical, '20240115T120000Z', 'SECRET', 'service-region-1', 'service-name')}',
+        ),
+      );
     });
 
     test('an IPv6 host is signed with its brackets', () {
       final uri = Uri.parse('https://[::1]:8182/gremlin');
       final r = sign(uri);
-      final canonical = signer.canonicalRequest(
-        method: 'GET',
-        uri: uri,
-        headers: headers,
-        body: Uint8List(0),
-        amzDate: '20240115T120000Z',
+      final canonical = _canonicalOf(
+        'GET',
+        uri,
+        'application/json',
+        '[::1]:8182',
+        r,
+        Uint8List(0),
       );
-      expect(canonical, contains('\nhost:[::1]:8182\n'));
       expect(
-        r['Authorization'],
+        r['authorization'],
         endsWith(
           'Signature=${_signatureOf(canonical, '20240115T120000Z', 'SECRET', 'service-region-1', 'service-name')}',
         ),

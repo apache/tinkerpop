@@ -17,6 +17,7 @@
 
 import 'dart:async';
 
+import '../driver/remote_connection.dart';
 import '../driver/transaction.dart';
 import '../structure/graph.dart';
 import 'gremlin_lang.dart';
@@ -39,7 +40,7 @@ class GraphTraversalSource {
   final Graph graph;
   final TraversalStrategies traversalStrategies;
   final GremlinLang gremlinLang;
-  final TransactionCapableRemoteConnectionBase? remoteConnection;
+  final RemoteConnection? remoteConnection;
   final String? traversalSource;
 
   GraphTraversalSource(

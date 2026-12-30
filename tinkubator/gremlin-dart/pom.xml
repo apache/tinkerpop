@@ -27,7 +27,8 @@ limitations under the License.
           Use 4.0.0-SNAPSHOT so generate.groovy uses the local TinkerPop build
           while DartTranslateVisitor remains inside this Tinkubator project. The
           check-tinkerpop-version execution fails the build when this version or the
-          project version differs from the version of the root pom.xml.
+          project version differs from the version of the root pom.xml. mvn versions:set
+          from the root skips this pom, so release.asciidoc has a step that sets both.
           Prerequisite, from the TinkerPop root:
             mvn clean install -DskipTests -pl gremlin-server,gremlin-test,gremlin-language,gremlin-tools/gremlin-socket-server -am
           which also builds the Gremlin Server test image and the gremlin-socket-server jar used by mvn verify. Then run:

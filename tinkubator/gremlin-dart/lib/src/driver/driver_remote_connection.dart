@@ -17,15 +17,13 @@
 
 import '../process/gremlin_lang.dart';
 import '../process/traversal.dart';
-import '../process/traversal_strategy.dart';
 import 'client.dart';
 import 'connection.dart';
 import 'remote_connection.dart';
 import 'result_set.dart';
 import 'transaction.dart';
 
-class DriverRemoteConnection extends RemoteConnection
-    implements TransactionCapableRemoteConnectionBase {
+class DriverRemoteConnection extends RemoteConnection {
   final ConnectionOptions options;
   final Client _client;
 

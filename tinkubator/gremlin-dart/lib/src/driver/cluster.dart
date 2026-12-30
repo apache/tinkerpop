@@ -22,7 +22,6 @@ import 'package:meta/meta.dart';
 
 import '../process/gremlin_lang.dart';
 import '../process/traversal.dart';
-import '../process/traversal_strategy.dart';
 import 'auth.dart';
 import 'client.dart';
 import 'connection.dart';
@@ -282,8 +281,7 @@ class Cluster {
 
 /// A [RemoteConnection] backed by a [Cluster].  Returned by
 /// [Cluster.connect]; use it with [AnonymousTraversalSource.with_].
-class ClusterRemoteConnection extends RemoteConnection
-    implements TransactionCapableRemoteConnectionBase {
+class ClusterRemoteConnection extends RemoteConnection {
   final Cluster _cluster;
   final String? _traversalSource;
 
