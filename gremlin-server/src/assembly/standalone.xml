@@ -66,6 +66,7 @@ limitations under the License.
 
     <dependencySets>
         <dependencySet>
+            <fileMode>0644</fileMode>
             <outputDirectory>/lib</outputDirectory>
             <unpack>false</unpack>
             <scope>runtime</scope>
@@ -79,6 +80,7 @@ limitations under the License.
             </excludes>
         </dependencySet>
         <dependencySet>
+            <fileMode>0644</fileMode>
             <outputDirectory>/ext/tinkergraph-gremlin/plugin</outputDirectory>
             <unpack>false</unpack>
             <scope>runtime</scope>
@@ -87,6 +89,7 @@ limitations under the License.
             </includes>
         </dependencySet>
         <dependencySet>
+            <fileMode>0644</fileMode>
             <outputDirectory>/ext/gremlin-groovy/plugin</outputDirectory>
             <unpack>false</unpack>
             <scope>runtime</scope>
@@ -95,6 +98,7 @@ limitations under the License.
             </includes>
         </dependencySet>
         <dependencySet>
+            <fileMode>0644</fileMode>
             <outputDirectory>/ext/tinkergraph-gremlin/lib</outputDirectory>
             <unpack>false</unpack>
             <scope>runtime</scope>
@@ -103,6 +107,7 @@ limitations under the License.
             </includes>
         </dependencySet>
         <dependencySet>
+            <fileMode>0644</fileMode>
             <outputDirectory>/ext/gremlin-groovy/lib</outputDirectory>
             <unpack>false</unpack>
             <scope>runtime</scope>

@@ -39,11 +39,13 @@ limitations under the License.
 
     <dependencySets>
         <dependencySet>
+            <fileMode>0644</fileMode>
             <outputDirectory>/lib</outputDirectory>
             <unpack>false</unpack>
             <scope>compile</scope>
         </dependencySet>
         <dependencySet>
+            <fileMode>0644</fileMode>
             <outputDirectory>/lib</outputDirectory>
             <unpack>false</unpack>
             <scope>provided</scope>
