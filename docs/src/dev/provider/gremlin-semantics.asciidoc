@@ -59,7 +59,7 @@ The graph types are:
 
 * Graph elements: `VERTEX`, `EDGE`, `VPROPERTY`
 * `PROPERTY` represents edge properties and meta-properties as a (Key, Value) pair where Key is `STRING` and Value
-is any primitive type listed above
+is any primitive type listed above, and is also the supertype of `VPROPERTY`
 * `PATH` is an ordered sequence of graph elements traversed
 * `TREE` is a hierarchical structure of graph elements
 * `GRAPH` is an entire graph value
