@@ -192,7 +192,7 @@ void main() {
         secretAccessKey: creds.secretAccessKey,
         now: _parseAmzDate(amzDate),
       );
-      expect(seen.headers['authorization'], [expected['Authorization']]);
+      expect(seen.headers['authorization'], [expected['authorization']]);
     });
 
     test('a custom credentials provider signs with its access key', () async {

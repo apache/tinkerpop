@@ -15,9 +15,8 @@
 // specific language governing permissions and limitations
 // under the License.
 
-import '../driver/transaction.dart';
+import '../driver/remote_connection.dart';
 import 'graph_traversal.dart';
-import 'gremlin_lang.dart';
 import 'traversal.dart';
 
 class TraversalStrategies {
@@ -117,7 +116,7 @@ String strategyNameOf(dynamic strategy) {
 // ---------------------------------------------------------------------------
 
 class RemoteStrategy extends TraversalStrategy {
-  final RemoteConnectionBase connection;
+  final RemoteConnection connection;
 
   RemoteStrategy(this.connection) : super(strategyName: 'RemoteStrategy');
 
@@ -127,17 +126,6 @@ class RemoteStrategy extends TraversalStrategy {
     final remote = await connection.submit(traversal.getGremlinLang());
     traversal.resultsStream = remote.resultsStream;
   }
-}
-
-// Forward declaration to avoid circular import — concrete class lives in
-// driver/remote_connection.dart.
-abstract class RemoteConnectionBase {
-  Future<RemoteTraversal> submit(GremlinLang gremlinLang);
-}
-
-abstract class TransactionCapableRemoteConnectionBase
-    implements RemoteConnectionBase {
-  Transaction tx([String? traversalSource]);
 }
 
 // ---------------------------------------------------------------------------

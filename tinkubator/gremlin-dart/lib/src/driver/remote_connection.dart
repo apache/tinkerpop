@@ -17,9 +17,14 @@
 
 import '../process/gremlin_lang.dart';
 import '../process/traversal.dart';
-import '../process/traversal_strategy.dart';
+import 'transaction.dart';
 
-abstract class RemoteConnection implements RemoteConnectionBase {
+/// A connection that sends traversals to a remote graph, for
+/// `traversal().with_()`.
+///
+/// Extend it to send traversals some other way. Override [tx] to support
+/// transactions.
+abstract class RemoteConnection {
   final String url;
 
   RemoteConnection(this.url);
@@ -28,8 +33,15 @@ abstract class RemoteConnection implements RemoteConnectionBase {
 
   bool get isOpen;
 
-  @override
   Future<RemoteTraversal> submit(GremlinLang gremlinLang);
+
+  /// A new [Transaction] on [traversalSource], or the connection's own
+  /// traversal source when it is null.
+  ///
+  /// Throws an [UnsupportedError] unless the connection overrides it, as
+  /// Java's `RemoteConnection.tx()` does.
+  Transaction tx([String? traversalSource]) =>
+      throw UnsupportedError('$runtimeType does not support transactions');
 
   Future<void> close();
 }

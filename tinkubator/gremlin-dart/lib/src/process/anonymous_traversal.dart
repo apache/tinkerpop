@@ -16,6 +16,7 @@
 // under the License.
 
 import '../driver/driver_remote_connection.dart';
+import '../driver/remote_connection.dart';
 import '../structure/graph.dart';
 import 'gremlin_lang.dart';
 import 'graph_traversal.dart';
@@ -33,7 +34,7 @@ class AnonymousTraversalSource {
   /// A source that sends its traversals over [connection]. A
   /// [DriverRemoteConnection]'s `pdtRegistry` also renders the values of its
   /// registered types in the traversals' Gremlin.
-  GraphTraversalSource with_(dynamic connection) {
+  GraphTraversalSource with_(RemoteConnection connection) {
     final strategies = TraversalStrategies();
     strategies.addStrategy(RemoteStrategy(connection));
     return GraphTraversalSource(
@@ -44,7 +45,7 @@ class AnonymousTraversalSource {
             ? connection.options.pdtRegistry
             : null,
       ),
-      connection is TransactionCapableRemoteConnectionBase ? connection : null,
+      connection,
       connection is DriverRemoteConnection
           ? connection.options.traversalSource
           : null,

@@ -61,9 +61,9 @@ final class PrimitivePdt {
 /// Pass a registry as `ConnectionOptions.pdtRegistry`. A CompositePDT or a
 /// PrimitivePDT read under a registered name is converted with `fromFields`
 /// or `parse`, after any provider-defined types among its fields; an
-/// unregistered name is read as a [CompositePdt] or a [PrimitivePdt]. A
-/// callback that throws while reading fails the response with a
-/// [FormatException].
+/// unregistered name is read as a [CompositePdt] or a [PrimitivePdt]. So is a
+/// PDT whose callback throws while reading, or whose name is registered for
+/// the other kind of PDT, as the other Gremlin language variants read it.
 ///
 /// A value is written through an adapter when its exact `runtimeType` is the
 /// registered type `R`: a subclass of `R`, or a class implementing an
@@ -212,8 +212,8 @@ final class _PrimitiveAdapter<R extends Object> extends _Adapter {
 }
 
 /// The value [pdt] is read as: the result of its adapter in [registry], or
-/// [pdt] itself when its name has none. Throws a [FormatException] when the
-/// adapter throws, or when the name is registered for the other kind of PDT.
+/// [pdt] itself when its name has none, when the adapter throws, or when the
+/// name is registered for the other kind of PDT.
 ///
 /// Internal to the package; the GraphBinary reader calls it.
 Object readPdt(PdtRegistry? registry, Object pdt) {
@@ -223,7 +223,6 @@ Object readPdt(PdtRegistry? registry, Object pdt) {
     _ => throw ArgumentError.value(pdt, 'pdt', 'is not a PDT'),
   };
   final adapter = registry?._byName[name];
-  if (adapter == null) return pdt;
   try {
     switch ((adapter, pdt)) {
       case (_CompositeAdapter adapter, CompositePdt pdt):
@@ -231,13 +230,11 @@ Object readPdt(PdtRegistry? registry, Object pdt) {
       case (_PrimitiveAdapter adapter, PrimitivePdt pdt):
         return adapter.parse(pdt.value);
     }
-  } catch (e) {
-    throw FormatException('PDT adapter for $name failed: $e');
+  } catch (_) {
+    // The other Gremlin language variants return the PDT when its adapter
+    // fails, rather than failing the response.
   }
-  final kind = pdt is CompositePdt ? 'composite' : 'primitive';
-  throw FormatException(
-    'GraphBinary $kind PDT $name is registered as the other kind of PDT',
-  );
+  return pdt;
 }
 
 /// The [CompositePdt] or [PrimitivePdt] that [value] is written as through
