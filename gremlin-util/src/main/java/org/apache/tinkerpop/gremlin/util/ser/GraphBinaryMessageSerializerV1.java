@@ -141,9 +141,10 @@ public class GraphBinaryMessageSerializerV1 extends AbstractMessageSerializer<Gr
 
     @Override
     public ByteBuf serializeResponseAsBinary(final ResponseMessage responseMessage, final ByteBufAllocator allocator) throws SerializationException {
-        final ByteBuf buffer = allocator.buffer();
+        ByteBuf buffer = null;
 
         try {
+            buffer = allocator.buffer();
             final ResponseMessage msgToWrite = !serializeToString ? responseMessage :
                     ResponseMessage.build(responseMessage.getRequestId())
                             .code(responseMessage.getStatus().getCode())
@@ -153,26 +154,42 @@ public class GraphBinaryMessageSerializerV1 extends AbstractMessageSerializer<Gr
                             .statusMessage(responseMessage.getStatus().getMessage()).create();
 
             responseSerializer.writeValue(msgToWrite, buffer, writer);
-        } catch (Exception ex) {
-            buffer.release();
-            throw ex;
+            return buffer;
+        } catch (final Throwable t) {
+            // release on any failure, including an Error such as running out of direct memory, so that the buffer
+            // does not leak and add to the memory pressure. a failure to release must not hide the original problem.
+            if (buffer != null) {
+                try {
+                    buffer.release();
+                } catch (final Throwable releaseFailure) {
+                    t.addSuppressed(releaseFailure);
+                }
+            }
+            throw t;
         }
-
-        return buffer;
     }
 
     @Override
     public ByteBuf serializeRequestAsBinary(final RequestMessage requestMessage, final ByteBufAllocator allocator) throws SerializationException {
-        final ByteBuf buffer = allocator.buffer().writeByte(header.length).writeBytes(header);
+        ByteBuf buffer = null;
 
         try {
+            buffer = allocator.buffer();
+            buffer.writeByte(header.length).writeBytes(header);
             requestSerializer.writeValue(requestMessage, buffer, writer);
-        } catch (Exception ex) {
-            buffer.release();
-            throw ex;
+            return buffer;
+        } catch (final Throwable t) {
+            // release on any failure, including an Error such as running out of direct memory, so that the buffer
+            // does not leak and add to the memory pressure. a failure to release must not hide the original problem.
+            if (buffer != null) {
+                try {
+                    buffer.release();
+                } catch (final Throwable releaseFailure) {
+                    t.addSuppressed(releaseFailure);
+                }
+            }
+            throw t;
         }
-
-        return buffer;
     }
 
     @Override
