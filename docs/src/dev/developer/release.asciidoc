@@ -361,6 +361,7 @@ released line and in the "Optional" API documentation links. The sentence naming
 to publish an index is historical and does not change.
 .. Update link:https://tinkerpop.apache.org/download.html[Downloads] page, when moving "Current Releases" to "Archived
 Releases" recall that the hyperlink must change to point to version in the link:https://archive.apache.org/dist/tinkerpop/[Apache Archives].
+Each release row carries an "llms.txt" link to that version's `docs/x.y.z/llms.txt`, so set it to the new version.
 .. Update `docs/gremlint/package.json` with the latest version of gremlint.
 .. Update `docs/gremlator/package.json` with the latest version of gremlin.
 .. Preview changes locally with `bin/generate-home.sh` then commit changes to git.

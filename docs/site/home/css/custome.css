@@ -522,4 +522,17 @@ padding: 30px;
 .close span{
         margin-top: -6px;
     margin-left: 1px;
+}.doc-formats{
+    font-size: 12px;
+    white-space: nowrap;
+    padding-right: 0.5rem;
+    color: #6c757d;
+}
+.doc-formats a{
+    color: #147AA4;
+}
+.doc-formats-on-theme,
+.doc-formats-on-theme a{
+    color: #FCFEFF;
+    padding-right: 0;
 }
