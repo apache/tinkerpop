@@ -5,5 +5,22 @@
     "gremlin-javascript",
     "gremlin-mcp",
     "gremlint"
-  ]
+  ],
+  "overrides": {
+    "mocha": {
+      "glob": "15.0.5"
+    },
+    "@jest/reporters": {
+      "glob": "15.0.5"
+    },
+    "jest-config": {
+      "glob": "15.0.5"
+    },
+    "jest-runtime": {
+      "glob": "15.0.5"
+    },
+    "test-exclude": {
+      "glob": "15.0.5"
+    }
+  }
 }
