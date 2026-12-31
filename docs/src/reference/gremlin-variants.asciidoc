@@ -1150,11 +1150,16 @@ anchor:java-imports[]
 === Common Imports
 
 There are a number of classes, functions and tokens that are typically used with Gremlin. The following imports
-provide most of the common functionality required to use Gremlin:
+provide most of the common functionality required to use Gremlin. All of them come from `gremlin-core`, except
+`DriverRemoteConnection`, which requires the `gremlin-driver` dependency shown in the <<gremlin-java,Gremlin-Java>>
+Section and is only needed when <<gremlin-java-connecting,connecting>> to Gremlin Server or a Remote Gremlin
+Provider:
 
 [source,java]
 ----
+import org.apache.tinkerpop.gremlin.driver.remote.DriverRemoteConnection;
 import org.apache.tinkerpop.gremlin.process.traversal.dsl.graph.GraphTraversalSource;
+import org.apache.tinkerpop.gremlin.process.traversal.dsl.graph.__;
 import org.apache.tinkerpop.gremlin.process.traversal.IO;
 import static org.apache.tinkerpop.gremlin.process.traversal.AnonymousTraversalSource.traversal;
 import static org.apache.tinkerpop.gremlin.process.traversal.Operator.*;
@@ -1169,6 +1174,11 @@ import static org.apache.tinkerpop.gremlin.structure.Direction.*;
 import static org.apache.tinkerpop.gremlin.structure.T.*;
 import static org.apache.tinkerpop.gremlin.process.traversal.dsl.graph.__.*;
 ----
+
+NOTE: With these static imports in place, an anonymous `values()` called without arguments does not compile. The
+Java compiler finds the static `values()` method that every imported enum (for example `Column`, `Direction` and `T`)
+carries alongside `+__.values(String...)+`, and reports the call as ambiguous. Write it as `+__.values()+` instead.
+Calls that pass property keys, such as `values("name")`, are unaffected.
 
 [[gremlin-java-configuration]]
 === Configuration
